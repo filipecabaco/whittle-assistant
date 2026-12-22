@@ -113,7 +113,15 @@ defmodule WhittleAssistant.Page do
     """)
   end
 
-  @tabs [overview: "Overview", models: "Models", large: "Large models", settings: "Settings", missed: "Missed", memory: "Memory"]
+  @tabs [
+    overview: "Overview",
+    models: "Models",
+    large: "Large models",
+    settings: "Settings",
+    missed: "Missed",
+    memory: "Memory",
+    commands: "Commands"
+  ]
 
   @doc "Looking after Whittle: its health, models, settings and what it missed, beside the same rail."
   def whittle(board, key) do

@@ -6,9 +6,12 @@ main = "WhittleAssistant.CLI.main"
 [network]
 listen = [4749]
 
-# whittle is the only thing widgets and the chat talk to. open shows the assistant (the app, or the browser), and has Raycast import the extension.
+# Widgets and the chat talk to whittle; open shows pages. The large model is
+# also lent a terminal, for commands on the person's list or ones they allow in
+# the chat (lib/whittle_assistant/large.ex), so any program may be started: what
+# runs is decided there, not by this sandbox.
 [process]
-allow = ["whittle", "/usr/bin/open"]
+allow = ["*"]
 
 # Where it's run from, read-only, for a view given as a file: --view FILE, view NAME FILE, check FILE.
 [[mounts]]

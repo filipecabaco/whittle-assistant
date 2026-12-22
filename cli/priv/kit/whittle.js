@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const { el } = WhittleKit;
   const { key } = JSON.parse($("kit-data").textContent).whittle;
-  const TABS = ["overview", "models", "large", "settings", "missed", "memory"];
+  const TABS = ["overview", "models", "large", "settings", "missed", "memory", "commands"];
   let tab = TABS[0];
   let turn = 0;
   // What's typed stays while a section is read again.
@@ -329,7 +329,26 @@
 
   // ---- The tabs ----
 
-  const DRAW = { overview, models, large, settings, missed, memory };
+  // ---- Commands: what the large model may run without asking ----
+
+  function commands({ allowed }) {
+    const entry = el("input", "k-input");
+    entry.placeholder = "gh pr list";
+    entry.setAttribute("aria-label", "A command to allow");
+    const form = node("form", "w-form", entry, node("button", "k-button outline", document.createTextNode("Allow")));
+    const change = async (method, value) => {
+      try { await api(method, "/api/allowed", { entry: value }); } catch (error) { note(error.message); return; }
+      show("commands");
+    };
+    form.onsubmit = (e) => { e.preventDefault(); if (entry.value.trim()) change("POST", entry.value); };
+    return [
+      text("p", "w-muted", "The large model asks in the chat before it changes anything or goes online. What's here it does without asking. An entry also allows more words after it (gh pr list --limit 5), unless the command could run a second one. A shell, an interpreter or git can do a lot more than it looks: allow the exact command."),
+      form,
+      card("Allowed", list(allowed.map((a) => row(node("div", "", command(a)), button("Remove", "ghost", () => change("DELETE", a), `Remove ${a}`))), "Nothing yet: it asks every time.")),
+    ];
+  }
+
+  const DRAW = { overview, models, large, settings, missed, memory, commands };
 
   async function show(to) {
     const mine = ++turn;
@@ -343,7 +362,7 @@
     let drawn;
     try {
       const q = tab === "memory" && typed.memory ? `?q=${encodeURIComponent(typed.memory)}` : "";
-      drawn = DRAW[tab](await api("GET", `/api/whittle/${tab}${q}`));
+      drawn = DRAW[tab](await api("GET", tab === "commands" ? "/api/allowed" : `/api/whittle/${tab}${q}`));
     } catch (error) {
       drawn = [bad({ error: error.message })];
     }

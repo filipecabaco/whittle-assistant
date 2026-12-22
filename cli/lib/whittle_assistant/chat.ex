@@ -36,7 +36,7 @@ defmodule WhittleAssistant.Chat do
     cond do
       text == "" -> {:error, "Type something first."}
       byte_size(text) > @input -> {:error, "That's too long. Keep it under #{@input} characters."}
-      match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) -> edit(Enum.at(match, 1), Enum.at(match, 2))
+      match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) -> edit(Enum.at(match, 1), Enum.at(match, 2), opts)
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) -> make(description, panel)
       reply = Ops.ask(text, panel) -> {:ok, reply}
@@ -85,20 +85,31 @@ defmodule WhittleAssistant.Chat do
 
   # ---- Changing a widget's look ----
 
-  defp edit(name, instruction) do
+  defp edit(name, instruction, opts) do
     cond do
       instruction =~ ~r/^\s*undo[.!]?\s*$/i -> undo(name)
       title = new_title(instruction) -> rename(name, title)
-      match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction)
+      match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction, opts)
       true -> change(name, instruction)
     end
   end
 
-  # A pinned answer changes by being asked again, with what's wanted added.
-  defp ask_again(name, instruction) do
-    case Widgets.ask_again(name, instruction) do
-      {:ok, widget} -> {:ok, edited(widget, "#{widget["name"]} answered again with that.")}
-      {:error, why} -> {:error, "#{name} didn't change. #{why}"}
+  # A pinned answer changes by being asked again, with what's wanted added, or
+  # as it is ("refresh"). What was said comes to the chat; the widget gets only
+  # what was drawn.
+  defp ask_again(name, instruction, opts) do
+    wanted = if instruction =~ ~r/^\s*(refresh|ask again)[.!]?\s*$/i, do: nil, else: instruction
+
+    case Widgets.ask_again(name, wanted, opts) do
+      {:ok, widget, words} ->
+        text = if words == "", do: "#{widget["title"]} is up to date.", else: words
+        {:ok, widget |> edited(text) |> Map.merge(%{"model" => "large", "view" => widget["answer"]["tree"]})}
+
+      {:kept, widget, words} ->
+        {:ok, %{"kind" => "answer", "model" => "large", "text" => String.trim(words <> "\n\n#{widget["title"]} stays as it was.")}}
+
+      {:error, why} ->
+        {:error, "#{name} didn't change. #{why}"}
     end
   end
 

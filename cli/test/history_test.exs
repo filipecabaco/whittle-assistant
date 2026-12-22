@@ -53,9 +53,34 @@ defmodule WhittleAssistant.HistoryTest do
     what = %{"request" => "show my open PRs\nmake that a widget", "model" => "large", "text" => "Here.", "tree" => tree}
 
     assert {:ok, %{"widget" => widget}} = WhittleAssistant.Chat.pin_answer(what, nil)
-    assert %{"block" => "answer", "title" => "My open PRs", "answer" => %{"tree" => ^tree, "text" => "Here."}} = widget
+    assert %{"block" => "answer", "title" => "My open PRs", "answer" => %{"tree" => ^tree, "text" => ""}} = widget
     assert {:ok, %{"answer" => %{"tree" => ^tree}}} = Widgets.get(widget["name"])
     assert {:error, _} = WhittleAssistant.Chat.pin_answer(%{what | "tree" => [%{"type" => "button"}]}, nil)
+  end
+
+  test "asking a pinned answer again keeps what was drawn in the widget and the words in the chat" do
+    before = Application.get_env(:whittle_assistant, :large)
+    said = fn text -> Application.put_env(:whittle_assistant, :large, fn :ask, _ -> {:ok, text} end) end
+
+    on_exit(fn ->
+      if before,
+        do: Application.put_env(:whittle_assistant, :large, before),
+        else: Application.delete_env(:whittle_assistant, :large)
+    end)
+
+    tree = [%{"type" => "heading", "props" => %{"text" => "PRs"}}]
+    what = %{"request" => "my PRs", "model" => "large", "text" => "Here.", "tree" => tree}
+    {:ok, %{"widget" => %{"name" => name, "answer" => %{"text" => ""}}}} = WhittleAssistant.Chat.pin_answer(what, nil)
+
+    said.("The command was declined.")
+    assert {:ok, %{"kind" => "answer", "text" => text}} = WhittleAssistant.Chat.say("@#{name} refresh")
+    assert text =~ "declined" and text =~ "stays as it was"
+    assert {:ok, %{"answer" => %{"tree" => ^tree}}} = Widgets.get(name)
+
+    said.(~s(Found two.\n```kit\n[{"type":"text","props":{"text":"two"}}]\n```))
+    assert {:ok, %{"kind" => "edited", "text" => "Found two.", "view" => [_]}} = WhittleAssistant.Chat.say("@#{name} refresh")
+    assert {:ok, %{"answer" => %{"text" => "", "tree" => [%{"type" => "text"}]}}} = Widgets.get(name)
+    assert Widgets.asked(name) == []
   end
 
   test "every new component's example is a view a reply may hold" do

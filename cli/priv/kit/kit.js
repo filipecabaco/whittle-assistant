@@ -638,7 +638,7 @@
   function mount(root, view, options = {}) {
     const state = { result: options.result ?? null, updated: options.updated ?? null, busy: false };
     const watch = { parts: [], ctx: () => ({ ...base, ...state }) };
-    const base = { app: options.app || {}, run, refresh: () => run({ fresh: true }), set };
+    const base = { app: options.app || {}, run, refresh: options.refresh || (() => run({ fresh: true })), set };
     let busy = false, timer;
 
     function set(change) {
@@ -702,7 +702,12 @@
     const data = document.getElementById("kit-data");
     if (!data) return;
     const page = JSON.parse(data.textContent);
-    if (page.app) mount(document.getElementById("app"), page.app.view, { app: page.app, key: page.key, result: page.app.answer });
+    if (page.app) mount(document.getElementById("app"), page.app.view, {
+      app: page.app,
+      key: page.key,
+      result: page.app.answer,
+      refresh: page.app.block === "answer" ? () => location.assign(`/chat?ask=${encodeURIComponent(`@${page.app.name} refresh`)}`) : null,
+    });
     if (page.gallery) {
       page.gallery.forEach((item, i) => {
         const slot = document.getElementById(`ex-${i}`);

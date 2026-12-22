@@ -541,3 +541,7 @@ details[open] > .w-request .w-text { white-space: normal; }
 .a-earlier { align-self: center; }
 .a-thread { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
 .a-thread p { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+
+/* A question from the large model before it runs something. */
+.a-permit .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.a-permit h3 { overflow-wrap: anywhere; }

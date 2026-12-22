@@ -136,13 +136,17 @@ whittle-assistant widget make "Linear counter with all the tasks assigned to me 
 - A model that takes it but can't run yet, such as Linear before `whittle connect linear`, is kept, and `make` says what to do. Then `whittle-assistant widget design NAME` designs it from real data.
 - When no small model can do it, the widget asks the large model itself: what you type, or paste, goes to it after the widget's own words. `--model large` builds on the large model without asking which.
 
-The large model only gets words: the assistant offers it no files, no terminal and no tools, in a session with an empty folder. Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
+Each call opens a session in an empty folder, and the large model is lent a terminal (see Tools in the chat). Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
 
 ### Changing a widget, and the chat's history
 
 The chat is kept in `chat.json` in the assistant's folder, readable only by you. It shows the last 10 turns, with Show earlier for the rest of the 200 it keeps. Clear history removes it.
 
 "Change in chat" on a widget opens that widget's own thread. Each change is told to the large model with the ones before it, and Undo puts the last look back (the last 10 are kept). A title changes in the field above the widget while editing, or with `@name rename to …`.
+
+### Tools in the chat
+
+The large model can use Whittle's small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. What is always allowed is listed on the Whittle page under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
 
 ### Components and themes
 
@@ -163,7 +167,7 @@ Pages follow the Mac's light or dark setting. The `theme` component switches bet
 
 When a command would change something, the widget shows what would run, and runs it with `--yes` only once you agree. The server listens on 127.0.0.1 only, answers only a Host of 127.0.0.1 or localhost on its port, turns away other sites' Origin, and runs nothing without a key it makes each time it starts. Its own pages carry the key; the API under `/api` needs it in the `x-assistant-key` header. It's also written to `key` in the assistant's folder, mode 0600, for the Raycast extension. The server stops after an hour unused (`whittle-assistant serve --idle MINUTES`).
 
-`cli/` is the `whittle-assistant` command: a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`cli/ampoule.toml`) lets it start only `whittle` and `open`, listen only on 4749, and see only `~/.local/share/whittle-assistant`, `~/.whittle`, and the folder it starts in, read-only, so `view` and `check` can read a tree. To work on it: `cd cli && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
+`cli/` is the `whittle-assistant` command: a Mix project packed by [Ampoule](https://github.com/filipecabaco/ampoule) into one file, so nobody needs Elixir to run it. Its sandbox (`cli/ampoule.toml`) lets it listen only on 4749, and see only `~/.local/share/whittle-assistant`, `~/.whittle`, and the folder it starts in, read-only, so `view` and `check` can read a tree. It may start any program, since the large model's approved commands run through it. To work on it: `cd cli && mix test`, and `MIX_ENV=prod ampoule release` to pack it.
 
 ## The Mac app
 

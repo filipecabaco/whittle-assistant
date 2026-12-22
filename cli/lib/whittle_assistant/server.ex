@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Chat, History, Kit, Manage, Page, Panel, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, History, Kit, Manage, Page, Panel, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -250,7 +250,7 @@ defmodule WhittleAssistant.Server do
     keyed(conn, fn ->
       text = conn.body_params["text"]
 
-      case Chat.say(text, conn.body_params["history"], conn.body_params["panel"]) do
+      case Chat.say(text, conn.body_params["history"], conn.body_params["panel"], approve: &Asks.wait/1) do
         {:ok, reply} ->
           History.add(text, reply)
           {:ok, reply}
@@ -260,6 +260,28 @@ defmodule WhittleAssistant.Server do
           {:error, why}
       end
     end)
+  end
+
+  # What the large model is waiting for a yes or no on, and the answer.
+  get "/api/asks" do
+    keyed(conn, fn -> {:ok, %{"asks" => Asks.list()}} end)
+  end
+
+  post "/api/asks/:id" do
+    keyed(conn, fn -> Asks.answer(id, conn.body_params["choice"]) end)
+  end
+
+  # What it may do without asking.
+  get "/api/allowed" do
+    keyed(conn, fn -> {:ok, %{"allowed" => Allow.list()}} end)
+  end
+
+  post "/api/allowed" do
+    keyed(conn, fn -> Allow.add(conn.body_params["entry"]) end)
+  end
+
+  delete "/api/allowed" do
+    keyed(conn, fn -> Allow.remove(conn.body_params["entry"]) end)
   end
 
   # The chat so far, the latest first asked for: ?limit=10&before=ID&widget=NAME.

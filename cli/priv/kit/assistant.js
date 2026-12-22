@@ -1010,11 +1010,13 @@
     $("log").scrollTop = $("log").scrollHeight;
 
     let reply;
+    const stop = watchAsks(waiting);
     try {
       reply = await api("POST", "/api/chat", { text, history: turns.slice(-6), panel: panel.id });
     } catch (error) {
       reply = { kind: "answer", text: error.message };
     }
+    stop();
     waiting.remove();
     turns.push({ role: "you", text }, told({ who: "whittle", reply }));
     turns = turns.slice(-12);
@@ -1025,6 +1027,56 @@
     // In a thread, stay and see the widget change; "See it" goes to the panel.
     if (thread && reply.kind === "edited") await reload().catch(() => {});
     else await after(reply);
+  }
+
+  // While the large model works, it may ask before running something. Each
+  // question shows above the waiting line until it's answered.
+  function watchAsks(waiting) {
+    const shown = new Map();
+    let done = false, timer;
+    async function look() {
+      let asks = [];
+      try { asks = (await api("GET", "/api/asks")).asks; } catch {}
+      if (done) return;
+      for (const ask of asks) {
+        if (shown.has(ask.id)) continue;
+        const card = askCard(ask);
+        shown.set(ask.id, card);
+        waiting.before(card);
+        card.scrollIntoView({ block: "nearest" });
+      }
+      for (const [id, card] of shown) if (!asks.some((a) => a.id === id) && !card.dataset.answered) { card.remove(); shown.delete(id); }
+      timer = setTimeout(look, 700);
+    }
+    look();
+    return () => { done = true; clearTimeout(timer); shown.forEach((card) => { if (!card.dataset.answered) card.remove(); }); };
+  }
+
+  function askCard(ask) {
+    const card = el("div", "k-card k-ask a-permit");
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", "Whittle asks before doing this");
+    card.append(el("h3", "k-card-title", ask.command ? "Run this?" : ask.title));
+    if (ask.command) card.append(el("pre", "k-code", ask.command));
+    else if (ask.detail) card.append(el("pre", "k-code", ask.detail));
+    const bar = el("div", "k-stack row wrap k-gap-sm");
+    const answer = (choice, said) => async () => {
+      bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      try {
+        await api("POST", `/api/asks/${encodeURIComponent(ask.id)}`, { choice });
+      } catch (error) {
+        said = error.message;
+      }
+      card.dataset.answered = "yes";
+      bar.replaceWith(el("p", "k-meta", said));
+    };
+    bar.append(
+      button("Allow once", "", answer("once", "Allowed this once.")),
+      button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always", "Allowed, and added to Commands.")),
+      button("Don't allow", "ghost", answer("no", "Not allowed.")),
+    );
+    card.append(bar);
+    return card;
   }
 
   // The box grows with what's typed, up to a few lines.

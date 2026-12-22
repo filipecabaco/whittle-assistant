@@ -30,7 +30,7 @@ defmodule WhittleAssistant.Chat do
   Answers one message. `history` is the conversation so far, `[%{"role" =>
   "you" | "whittle", "text" => ...}]`, of which the last few go to the large model.
   """
-  def say(text, history \\ [], panel \\ nil) do
+  def say(text, history \\ [], panel \\ nil, opts \\ []) do
     text = text |> to_string() |> String.trim()
 
     cond do
@@ -40,7 +40,7 @@ defmodule WhittleAssistant.Chat do
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) -> make(description, panel)
       reply = Ops.ask(text, panel) -> {:ok, reply}
-      true -> answer(text, history)
+      true -> answer(text, history, opts)
     end
   end
 
@@ -169,10 +169,10 @@ defmodule WhittleAssistant.Chat do
 
   # ---- Answering ----
 
-  defp answer(text, history) do
+  defp answer(text, history, opts) do
     case Whittle.run(["run", "--why", "--json", "--", text]) do
       {:ok, %{"model" => model}} when is_binary(model) -> small(model, text)
-      {:ok, %{}} -> large(text, history)
+      {:ok, %{}} -> large(text, history, opts)
       {:ok, _} -> {:error, "Whittle didn't say which model takes that."}
       error -> error
     end
@@ -206,8 +206,8 @@ defmodule WhittleAssistant.Chat do
     end
   end
 
-  defp large(text, history) do
-    with {:ok, said} <- Large.ask(large_prompt(text, history)) do
+  defp large(text, history, opts) do
+    with {:ok, said} <- Large.ask(large_prompt(text, history), opts) do
       {words, view} = split(said)
 
       {:ok,

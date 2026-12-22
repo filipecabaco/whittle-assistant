@@ -3,9 +3,12 @@ defmodule WhittleAssistant.Large do
   Whittle's large model, through `whittle acp`, one of Whittle's public
   interfaces. Each call starts `whittle acp`, opens a session in a folder of its
   own with no files in it, sends one prompt with `/large`, and closes it. ACP
-  stops when its input ends, so nothing is left running. The large model gets
-  the prompt's words and nothing else: this client offers it no files, no
-  terminal and no tools, and turns down anything it asks for.
+  stops when its input ends, so nothing is left running.
+
+  The large model is lent a terminal, so it can look things up and use
+  Whittle's small models. Whittle asks before anything changes or goes online,
+  and each of those runs only if it's on the list (`WhittleAssistant.Allow`)
+  or the person says so (`approve:`). With no one to ask, only the list counts.
 
   Whittle starts the large model's engine when it's wanted and stops it after an
   hour unused. The first answer can take a while.
@@ -13,12 +16,16 @@ defmodule WhittleAssistant.Large do
   Tests swap it for a fake with `config :whittle_assistant, :large`.
   """
 
-  alias WhittleAssistant.Whittle
+  alias WhittleAssistant.{Allow, Terminal, Whittle}
 
   @timeout 300_000
 
-  @doc "The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`."
-  def ask(prompt), do: impl().(:ask, {prompt, []})
+  @doc """
+  The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
+  `approve:` puts what isn't on the list to the person: given
+  `%{"title", "command", "detail"}`, it answers `:once`, `:always` or `:no`.
+  """
+  def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
   @doc """
   The small models a request could go to, as ACP lists them: `[%{name, about, hint}]`,
@@ -29,8 +36,8 @@ defmodule WhittleAssistant.Large do
   # Tests swap these for a fake: a function of (:ask, {prompt, opts}) and (:models, nil).
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
-  defp real(:ask, {prompt, _}) do
-    case session(prompt) do
+  defp real(:ask, {prompt, opts}) do
+    case session(prompt, opts[:approve]) do
       {:ok, %{text: ""}} -> {:error, "The large model didn't answer."}
       {:ok, %{text: text}} -> {:ok, String.trim(text)}
       error -> error
@@ -38,14 +45,14 @@ defmodule WhittleAssistant.Large do
   end
 
   defp real(:models, nil) do
-    case session(nil) do
+    case session(nil, nil) do
       {:ok, %{models: models}} -> {:ok, models}
       error -> error
     end
   end
 
   # One session: initialize, open it, maybe send the prompt, then close.
-  defp session(prompt) do
+  defp session(prompt, approve) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
       folder = Path.join(WhittleAssistant.home(), "large")
       File.mkdir_p!(folder)
@@ -63,10 +70,10 @@ defmodule WhittleAssistant.Large do
         ])
 
       deadline = System.monotonic_time(:millisecond) + @timeout
-      state = %{models: [], text: ""}
+      state = %{models: [], text: "", folder: folder, approve: approve, terminals: %{}, waited: 0}
 
       try do
-        send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{}})
+        send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
 
         with {:ok, _, state} <- await(port, 1, deadline, state),
              :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
@@ -97,10 +104,19 @@ defmodule WhittleAssistant.Large do
   # Reads messages until the reply to `id`, keeping what the session says on the way.
   defp await(port, id, deadline, state) do
     case next(port, deadline) do
-      {:ok, %{"id" => ^id, "result" => result}} -> {:ok, result, state}
-      {:ok, %{"id" => ^id, "error" => error}} -> {:error, "Whittle said: #{error["message"] || inspect(error)}"}
-      {:ok, msg} -> await(port, id, deadline, handle(port, msg, state))
-      error -> error
+      {:ok, %{"id" => ^id, "result" => result}} ->
+        {:ok, result, state}
+
+      {:ok, %{"id" => ^id, "error" => error}} ->
+        {:error, "Whittle said: #{error["message"] || inspect(error)}"}
+
+      {:ok, msg} ->
+        state = handle(port, msg, state)
+        # Time spent waiting for the person isn't the model's.
+        await(port, id, deadline + state.waited, %{state | waited: 0})
+
+      error ->
+        error
     end
   end
 
@@ -126,13 +142,94 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  # It asks for nothing this client offers; anything it does ask is turned down.
+  # What Whittle asks of its client: a yes or no, or its terminal. The rest isn't offered.
+  defp handle(port, %{"id" => id, "method" => "session/request_permission", "params" => params}, state) do
+    started = System.monotonic_time(:millisecond)
+    outcome = permission(params["toolCall"] || %{}, params["options"] || [], state.approve)
+    reply(port, id, %{"outcome" => outcome})
+    %{state | waited: state.waited + System.monotonic_time(:millisecond) - started}
+  end
+
+  defp handle(port, %{"id" => id, "method" => "terminal/create", "params" => p}, state) do
+    terminal = "term-#{map_size(state.terminals) + 1}"
+    ran = Terminal.run(p["command"], p["args"] || [], state.folder, p["outputByteLimit"])
+    reply(port, id, %{"terminalId" => terminal})
+    put_in(state.terminals[terminal], ran)
+  end
+
+  defp handle(port, %{"id" => id, "method" => "terminal/" <> what, "params" => p}, state) do
+    ran = state.terminals[p["terminalId"]] || %{"output" => "", "truncated" => false, "exit" => %{"exitCode" => 1}}
+
+    result =
+      case what do
+        "wait_for_exit" -> ran["exit"]
+        "output" -> %{"output" => ran["output"], "truncated" => ran["truncated"], "exitStatus" => ran["exit"]}
+        _ -> %{}
+      end
+
+    reply(port, id, result)
+    state
+  end
+
   defp handle(port, %{"id" => id, "method" => _}, state) do
-    Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "result" => %{"outcome" => %{"outcome" => "cancelled"}}}) <> "\n")
+    Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "error" => %{"code" => -32601, "message" => "Not offered."}}) <> "\n")
     state
   end
 
   defp handle(_, _, state), do: state
+
+  defp reply(port, id, result), do: Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "result" => result}) <> "\n")
+
+  @doc false
+  # The answer to a permission request. Whittle is only ever told "once": what's
+  # always allowed is the assistant's list, so one yes never covers other commands.
+  def permission(tool, options, approve) do
+    ids = Enum.map(options, & &1["optionId"])
+
+    cond do
+      # A question with answers of its own, not a yes or no: left unanswered.
+      "allow_once" not in ids -> %{"outcome" => "cancelled"}
+      agreed?(tool, options, approve) -> %{"outcome" => "selected", "optionId" => "allow_once"}
+      true -> %{"outcome" => "selected", "optionId" => "reject_once"}
+    end
+  end
+
+  defp agreed?(tool, options, approve) do
+    text = Enum.map_join(List.wrap(tool["content"]), "\n", &to_string(get_in(&1, ["content", "text"]) || diff(&1)))
+
+    command =
+      with "execute" <- tool["kind"],
+           [_, command] <- Regex.run(~r/```[a-z]*\n(.*)\n```/s, text) do
+        command
+      else
+        _ -> nil
+      end
+
+    always = Enum.find_value(options, &(&1["optionId"] == "allow_always" && &1["name"]))
+    entry = command || always
+
+    cond do
+      command && Allow.allowed?(command) ->
+        true
+
+      !command && entry && entry in Allow.list() ->
+        true
+
+      !approve ->
+        false
+
+      true ->
+        case approve.(%{"title" => tool["title"], "command" => command, "detail" => if(!command, do: String.slice(text, 0, 4000))}) do
+          :once -> true
+          :always -> if(entry, do: match?({:ok, _}, Allow.add(entry)), else: true)
+          :no -> false
+        end
+    end
+  end
+
+  # A file's change, as the person is shown it.
+  defp diff(%{"type" => "diff", "path" => path, "newText" => new}), do: "#{path}:\n#{new}"
+  defp diff(_), do: ""
 
   # The next message, one JSON object per line.
   defp next(port, deadline) do

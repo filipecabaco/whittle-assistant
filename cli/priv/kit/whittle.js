@@ -132,19 +132,37 @@
         stat("Answered small", `${Math.round((sizes.small_share || 0) * 100)}%`, `${sizes.small || 0} small, ${sizes.large || 0} large`),
         stat("Typical time", took(stats.median_ms) || "-", stats.p90_ms ? `9 in 10 within ${took(stats.p90_ms)}` : ""),
         stat("Failed", sizes.failed || 0, stats.recording === false ? "stats are off" : "")));
+      const stages = stats.stages || [];
+      const all = stages.reduce((n, s) => n + s.ms, 0) || 1;
+      if (stages.length) out.push(card("Where time goes", list(stages.map((s) => row(
+        node("div", "", text("strong", "", s.stage), text("p", "w-muted", `${plural(s.requests, "request")}, typically ${took(s.median_ms)}`)),
+        badge(`${Math.round((s.ms / all) * 100)}%`, "outline"), text("span", "w-muted", took(s.ms)))), "")));
       out.push(card("Latest requests, and how each was routed", list((stats.recent || []).map(request), "Nothing yet.")));
     }
     return out;
   }
+
+  // Steps that are only time spent, said as what was being done.
+  const TIMED = {
+    decide: () => "Deciding",
+    think: () => "Medium model thinking",
+    load: (m) => `${m} loading`,
+    large_wait: (m) => `${m}, to its first words`,
+    large_answer: (m) => `${m} answering`,
+    large: (m) => `${m} answering`,
+  };
 
   function request(r) {
     const outcome = badge(r.outcome, r.outcome === "failed" || r.outcome === "missed" ? "t-danger" : "t-muted");
     const head = node("summary", "w-request", node("span", "w-text", document.createTextNode(r.text || "(not kept)")),
       node("span", "w-side", badge(r.model || "no model", "outline"), outcome, text("span", "w-muted", took(r.ms))));
     const facts = [when(r.at), r.client || r.via, r.size && `${r.size} model`, r.source && r.source !== "none" && `chosen by ${r.source}`, r.why].filter(Boolean).join(" · ");
-    const steps = (r.steps || []).map((s) => row(
-      node("div", "", text("strong", "", `${s.n}. ${s.model}`), text("p", "w-muted", [s.kind, s.size, s.error].filter(Boolean).join(" · "))),
-      badge(s.outcome, "t-muted"), s.checked ? badge("checked", "t-success") : null, text("span", "w-muted", took(s.ms))));
+    const steps = (r.steps || []).map((s) => {
+      const timed = TIMED[s.kind];
+      return row(
+        node("div", "", text("strong", "", `${s.n}. ${timed ? timed(s.model) : s.model}`), text("p", "w-muted", [!timed && s.kind, s.size, s.error].filter(Boolean).join(" · "))),
+        s.outcome ? badge(s.outcome, "t-muted") : null, s.checked ? badge("checked", "t-success") : null, text("span", "w-muted", took(s.ms)));
+    });
     return node("li", "w-row", node("details", "", head, text("p", "w-muted", facts), steps.length ? node("ul", "w-list", ...steps) : null));
   }
 

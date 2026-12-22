@@ -86,31 +86,74 @@ defmodule WhittleAssistant.Chat do
   # ---- Changing a widget's look ----
 
   defp edit(name, instruction) do
+    cond do
+      instruction =~ ~r/^\s*undo[.!]?\s*$/i -> undo(name)
+      title = new_title(instruction) -> rename(name, title)
+      match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction)
+      true -> change(name, instruction)
+    end
+  end
+
+  # A pinned answer changes by being asked again, with what's wanted added.
+  defp ask_again(name, instruction) do
+    case Widgets.ask_again(name, instruction) do
+      {:ok, widget} -> {:ok, edited(widget, "#{widget["name"]} answered again with that.")}
+      {:error, why} -> {:error, "#{name} didn't change. #{why}"}
+    end
+  end
+
+  @doc false
+  # The title asked for, when the change is only that: "title: Power", "rename to Power".
+  def new_title(instruction) do
+    case Regex.run(
+           ~r/^\s*(?:title\s*:|rename(?:\s+it)?\s+to|call\s+it|change\s+(?:the\s+|its\s+)?title\s+to)\s*["“]?(.+?)["”]?\s*$/iu,
+           instruction
+         ) do
+      [_, title] -> title
+      _ -> nil
+    end
+  end
+
+  defp rename(name, title) do
+    with {:ok, widget} <- Widgets.put_title(name, title), do: {:ok, edited(widget, "#{name} is now titled #{widget["title"]}.")}
+  end
+
+  defp undo(name) do
+    case Widgets.undo(name) do
+      {:ok, widget, asked} -> {:ok, edited(widget, "Undid \"#{asked}\" on #{widget["name"]}.")}
+      error -> error
+    end
+  end
+
+  defp edited(widget, text),
+    do: %{"kind" => "edited", "widget" => widget, "panel" => Panel.of(widget["name"]), "text" => text}
+
+  defp change(name, instruction) do
     with {:ok, widget} <- Widgets.get(name),
-         {:ok, text} <- Large.ask(edit_prompt(widget, instruction)),
+         {:ok, text} <- Large.ask(edit_prompt(widget, instruction, Widgets.asked(name))),
          {:ok, tree} <- tree_in(text),
          :ok <- Kit.check(tree),
-         {:ok, widget} <- Widgets.put_view(widget["name"], tree) do
-      {:ok,
-       %{
-         "kind" => "edited",
-         "widget" => widget,
-         "panel" => Panel.of(widget["name"]),
-         "text" => "#{widget["name"]} looks new. It's changed wherever it shows."
-       }}
+         {:ok, widget} <- Widgets.put_view(widget["name"], tree, instruction) do
+      {:ok, edited(widget, "#{widget["name"]} looks new. It's changed wherever it shows.")}
     else
       {:error, why} -> {:error, "#{name} didn't change. #{why}"}
     end
   end
 
   @doc false
-  def edit_prompt(widget, instruction) do
+  def edit_prompt(widget, instruction, asked \\ []) do
+    before =
+      if asked == [],
+        do: "",
+        else: "\nChanges asked for before this one, oldest first, already in the tree:\n" <> Enum.map_join(asked, "\n", &"- #{&1}") <> "\n"
+
     """
     A widget on a Mac shows what a small model answers. Change how it looks.
 
     It asks the #{widget["model"]} model "#{widget["request"]}". Its look is a JSON tree of components:
     #{JSON.encode!(widget["view"])}
 
+    #{before}
     The change asked for: #{instruction}
 
     The components:
@@ -174,9 +217,47 @@ defmodule WhittleAssistant.Chat do
          "request" => text,
          "text" => words,
          "view" => view,
-         "pin" => %{"request" => text, "model" => "large"}
+         # Pinned, it keeps what was drawn, and what had been asked, to ask again.
+         "pin" => %{"request" => asked(text, history), "model" => "large", "text" => words, "tree" => view}
        }}
     end
+  end
+
+  # What the person said lately, so "make that a widget" still says what "that" is.
+  defp asked(text, history) do
+    earlier =
+      history
+      |> List.wrap()
+      |> Enum.filter(&(is_map(&1) and &1["role"] == "you" and is_binary(&1["text"])))
+      |> Enum.take(-3)
+      |> Enum.map(& &1["text"])
+
+    all = Enum.join(earlier ++ [text], "\n")
+    if byte_size(all) > @input, do: text, else: all
+  end
+
+  @doc "Pins the large model's answer as it was drawn: a widget that shows it, and asks again when told to."
+  def pin_answer(%{"request" => request} = what, panel) when is_binary(request) do
+    tree = List.wrap(what["tree"])
+
+    with :ok <- if(tree == [], do: :ok, else: Kit.check_display(tree)),
+         {:ok, on} <- Panel.get(panel) do
+      answer = Widgets.answer(to_string(what["text"]), tree)
+      title = title_in(tree) || request |> String.split("\n") |> List.last() |> String.slice(0, 80)
+      make_on(request, on, model: "large", as: "answer", answer: answer, title: title)
+    end
+  end
+
+  def pin_answer(_, _), do: {:error, "Say what to pin."}
+
+  # The title the answer gave itself.
+  defp title_in(tree) do
+    Enum.find_value(tree, fn
+      %{"type" => "card", "props" => %{"title" => t}} when is_binary(t) and t != "" -> String.slice(t, 0, 80)
+      %{"type" => "heading", "props" => %{"text" => t}} when is_binary(t) and t != "" -> String.slice(t, 0, 80)
+      %{"children" => children} when is_list(children) -> title_in(children)
+      _ -> nil
+    end)
   end
 
   @doc false
@@ -192,6 +273,8 @@ defmodule WhittleAssistant.Chat do
 
     """
     You are Whittle Assistant, on someone's Mac. Answer plainly and briefly.
+    Show only what you actually found: never make up data, and say when you couldn't get it.
+    You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
     #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
     They say: #{text}
 

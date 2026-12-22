@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Widgets do
 
   alias WhittleAssistant.{Design, Kit, Large, Once, Route, Whittle}
 
-  @blocks ~w(board ask paste)
+  @blocks ~w(board ask paste answer)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
   @input 2_000
   @text 200_000
@@ -58,6 +58,8 @@ defmodule WhittleAssistant.Widgets do
         "every" => if(block == "board", do: max(opts[:every] || WhittleAssistant.every(), 5)),
         "made" => Date.to_iso8601(Date.utc_today())
       }
+
+      app = if opts[:answer], do: Map.put(app, "answer", opts[:answer]), else: app
 
       save(if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain]))
     end
@@ -114,10 +116,89 @@ defmodule WhittleAssistant.Widgets do
   defp badged(nodes, label) when is_list(nodes), do: Enum.map(nodes, &badged(&1, label))
   defp badged(node, _), do: node
 
-  @doc "Gives an app a new look: a tree of the kit's components, checked first."
-  def put_view(name, view) do
-    with {:ok, app} <- get(name), :ok <- Kit.check(view), do: save(Map.put(app, "view", view))
+  @doc """
+  Gives an app a new look: a tree of the kit's components, checked first. With
+  the `asked` that led to it, the look it had is kept, to undo to.
+  """
+  def put_view(name, view, asked \\ nil) do
+    with {:ok, app} <- get(name), :ok <- Kit.check(view) do
+      if asked, do: keep(app["name"], versions(app["name"]) ++ [%{"asked" => asked, "view" => app["view"]}])
+      save(Map.put(app, "view", view))
+    end
   end
+
+  @doc "Gives a widget another title. Its name, which `@name` and the panels use, stays."
+  def put_title(name, title) do
+    title = title |> to_string() |> String.trim()
+
+    with {:ok, app} <- get(name),
+         :ok <- if(title != "" and String.length(title) <= 80, do: :ok, else: {:error, "A title is 1 to 80 characters."}),
+         do: save(Map.put(app, "title", title))
+  end
+
+  @doc "A large model's answer as a widget keeps it and the page draws it."
+  def answer(text, tree), do: %{"status" => "done", "model" => "large", "text" => text, "tree" => tree}
+
+  @doc "Asks a pinned answer again, with one more thing wanted of it, keeping the answer it had, to undo to."
+  def ask_again(name, wanted) do
+    with {:ok, app} <- get(name),
+         asked = versions(app["name"]) ++ [%{"asked" => wanted, "answer" => app["answer"]}],
+         {:ok, answer} <- answered(app, Enum.map(asked, & &1["asked"])),
+         {:ok, app} <- save(Map.put(app, "answer", answer)) do
+      keep(app["name"], asked)
+      {:ok, app}
+    end
+  end
+
+  defp answered(app, wanted) do
+    also = if wanted == [], do: "", else: "\n\nAlso, as asked since:\n" <> Enum.map_join(wanted, "\n", &"- #{&1}")
+    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> "\n\nAnswer this again with what's true now.", [])
+
+    with {:ok, said} <- Large.ask(prompt) do
+      {words, tree} = WhittleAssistant.Chat.split(said)
+      {:ok, answer(words, List.wrap(tree))}
+    end
+  end
+
+  @doc "What was asked of a widget's look, oldest first."
+  def asked(name), do: Enum.map(versions(name), & &1["asked"])
+
+  @doc "Puts back the look a widget had before the last change: the widget, and what that change asked."
+  def undo(name) do
+    with {:ok, app} <- get(name) do
+      case Enum.split(versions(app["name"]), -1) do
+        {rest, [%{"answer" => answer, "asked" => asked}]} ->
+          with {:ok, app} <- save(Map.put(app, "answer", answer)) do
+            keep(app["name"], rest)
+            {:ok, app, asked}
+          end
+
+        {rest, [%{"view" => view, "asked" => asked}]} ->
+          with :ok <- Kit.check(view), {:ok, app} <- save(Map.put(app, "view", view)) do
+            keep(app["name"], rest)
+            {:ok, app, asked}
+          end
+
+        _ ->
+          {:error, "There's no change to #{app["name"]} to undo."}
+      end
+    end
+  end
+
+  # The last ten looks, beside the widgets, not among them.
+  defp versions_file(name), do: Path.join([home(), "versions", name <> ".json"])
+
+  defp versions(name) do
+    with {:ok, name} <- name(name),
+         {:ok, body} <- File.read(versions_file(name)),
+         {:ok, list} when is_list(list) <- JSON.decode(body) do
+      list
+    else
+      _ -> []
+    end
+  end
+
+  defp keep(name, list), do: WhittleAssistant.write!(versions_file(name), JSON.encode!(Enum.take(list, -10)))
 
   def list do
     home()
@@ -137,6 +218,7 @@ defmodule WhittleAssistant.Widgets do
   def remove(name) do
     with {:ok, app} <- get(name) do
       File.rm!(path(app["name"]))
+      File.rm(versions_file(app["name"]))
       WhittleAssistant.Panel.forget(app["name"])
       {:ok, app}
     end
@@ -148,6 +230,13 @@ defmodule WhittleAssistant.Widgets do
   as which container) and `"yes"` (someone agreed to a change).
   """
   def run(app, params \\ %{})
+
+  # A pinned answer is asked again only when someone says so; what it draws is kept.
+  def run(%{"block" => "answer"} = app, _) do
+    with {:ok, answer} <- answered(app, asked(app["name"])),
+         {:ok, _} <- save(Map.put(app, "answer", answer)),
+         do: {:ok, answer}
+  end
 
   # On the large model, the app's request says what it's for, and what was typed or pasted follows.
   def run(%{"model" => "large"} = app, params) do

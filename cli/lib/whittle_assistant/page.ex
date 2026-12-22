@@ -11,6 +11,7 @@ defmodule WhittleAssistant.Page do
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/kit.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/assistant.js", __DIR__)
+  @external_resource Path.expand("../../priv/kit/whittle.js", __DIR__)
   @css File.read!(Path.expand("../../priv/kit/kit.css", __DIR__))
   @js File.read!(Path.expand("../../priv/kit/kit.js", __DIR__))
   @assistant_js File.read!(Path.expand("../../priv/kit/assistant.js", __DIR__))
@@ -18,14 +19,16 @@ defmodule WhittleAssistant.Page do
   def css, do: @css
   def js, do: @js
   def assistant_js, do: @assistant_js
+  @whittle_js File.read!(Path.expand("../../priv/kit/whittle.js", __DIR__))
+  def whittle_js, do: @whittle_js
 
   # Each file's version, from what's in it: the pages ask for /kit.js?v=VERSION,
   # so a browser keeps a file until whittle-assistant ships a new one.
-  @versions for {name, body} <- [css: @css, js: @js, assistant_js: @assistant_js],
+  @versions for {name, body} <- [css: @css, js: @js, assistant_js: @assistant_js, whittle_js: @whittle_js],
                 into: %{},
                 do: {name, :sha256 |> :crypto.hash(body) |> Base.url_encode64(padding: false) |> binary_part(0, 16)}
 
-  @doc "The version of `:css`, `:js` or `:assistant_js`, as the pages ask for it."
+  @doc "The version of `:css`, `:js`, `:assistant_js` or `:whittle_js`, as the pages ask for it."
   def version(file), do: Map.fetch!(@versions, file)
 
   # Sets the theme before anything is drawn, so a dark page never flashes light.
@@ -62,6 +65,7 @@ defmodule WhittleAssistant.Page do
         <ul class="a-panels" id="panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, !chat and &1["id"] == this["id"]))}</ul>
         <button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>
         <div class="a-rail-end">
+          #{whittle_link(false)}
           #{Enum.map_join(WhittleAssistant.links(), &link/1)}
           #{if WhittleAssistant.components?(), do: ~s(<a class="a-nav" href="/kit">#{icon(:kit)}<span>Components</span></a>), else: ""}
           <div class="a-rail-theme" data-kit-theme></div>
@@ -109,6 +113,60 @@ defmodule WhittleAssistant.Page do
     """)
   end
 
+  @tabs [overview: "Overview", models: "Models", large: "Large models", settings: "Settings", missed: "Missed", memory: "Memory"]
+
+  @doc "Looking after Whittle: its health, models, settings and what it missed, beside the same rail."
+  def whittle(board, key) do
+    tabs =
+      Enum.map_join(@tabs, fn {id, name} ->
+        ~s(<button type="button" role="tab" id="tab-#{id}" data-tab="#{id}" aria-controls="w-body">#{name}</button>)
+      end)
+
+    shell("Whittle · Whittle Assistant", """
+    <div class="a-app">
+      <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
+        <a class="a-brand" href="/" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
+        <a class="a-nav" href="/chat">#{icon(:chat)}<span>Chat</span></a>
+        <a class="a-nav a-phone" href="/">#{icon(:panels)}<span>Panels</span></a>
+        <p class="a-rail-label" id="panels-label">Panels</p>
+        <ul class="a-panels w-panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, false))}</ul>
+        <div class="a-rail-end">
+          #{whittle_link(true)}
+          #{Enum.map_join(WhittleAssistant.links(), &link/1)}
+          <div class="a-rail-theme" data-kit-theme></div>
+        </div>
+      </nav>
+
+      <main class="a-main">
+        <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
+        <section class="a-view w-view" aria-labelledby="w-title">
+          <header class="a-head">
+            <div>
+              <h1 id="w-title">Whittle</h1>
+              <p class="a-sub">What answers on this Mac, how it's doing, and its settings. Nothing changes until you say yes.</p>
+            </div>
+            <div class="a-actions">
+              <button type="button" class="k-button outline" id="w-refresh">Refresh</button>
+            </div>
+          </header>
+          <div class="k-tabs-list w-tabs" role="tablist" aria-label="Whittle">#{tabs}</div>
+          <p id="w-note" class="w-note" role="status" aria-live="polite" hidden></p>
+          <div id="w-body" role="tabpanel"></div>
+        </section>
+      </main>
+    </div>
+    <dialog id="w-ask" class="w-dialog" aria-labelledby="w-ask-title"></dialog>
+    #{data(%{whittle: %{"key" => key}})}
+    <script src="/whittle.js?v=#{@versions.whittle_js}" defer></script>
+    """)
+  end
+
+  defp whittle_link(here) do
+    if WhittleAssistant.manage?(),
+      do: ~s(<a class="a-nav" href="/whittle"#{current(here)}>#{icon(:whittle)}<span>Whittle</span></a>),
+      else: ""
+  end
+
   # A page the app that holds the assistant adds to the rail, such as the iPhone app's Models.
   defp link(%{href: href, label: label} = l),
     do:
@@ -129,6 +187,8 @@ defmodule WhittleAssistant.Page do
     panels:
       ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
+    whittle:
+      ~s(<path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
   }
 

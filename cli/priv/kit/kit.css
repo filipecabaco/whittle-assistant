@@ -429,3 +429,45 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-widget, .a-chip { transition: opacity .2s ease-out; }
   .a-held, .a-chip.a-over { transform: none; }
 }
+
+/* ---- Looking after Whittle. ---- */
+.w-view > * { max-width: 920px; }
+.w-tabs { display: flex; max-width: max-content; overflow-x: auto; scrollbar-width: none; margin-bottom: 16px; }
+.w-view .w-tabs { max-width: min(920px, 100%); width: max-content; }
+.w-tabs button { white-space: nowrap; }
+.w-note { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; }
+.w-note.bad { color: var(--danger); }
+.w-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.w-stack > .k-input { font-family: inherit; font-size: 14px; }
+.w-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.w-list { list-style: none; margin: 0; padding: 0; }
+.w-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--border); }
+.w-row:first-child { border-top: 0; }
+.w-row > :first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.w-row p, .w-section p { margin: 2px 0 0; }
+.w-side { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.w-side .k-select { width: auto; min-width: 130px; }
+.w-muted { color: var(--muted-foreground); font-size: 13px; }
+.w-value { font-weight: 550; }
+.w-h3 { font-size: 13px; margin: 14px 0 0; }
+.w-command { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 6px; background: var(--muted); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.w-form { display: flex; gap: 8px; min-width: 0; }
+.w-form .k-input { font-family: inherit; font-size: 14px; flex: 1; min-width: 0; }
+.w-request { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; cursor: pointer; list-style: none; }
+.w-request::-webkit-details-marker { display: none; }
+.w-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+details[open] > .w-request .w-text { white-space: normal; }
+.w-view summary { cursor: pointer; }
+.w-view .k-card > .k-button { align-self: flex-start; }
+.w-dialog { width: min(520px, calc(100vw - 32px)); max-height: 80vh; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--card-foreground); }
+.w-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.w-dialog-title { font-size: 17px; margin: 0 0 8px; }
+.w-says { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.w-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+@media (max-width: 760px) {
+  .w-row { flex-direction: column; gap: 8px; }
+  .w-side { justify-content: flex-start; }
+  .w-request { flex-direction: column; gap: 4px; }
+  .w-text { white-space: normal; flex: none; }
+  .w-view .w-tabs { width: 100%; }
+}

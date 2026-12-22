@@ -137,26 +137,42 @@ defmodule WhittleAssistant.Widgets do
   end
 
   @doc "A large model's answer as a widget keeps it and the page draws it."
-  def answer(text, tree), do: %{"status" => "done", "model" => "large", "text" => text, "tree" => tree}
+  # A widget shows what was drawn; the words stay in the chat, unless there's only words.
+  def answer(text, tree), do: %{"status" => "done", "model" => "large", "text" => if(tree == [], do: text, else: ""), "tree" => tree}
 
-  @doc "Asks a pinned answer again, with one more thing wanted of it, keeping the answer it had, to undo to."
-  def ask_again(name, wanted) do
+  @doc """
+  Asks a pinned answer again, with one more thing wanted of it, if `wanted`.
+  `{:ok, widget, words}` with what was drawn now kept, and the answer it had
+  kept to undo to. `{:kept, widget, words}` when nothing was drawn, such as
+  when a command wasn't allowed: the widget stays as it was. `approve:` is
+  `WhittleAssistant.Large.ask/2`'s.
+  """
+  def ask_again(name, wanted, opts \\ []) do
     with {:ok, app} <- get(name),
-         asked = versions(app["name"]) ++ [%{"asked" => wanted, "answer" => app["answer"]}],
-         {:ok, answer} <- answered(app, Enum.map(asked, & &1["asked"])),
-         {:ok, app} <- save(Map.put(app, "answer", answer)) do
-      keep(app["name"], asked)
-      {:ok, app}
+         wishes = asked(app["name"]) ++ List.wrap(wanted),
+         {:ok, words, tree} <- answered(app, wishes, opts) do
+      if tree == [] do
+        {:kept, app, words}
+      else
+        if wanted, do: keep(app["name"], versions(app["name"]) ++ [%{"asked" => wanted, "answer" => app["answer"]}])
+        with {:ok, app} <- save(Map.put(app, "answer", answer(words, tree))), do: {:ok, app, words}
+      end
     end
   end
 
-  defp answered(app, wanted) do
+  defp answered(app, wanted, opts) do
     also = if wanted == [], do: "", else: "\n\nAlso, as asked since:\n" <> Enum.map_join(wanted, "\n", &"- #{&1}")
-    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> "\n\nAnswer this again with what's true now.", [])
 
-    with {:ok, said} <- Large.ask(prompt) do
+    note = """
+    Answer this again with what's true now. What you draw in the kit block is all a widget shows: put the data in it, \
+    not what you did to get it. If you couldn't get the data, say why in words and give no kit block.\
+    """
+
+    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> "\n\n" <> note, [])
+
+    with {:ok, said} <- Large.ask(prompt, opts) do
       {words, tree} = WhittleAssistant.Chat.split(said)
-      {:ok, answer(words, List.wrap(tree))}
+      {:ok, words, List.wrap(tree)}
     end
   end
 
@@ -233,9 +249,11 @@ defmodule WhittleAssistant.Widgets do
 
   # A pinned answer is asked again only when someone says so; what it draws is kept.
   def run(%{"block" => "answer"} = app, _) do
-    with {:ok, answer} <- answered(app, asked(app["name"])),
-         {:ok, _} <- save(Map.put(app, "answer", answer)),
-         do: {:ok, answer}
+    case ask_again(app["name"], nil) do
+      {:ok, app, _} -> {:ok, app["answer"]}
+      {:kept, _, words} -> {:error, words}
+      error -> error
+    end
   end
 
   # On the large model, the app's request says what it's for, and what was typed or pasted follows.

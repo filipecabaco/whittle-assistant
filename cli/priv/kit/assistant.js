@@ -254,6 +254,7 @@
         key,
         url: `/api/widgets/${encodeURIComponent(w.name)}/run`,
         result: kept.result ?? w.answer,
+        refresh: w.block === "answer" ? () => change(w.name).then(() => send("refresh")) : null,
         updated: kept.updated,
         ran: kept.ran,
         // Only an answer: an error is tried again, and a question waits for the person on the page.
@@ -918,8 +919,9 @@
     $("text").value = "";
     $("text").placeholder = `Change ${name}`;
     grow();
-    load();
+    const loaded = load();
     $("text").focus();
+    return loaded;
   }
 
   function welcome() {

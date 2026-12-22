@@ -16,7 +16,7 @@ defmodule WhittleAssistant.Widgets do
   (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleAssistant.{Design, Kit, Large, Once, Route, Whittle}
+  alias WhittleAssistant.{Design, Drawn, Kit, Large, Once, Route, Whittle}
 
   @blocks ~w(board ask paste answer)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -117,12 +117,12 @@ defmodule WhittleAssistant.Widgets do
   defp badged(node, _), do: node
 
   @doc """
-  Gives an app a new look: a tree of the kit's components, checked first. With
-  the `asked` that led to it, the look it had is kept, to undo to.
+  Gives an app a new look: a tree of the kit's components, checked first. The
+  `asked` that led to it joins the widget's history.
   """
   def put_view(name, view, asked \\ nil) do
     with {:ok, app} <- get(name), :ok <- Kit.check(view) do
-      if asked, do: keep(app["name"], versions(app["name"]) ++ [%{"asked" => asked, "view" => app["view"]}])
+      if asked, do: note(app["name"], asked)
       save(Map.put(app, "view", view))
     end
   end
@@ -142,8 +142,9 @@ defmodule WhittleAssistant.Widgets do
 
   @doc """
   Asks a pinned answer again, with one more thing wanted of it, if `wanted`.
-  `{:ok, widget, words}` with what was drawn now kept, and the answer it had
-  kept to undo to. `{:kept, widget, words}` when nothing was drawn, such as
+  Everything asked of it since it was made goes with it, so a later wish can
+  take an earlier one back. `{:ok, widget, words}` with what was drawn now
+  kept. `{:kept, widget, words}` when nothing was drawn, such as
   when a command wasn't allowed: the widget stays as it was. `approve:` is
   `WhittleAssistant.Large.ask/2`'s.
   """
@@ -154,67 +155,58 @@ defmodule WhittleAssistant.Widgets do
       if tree == [] do
         {:kept, app, words}
       else
-        if wanted, do: keep(app["name"], versions(app["name"]) ++ [%{"asked" => wanted, "answer" => app["answer"]}])
+        if wanted, do: note(app["name"], wanted)
         with {:ok, app} <- save(Map.put(app, "answer", answer(words, tree))), do: {:ok, app, words}
       end
     end
   end
 
   defp answered(app, wanted, opts) do
-    also = if wanted == [], do: "", else: "\n\nAlso, as asked since:\n" <> Enum.map_join(wanted, "\n", &"- #{&1}")
+    also =
+      if wanted == [],
+        do: "",
+        else:
+          "\n\nAsked since, oldest first. A later one wins, and may take an earlier one back:\n" <> Enum.map_join(wanted, "\n", &"- #{&1}")
 
     note = """
-    Answer this again with what's true now. What you draw in the kit block is all a widget shows: put the data in it, \
-    not what you did to get it. If you couldn't get the data, say why in words and give no kit block.\
+    Answer this again with what's true now. This is a widget, and the kit block is all it shows, so end with one. Put \
+    every item you found in it, such as a table with a row for each, not a count or what you did to get it. Only if you \
+    couldn't get the data, say why in words and give no kit block.\
     """
 
-    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> "\n\n" <> note, [])
+    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> shows(app["answer"]) <> "\n\n" <> note, opts[:history] || [])
 
-    with {:ok, said} <- Large.ask(prompt, opts) do
+    with {:ok, said} <- Large.ask(prompt, [follow: Drawn.follow(widget: true)] ++ opts) do
       {words, tree} = WhittleAssistant.Chat.split(said)
       {:ok, words, List.wrap(tree)}
     end
   end
 
-  @doc "What was asked of a widget's look, oldest first."
-  def asked(name), do: Enum.map(versions(name), & &1["asked"])
+  # So "with this information" has something to mean.
+  defp shows(%{"tree" => [_ | _] = tree}), do: "\n\nIt shows now:\n" <> String.slice(JSON.encode!(tree), 0, 4_000)
+  defp shows(%{"text" => text}) when is_binary(text) and text != "", do: "\n\nIt says now:\n" <> String.slice(text, 0, 2_000)
+  defp shows(_), do: ""
 
-  @doc "Puts back the look a widget had before the last change: the widget, and what that change asked."
-  def undo(name) do
-    with {:ok, app} <- get(name) do
-      case Enum.split(versions(app["name"]), -1) do
-        {rest, [%{"answer" => answer, "asked" => asked}]} ->
-          with {:ok, app} <- save(Map.put(app, "answer", answer)) do
-            keep(app["name"], rest)
-            {:ok, app, asked}
-          end
-
-        {rest, [%{"view" => view, "asked" => asked}]} ->
-          with :ok <- Kit.check(view), {:ok, app} <- save(Map.put(app, "view", view)) do
-            keep(app["name"], rest)
-            {:ok, app, asked}
-          end
-
-        _ ->
-          {:error, "There's no change to #{app["name"]} to undo."}
-      end
-    end
-  end
-
-  # The last ten looks, beside the widgets, not among them.
-  defp versions_file(name), do: Path.join([home(), "versions", name <> ".json"])
-
-  defp versions(name) do
+  @doc "Everything asked of a widget since it was made, oldest first."
+  def asked(name) do
     with {:ok, name} <- name(name),
-         {:ok, body} <- File.read(versions_file(name)),
+         {:ok, body} <- File.read(history_file(name)),
          {:ok, list} when is_list(list) <- JSON.decode(body) do
-      list
+      # Once each was kept with the look it replaced.
+      Enum.flat_map(list, fn
+        %{"asked" => asked} when is_binary(asked) -> [asked]
+        asked when is_binary(asked) -> [asked]
+        _ -> []
+      end)
     else
       _ -> []
     end
   end
 
-  defp keep(name, list), do: WhittleAssistant.write!(versions_file(name), JSON.encode!(Enum.take(list, -10)))
+  # Beside the widgets, not among them.
+  defp history_file(name), do: Path.join([home(), "versions", name <> ".json"])
+
+  defp note(name, asked), do: WhittleAssistant.write!(history_file(name), JSON.encode!(asked(name) ++ [asked]))
 
   def list do
     home()
@@ -234,7 +226,7 @@ defmodule WhittleAssistant.Widgets do
   def remove(name) do
     with {:ok, app} <- get(name) do
       File.rm!(path(app["name"]))
-      File.rm(versions_file(app["name"]))
+      File.rm(history_file(app["name"]))
       WhittleAssistant.Panel.forget(app["name"])
       {:ok, app}
     end

@@ -28,15 +28,17 @@ defmodule WhittleAssistant.HistoryTest do
     assert %{"turns" => [], "more" => false} = History.page()
   end
 
-  test "a widget's changes can be undone, one at a time" do
-    {:ok, widget} = Widgets.make("battery", model: "large")
+  test "every change asked of a widget is kept, and goes with the next one" do
+    {:ok, %{"name" => name}} = Widgets.make("battery", model: "large")
     view = [%{"type" => "heading", "props" => %{"text" => "new"}}, %{"type" => "result"}]
+    asks = for n <- 1..12, do: "change #{n}"
+    for ask <- asks, do: {:ok, _} = Widgets.put_view(name, view, ask)
 
-    {:ok, _} = Widgets.put_view(widget["name"], view, "add a heading")
-    assert Widgets.asked(widget["name"]) == ["add a heading"]
-    assert {:ok, %{"view" => was}, "add a heading"} = Widgets.undo(widget["name"])
-    assert was == widget["view"]
-    assert {:error, _} = Widgets.undo(widget["name"])
+    assert Widgets.asked(name) == asks
+    {:ok, widget} = Widgets.get(name)
+    prompt = WhittleAssistant.Chat.edit_prompt(widget, "take back change 2", Widgets.asked(name))
+    assert prompt =~ "- change 1\n- change 2\n"
+    assert prompt =~ "- change 12\n"
   end
 
   test "a widget's title changes, from the page or the chat, and its name stays" do

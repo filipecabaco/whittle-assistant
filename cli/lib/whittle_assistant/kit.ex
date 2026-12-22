@@ -372,7 +372,8 @@ defmodule WhittleAssistant.Kit do
   @doc "Checks a tree a reply in the chat brings: only `display/0` components, no `result` needed."
   def check_display(tree) do
     with :ok <- check(tree, result: false) do
-      case used(List.wrap(tree)) -- display() do
+      # Not `--`, which takes one of each away, so a second stat was turned down.
+      case Enum.reject(used(List.wrap(tree)), &(&1 in display())) do
         [] -> :ok
         [type | _] -> {:error, "A reply can't hold a #{type}."}
       end

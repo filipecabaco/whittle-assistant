@@ -171,7 +171,11 @@ defmodule WhittleAssistant.Server do
   get("/whittle.js", do: asset(conn, "text/javascript", Page.whittle_js(), Page.version(:whittle_js)))
 
   get "/kit" do
-    html(conn, Page.gallery())
+    with {:ok, board} <- board(nil) do
+      html(conn, Page.gallery(board))
+    else
+      {:error, why} -> html(conn, 404, Page.missing(why))
+    end
   end
 
   # The kit is part of the binary; nothing on a page comes from anywhere else.
@@ -181,8 +185,13 @@ defmodule WhittleAssistant.Server do
 
   get "/w/:name" do
     case Widgets.get(name) do
-      {:ok, widget} -> html(conn, Page.widget(widget, key()))
-      {:error, why} -> html(conn, 404, Page.missing(why))
+      {:ok, widget} ->
+        {:ok, panel} = panel_of(widget)
+        {:ok, board} = board(panel)
+        html(conn, Page.widget(widget, board, board["panel"], key()))
+
+      {:error, why} ->
+        html(conn, 404, Page.missing(why))
     end
   end
 
@@ -345,6 +354,10 @@ defmodule WhittleAssistant.Server do
 
   # A panel as the page draws it: which it is, its widgets, and the others.
   defp board(id), do: Panel.board(id)
+
+  # The panel a widget is on; nil, so the first, if it is on none.
+  defp panel_of(widget),
+    do: {:ok, Enum.find_value(Panel.placed(), &(&1["name"] == widget["name"] && &1["panel"]))}
 
   defp assistant(conn, id, view) do
     case board(id) do

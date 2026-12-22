@@ -67,7 +67,7 @@ defmodule WhittleAssistant.Page do
         <div class="a-rail-end">
           #{whittle_link(false)}
           #{Enum.map_join(WhittleAssistant.links(), &link/1)}
-          #{if WhittleAssistant.components?(), do: ~s(<a class="a-nav" href="/kit">#{icon(:kit)}<span>Components</span></a>), else: ""}
+          #{kit_link(false)}
           <div class="a-rail-theme" data-kit-theme></div>
         </div>
       </nav>
@@ -124,18 +124,7 @@ defmodule WhittleAssistant.Page do
 
     shell("Whittle · Whittle Assistant", """
     <div class="a-app">
-      <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
-        <a class="a-brand" href="/" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
-        <a class="a-nav" href="/chat">#{icon(:chat)}<span>Chat</span></a>
-        <a class="a-nav a-phone" href="/">#{icon(:panels)}<span>Panels</span></a>
-        <p class="a-rail-label" id="panels-label">Panels</p>
-        <ul class="a-panels w-panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, false))}</ul>
-        <div class="a-rail-end">
-          #{whittle_link(true)}
-          #{Enum.map_join(WhittleAssistant.links(), &link/1)}
-          <div class="a-rail-theme" data-kit-theme></div>
-        </div>
-      </nav>
+      #{rail(board, :whittle)}
 
       <main class="a-main">
         <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
@@ -158,6 +147,56 @@ defmodule WhittleAssistant.Page do
     <dialog id="w-ask" class="w-dialog" aria-labelledby="w-ask-title"></dialog>
     #{data(%{whittle: %{"key" => key}})}
     <script src="/whittle.js?v=#{@versions.whittle_js}" defer></script>
+    """)
+  end
+
+  # The rail of the pages that aren't the assistant's two spaces: every link loads a page.
+  # `here` is :whittle, :kit, or the id of the panel the page belongs to.
+  defp rail(board, here) do
+    """
+    <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
+      <a class="a-brand" href="/" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
+      <a class="a-nav" href="/chat">#{icon(:chat)}<span>Chat</span></a>
+      <a class="a-nav a-phone" href="/">#{icon(:panels)}<span>Panels</span></a>
+      <p class="a-rail-label" id="panels-label">Panels</p>
+      <ul class="a-panels w-panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
+      <div class="a-rail-end">
+        #{whittle_link(here == :whittle)}
+        #{Enum.map_join(WhittleAssistant.links(), &link/1)}
+        #{kit_link(here == :kit)}
+        <div class="a-rail-theme" data-kit-theme></div>
+      </div>
+    </nav>
+    """
+  end
+
+  defp kit_link(here) do
+    if WhittleAssistant.components?(),
+      do: ~s(<a class="a-nav" href="/kit"#{current(here)}>#{icon(:kit)}<span>Components</span></a>),
+      else: ""
+  end
+
+  # A page you step into and back out of: the rail, a way back, and a title.
+  defp inner(title, board, here, back, heading, sub, body) do
+    {href, label} = back
+
+    shell("#{title} · Whittle", """
+    <div class="a-app">
+      #{rail(board, here)}
+      <main class="a-main">
+        <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
+        <section class="a-view i-view" aria-labelledby="i-title">
+          <a class="k-button ghost i-back" href="#{h(href)}">#{icon(:back)}<span>#{h(label)}</span></a>
+          <header class="a-head">
+            <div>
+              <h1 id="i-title">#{h(heading)}</h1>
+              <p class="a-sub">#{sub}</p>
+            </div>
+          </header>
+          #{body}
+        </section>
+      </main>
+    </div>
     """)
   end
 
@@ -187,6 +226,7 @@ defmodule WhittleAssistant.Page do
     panels:
       ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
+    back: ~s(<path d="M19 12H5M11 6l-6 6 6 6"/>),
     whittle:
       ~s(<path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
@@ -219,20 +259,24 @@ defmodule WhittleAssistant.Page do
 
   def missing(why), do: page("Not found", ~s(<div class="k-head"><h1>Not found</h1><p>#{h(why)}</p></div>))
 
-  @doc "One widget on a page of its own."
-  def widget(widget, key) do
-    page(widget["title"], """
-    <div class="k-head">
-      <h1>#{h(widget["title"])}</h1>
-      <p>Asks <b>#{h(widget["model"])}</b>, on #{h(WhittleAssistant.place())}.</p>
-    </div>
-    <div id="app" class="k-root"></div>
-    #{data(%{app: widget, key: key})}
-    """)
+  @doc "One widget on a page of its own, with the way back to the panel it's on."
+  def widget(widget, board, panel, key) do
+    inner(
+      widget["title"],
+      board,
+      panel["id"],
+      {"/p/" <> URI.encode(panel["id"]), panel["name"]},
+      widget["title"],
+      "Asks <b>#{h(widget["model"])}</b>, on #{h(WhittleAssistant.place())}.",
+      """
+      <div id="app" class="k-root"></div>
+      #{data(%{app: widget, key: key})}
+      """
+    )
   end
 
   @doc "Every component, drawn from its example, with a made-up answer for the ones that show one."
-  def gallery do
+  def gallery(board) do
     sample = %{
       "status" => "done",
       "model" => "docker",
@@ -258,11 +302,18 @@ defmodule WhittleAssistant.Page do
         ~s(<section class="k-gallery-item"><h2>#{h(item.name)}</h2><p>#{h(item.about)}</p><div id="ex-#{i}" class="k-root"></div></section>)
       end)
 
-    page("Components", """
-    <div class="k-head"><h1>Components</h1><p>What widgets and the chat's answers are built from. See them as data: <code>whittle-assistant widget components</code></p></div>
-    <div class="k-gallery">#{body}</div>
-    #{data(%{gallery: items})}
-    """)
+    inner(
+      "Components",
+      board,
+      :kit,
+      {"/", "Back"},
+      "Components",
+      "What widgets and the chat's answers are built from. See them as data: <code>whittle-assistant widget components</code>",
+      """
+      <div class="k-gallery">#{body}</div>
+      #{data(%{gallery: items})}
+      """
+    )
   end
 
   # Inside <script>, so "<" is written as \\u003c, which JSON reads back as it was.

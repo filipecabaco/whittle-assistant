@@ -164,6 +164,8 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 
 /* The gallery */
 .k-gallery { display: grid; gap: 18px; }
+.i-view > * { max-width: 820px; }
+.i-view > .i-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px -10px; text-decoration: none; }
 .k-gallery-item > h2 { font-size: 15px; margin: 0; font-family: ui-monospace, Menlo, monospace; }
 .k-gallery-item > p { margin: 2px 0 10px; color: var(--muted-foreground); font-size: 13px; }
 

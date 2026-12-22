@@ -1,0 +1,133 @@
+defmodule WhittleAssistant.ManageTest do
+  # One fake whittle for every test, so they don't run at once.
+  use ExUnit.Case, async: false
+  import Plug.Test
+  import Plug.Conn
+
+  alias WhittleAssistant.{Manage, Page, Server}
+
+  setup do
+    home = Path.join(System.tmp_dir!(), "whittle-assistant-#{System.unique_integer([:positive])}")
+    assistant = System.get_env("WHITTLE_ASSISTANT_HOME")
+    System.put_env("WHITTLE_ASSISTANT_HOME", home)
+    test = self()
+
+    Application.put_env(:whittle_assistant, :exec, fn args, _ ->
+      send(test, {:whittle, args})
+      reply(args)
+    end)
+
+    on_exit(fn ->
+      File.rm_rf!(home)
+      System.put_env("WHITTLE_ASSISTANT_HOME", assistant || "")
+      Application.delete_env(:whittle_assistant, :exec)
+    end)
+
+    :ok
+  end
+
+  @agree String.duplicate("ab", 32)
+
+  defp reply(["rules", "--json"]), do: {~s({"rules":[]}), 0}
+  defp reply(["retro", "--json"]), do: {~s({"missed":[]}), 0}
+  # What a Whittle from before these commands says.
+  defp reply(["large", "--json"]), do: {"Try: whittle large, whittle large add NAME, default NAME or remove NAME", 1}
+  defp reply(["check", "--json"]), do: {"There's no command called check.", 1}
+  defp reply(["stats", "--json"]), do: {"1. a step on stderr\n" <> ~s({"total":0}), 0}
+
+  defp reply(["add", "emoji", "--json"]),
+    do: {~s({"name":"emoji","about":"Emoji.","question":"Add emoji?","lab":false,"agree":"#{@agree}"}), 0}
+
+  defp reply(["add", "shop", "--json"]), do: {~s({"name":"shop","about":"Shop.","question":"Add shop?","lab":true,"agree":"#{@agree}"}), 0}
+  defp reply(_), do: {"Done.\n", 0}
+
+  defp calls(acc \\ []) do
+    receive do
+      {:whittle, args} -> calls([args | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+
+  test "a section reads Whittle's commands, and an older Whittle is said for the parts it lacks" do
+    assert {:ok, %{"retro" => %{"missed" => []}, "rules" => %{"rules" => []}}} = Manage.read("missed")
+
+    assert {:ok, %{"check" => %{"error" => check}, "large" => %{"error" => large}, "stats" => %{"total" => 0}}} =
+             Manage.read("overview")
+
+    assert check =~ "newer Whittle"
+    assert large =~ "newer Whittle"
+    assert {:error, _} = Manage.read("nope")
+  end
+
+  test "a search is words, never options" do
+    Manage.read("shared", "--yes emoji -x")
+    assert calls() == [["search", "--json", "emoji"]]
+  end
+
+  test "looking at a change runs nothing, and only a yes does it" do
+    params = %{"do" => "orchestrator", "on" => false}
+    assert {:ok, %{"command" => "whittle orchestrator off", "title" => _, "says" => _} = plan} = Manage.plan(params)
+    refute Map.has_key?(plan, "args")
+    assert calls() == []
+
+    for refused <- [params, Map.put(params, "yes", "true")], do: assert({:error, _} = Manage.act(refused))
+    assert calls() == []
+
+    assert {:ok, %{"said" => "Done."}} = Manage.act(Map.put(params, "yes", true))
+    assert calls() == [["orchestrator", "off"]]
+  end
+
+  test "only the actions it has, with arguments it has checked" do
+    for bad <- [
+          %{"do" => "run", "args" => ["clean"]},
+          %{"do" => "remove", "name" => "--all"},
+          %{"do" => "remove", "name" => "a b"},
+          %{"do" => "large_effort", "name" => "qwen", "value" => "--yes"},
+          %{"do" => "stats_keep", "value" => "0"},
+          %{"do" => "engine_idle", "value" => "5; rm"},
+          %{"do" => "websearch", "value" => "file:///etc/passwd"},
+          %{"do" => "websearch", "value" => "https://searx.example/?a=$(id)"},
+          %{"do" => "forget_missed", "ids" => ["--all"]},
+          %{"do" => "forget_memory", "id" => "1"},
+          %{"do" => "add", "name" => "emoji", "agree" => "--yes"}
+        ] do
+      assert {:error, _} = Manage.act(Map.put(bad, "yes", true)), inspect(bad)
+    end
+
+    assert calls() == []
+  end
+
+  test "adding shows what Whittle says, and adds only that; a lab is for the terminal" do
+    assert {:ok, %{"agree" => @agree, "title" => "Add emoji?"}} = Manage.plan(%{"do" => "add", "name" => "emoji"})
+    assert {:ok, _} = Manage.act(%{"do" => "add", "name" => "emoji", "agree" => @agree, "yes" => true})
+    assert calls() == [["add", "emoji", "--json"], ["add", "emoji", "--agree", @agree]]
+
+    assert {:ok, %{"terminal" => true, "command" => "whittle add shop"}} = Manage.plan(%{"do" => "add", "name" => "shop"})
+    assert {:error, why} = Manage.act(%{"do" => "add", "name" => "shop", "yes" => true})
+    assert why =~ "terminal"
+    assert calls() == [["add", "shop", "--json"], ["add", "shop", "--json"]]
+  end
+
+  test "the page and its API are for this Mac, and the API needs the page's key" do
+    key = Server.prepare(4749, write: false)
+
+    ask = fn conn, key ->
+      conn |> put_req_header("x-assistant-key", key) |> Map.put(:host, "127.0.0.1") |> Map.put(:port, 4749) |> Server.call([])
+    end
+
+    preview = fn ->
+      conn(:post, "/api/whittle/preview", JSON.encode!(%{"do" => "stop"})) |> put_req_header("content-type", "application/json")
+    end
+
+    assert ask.(preview.(), "wrong").status == 403
+    assert ask.(preview.(), key).status == 200
+    assert ask.(conn(:get, "/whittle"), key).resp_body =~ "whittle.js"
+    assert ask.(conn(:get, "/whittle.js"), key).resp_body == Page.whittle_js()
+
+    Application.put_env(:whittle_assistant, :manage, false)
+    on_exit(fn -> Application.delete_env(:whittle_assistant, :manage) end)
+    assert ask.(conn(:get, "/whittle"), key).status == 404
+    assert ask.(preview.(), key).status == 422
+  end
+end

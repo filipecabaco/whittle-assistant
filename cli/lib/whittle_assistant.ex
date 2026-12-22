@@ -47,6 +47,12 @@ defmodule WhittleAssistant do
   """
   def every, do: Application.get_env(:whittle_assistant, :every, 30)
 
+  @doc """
+  Whether there's a page to look after Whittle: only where Whittle is a program
+  on this computer, so not in an app that runs the models itself.
+  """
+  def manage?, do: Application.get_env(:whittle_assistant, :manage, place() == "this Mac")
+
   @doc "Whether the rail links to the components gallery (`config :whittle_assistant, :components`)."
   def components?, do: Application.get_env(:whittle_assistant, :components, true)
 

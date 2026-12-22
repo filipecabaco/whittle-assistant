@@ -89,6 +89,14 @@ whittle add models/assistant.json
 
 The assistant asks it only when a message says panel, dashboard or widget, or names one that's there. Without it, the chat still makes widgets from "make a widget that…". To arrange from a terminal: `whittle-assistant widget position NAME first|last|N`, along with `move`, `size`, `hide` and `panel`.
 
+## Looking after Whittle
+
+**Whittle**, at the foot of the rail (or http://127.0.0.1:4749/whittle), shows what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, every setting, what it missed, its learned rules and what agents remember.
+
+From there you can change the settings the TUI changes, add and remove shared models, choose the default large model and its effort, unload the models, and forget missed requests, rules and memories. Each change shows what it will do and the command first, and runs only when you say yes. The server has a fixed list of these actions and checks their arguments; the chat and the models can't run them. Downloads and teaching aren't run from the page: it shows the command. A model with a lab is only added in a terminal.
+
+It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory` and `add`). With an older one, each part says to update. The iPhone app doesn't show the page.
+
 ## Widgets
 
 `whittle-assistant widget` makes widgets: small pages that each ask one of Whittle's models on this Mac.
@@ -200,7 +208,7 @@ elixir scripts/check-raycast.exs
 
 ## What it uses from Whittle
 
-`whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet.
+`whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet. The Whittle page also uses `check`, `stats`, `retro`, `rules`, `large`, `search`, `memory` and `add` with `--json`, `settings --rows --json`, and the commands its changes show.
 
 The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`), `list --json`, `clean --json` (text on stdin), `retro --json`, `retro teach`, `retro forget`, and `retro new`. Whittle's README documents these as stable for apps. From the assistant it uses `whittle-assistant open`, `chat --json` and `widget list|make|run|remove|open`, and `/health`, `/api/chat`, `/api/panel` (every widget, with its panel), `/api/widgets`, `/api/widgets/NAME/run` and `DELETE /api/widgets/NAME`. `scripts/check-raycast.exs` makes sure it reaches only 127.0.0.1:4748 and 127.0.0.1:4749, and starts only `whittle` and `whittle-assistant`.
 

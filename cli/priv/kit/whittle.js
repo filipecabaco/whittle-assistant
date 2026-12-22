@@ -1,0 +1,341 @@
+// Looking after Whittle: its health, models, settings and what it missed.
+// Everything from Whittle goes on the page as text, never HTML. A change is
+// shown first (what it does, and the command), and runs only on a yes.
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const { el } = WhittleKit;
+  const { key } = JSON.parse($("kit-data").textContent).whittle;
+  const TABS = ["overview", "models", "large", "settings", "missed", "memory"];
+  let tab = TABS[0];
+  let turn = 0;
+  // What's typed stays while a section is read again.
+  const typed = { models: "", memory: "" };
+
+  async function api(method, path, body) {
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: { "content-type": "application/json", "x-assistant-key": key },
+        body: body == null ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("The assistant isn't running. Start it again: whittle-assistant open");
+    }
+    const reply = await res.json().catch(() => ({ why: "The assistant answered in a way this page doesn't know. Reload it." }));
+    if (!res.ok) throw new Error(reply.why || "That didn't work.");
+    return reply;
+  }
+
+  // ---- Small pieces ----
+
+  const node = (tag, cls, ...children) => {
+    const n = el(tag, cls);
+    n.append(...children.filter((c) => c != null && c !== false));
+    return n;
+  };
+  const text = (tag, cls, value) => el(tag, cls, value);
+  const badge = (label, tone) => el("span", `k-badge ${tone || "secondary"}`, label);
+  const button = (label, cls, onclick, name) => {
+    const b = el("button", `k-button ${cls || ""}`, label);
+    b.type = "button";
+    b.onclick = onclick;
+    if (name) b.setAttribute("aria-label", name);
+    return b;
+  };
+  const command = (line) => el("code", "w-command", line);
+  const card = (title, ...children) => node("section", "k-card", title && text("h2", "k-card-title", title), ...children);
+  const row = (main, ...side) => node("li", "w-row", main, side.length ? node("div", "w-side", ...side) : null);
+  const list = (rows, empty) => (rows.length ? node("ul", "w-list", ...rows) : text("p", "w-muted", empty));
+  const bad = (part) => (part && part.error ? node("div", "k-alert warning", text("p", "", part.error)) : null);
+  const took = (ms) => (ms == null ? "" : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`);
+  const when = (seconds) => new Date(seconds * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  function note(message, tone) {
+    const n = $("w-note");
+    n.hidden = !message;
+    n.className = `w-note ${tone || ""}`;
+    n.textContent = message || "";
+  }
+
+  // ---- Agreeing to a change ----
+
+  // Shows what `action` would do, and runs it on a yes.
+  async function ask(action, from) {
+    if (from) from.disabled = true;
+    note("");
+    let plan;
+    try {
+      plan = await api("POST", "/api/whittle/preview", action);
+    } catch (error) {
+      note(error.message, "bad");
+      return;
+    } finally {
+      if (from) from.disabled = false;
+    }
+    const dialog = $("w-ask");
+    const title = text("h2", "w-dialog-title", plan.title);
+    title.id = "w-ask-title";
+    const cancel = button(plan.terminal ? "Close" : "Cancel", "outline", () => dialog.close());
+    const yes = !plan.terminal && button("Yes", plan.danger ? "destructive" : "", async () => {
+      yes.disabled = cancel.disabled = true;
+      yes.textContent = "Working…";
+      try {
+        const done = await api("POST", "/api/whittle/do", { ...action, agree: plan.agree, yes: true });
+        dialog.close();
+        await show(tab);
+        note(done.said || "Done.");
+      } catch (error) {
+        dialog.close();
+        note(error.message, "bad");
+      }
+    });
+    dialog.replaceChildren(title, text("p", "w-says", plan.says), command(plan.command), node("div", "w-buttons", cancel, yes));
+    dialog.showModal();
+    cancel.focus();
+  }
+
+  // ---- Overview ----
+
+  function overview({ check, stats, large }) {
+    const out = [];
+    if (check.error) out.push(bad(check));
+    else {
+      const items = check.sections.flatMap((s) => s.items);
+      const todo = items.filter((i) => !i.ok);
+      out.push(card(
+        todo.length ? `${plural(todo.length, "thing")} to look at` : "Everything is ready",
+        list(todo.map((i) => row(node("div", "", text("strong", "", i.name), text("p", "w-muted", i.detail), i.next && command(i.next)))), "Nothing needs doing."),
+        node("details", "", text("summary", "", `Every check, Whittle ${check.version}`), ...check.sections.map((s) =>
+          node("div", "w-section", text("h3", "w-h3", s.title), list(s.items.map((i) =>
+            row(node("div", "", text("strong", "", i.name), text("p", "w-muted", i.detail)), badge(i.ok ? "Ready" : "Not yet", i.ok ? "t-success" : "t-warning"))), "Nothing.")))),
+      ));
+      out.push(card("Loaded now",
+        list(check.loaded.map((m) => row(
+          node("div", "", text("strong", "", m.name || `port ${m.port}`), text("p", "w-muted", `Port ${m.port}, stops after ${Math.ceil((m.left ?? m.idle) / 60)} more unused minutes`)))), "No model server is loaded."),
+        check.loaded.length ? button("Unload all", "outline", (e) => ask({ do: "stop" }, e.target)) : null));
+    }
+
+    if (large.error) out.push(bad(large));
+    else out.push(card("Large models", list(large.models.map((m) =>
+      row(node("div", "", text("strong", "", m.name), text("p", "w-muted", m.what)), m.default ? badge("Default", "") : null, badge(`effort ${m.level}`, "outline"))), "No large model is added.")));
+
+    if (stats.error) out.push(bad(stats));
+    else {
+      const stat = (label, value, hint) => node("div", "k-stat", text("p", "k-stat-label", label), text("p", "k-stat-value", value), hint && text("p", "k-stat-hint", hint));
+      const sizes = stats.sizes || {};
+      out.push(node("div", "w-stats",
+        stat("Requests", stats.total, `last ${stats.days} days`),
+        stat("Answered small", `${Math.round((sizes.small_share || 0) * 100)}%`, `${sizes.small || 0} small, ${sizes.large || 0} large`),
+        stat("Typical time", took(stats.median_ms) || "-", stats.p90_ms ? `9 in 10 within ${took(stats.p90_ms)}` : ""),
+        stat("Failed", sizes.failed || 0, stats.recording === false ? "stats are off" : "")));
+      out.push(card("Latest requests, and how each was routed", list((stats.recent || []).map(request), "Nothing yet.")));
+    }
+    return out;
+  }
+
+  function request(r) {
+    const outcome = badge(r.outcome, r.outcome === "failed" || r.outcome === "missed" ? "t-danger" : "t-muted");
+    const head = node("summary", "w-request", node("span", "w-text", document.createTextNode(r.text || "(not kept)")),
+      node("span", "w-side", badge(r.model || "no model", "outline"), outcome, text("span", "w-muted", took(r.ms))));
+    const facts = [when(r.at), r.client || r.via, r.size && `${r.size} model`, r.source && r.source !== "none" && `chosen by ${r.source}`, r.why].filter(Boolean).join(" · ");
+    const steps = (r.steps || []).map((s) => row(
+      node("div", "", text("strong", "", `${s.n}. ${s.model}`), text("p", "w-muted", [s.kind, s.size, s.error].filter(Boolean).join(" · "))),
+      badge(s.outcome, "t-muted"), s.checked ? badge("checked", "t-success") : null, text("span", "w-muted", took(s.ms))));
+    return node("li", "w-row", node("details", "", head, text("p", "w-muted", facts), steps.length ? node("ul", "w-list", ...steps) : null));
+  }
+
+  // ---- Models ----
+
+  function models({ models }) {
+    if (models.error) return [bad(models)];
+    const filter = el("input", "k-input");
+    filter.type = "search";
+    filter.placeholder = "Find a model";
+    filter.value = typed.models;
+    filter.setAttribute("aria-label", "Find a model");
+    const found = el("div", "w-stack");
+    const draw = () => {
+      const q = (typed.models = filter.value).trim().toLowerCase();
+      const shown = models.filter((m) => !q || `${m.name} ${m.about}`.toLowerCase().includes(q));
+      const groups = Map.groupBy(shown, (m) => m.group || (m.draft ? "Being built" : "Other"));
+      found.replaceChildren(...[...groups].map(([group, rows]) => card(group, list(rows.map(model), ""))), ...(shown.length ? [] : [text("p", "w-muted", "No model matches.")]));
+    };
+    filter.oninput = draw;
+    draw();
+
+    const shared = el("div", "w-stack");
+    const search = el("input", "k-input");
+    search.type = "search";
+    search.placeholder = "Search the shared models";
+    search.setAttribute("aria-label", "Search the shared models");
+    const form = node("form", "w-form", search, node("button", "k-button outline", document.createTextNode("Show shared models")));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      shared.replaceChildren(text("p", "w-muted", "Reading the shared models…"));
+      try {
+        const { shared: got } = await api("GET", `/api/whittle/shared?q=${encodeURIComponent(search.value)}`);
+        shared.replaceChildren(bad(got) || list(got.filter((m) => !m.added).map((m) => row(
+          node("div", "", text("strong", "", m.name), text("p", "w-muted", `${m.about} By ${m.author}.`)),
+          m.readable ? button("Add", "outline", (e) => ask({ do: "add", name: m.name }, e.target), `Add ${m.name}`) : badge("needs a newer Whittle", "t-warning"))),
+          "Nothing more to add."));
+      } catch (error) {
+        note(error.message, "bad");
+        shared.replaceChildren();
+      }
+    };
+    return [filter, found, card("Add a model", text("p", "w-muted", "Models others shared. You see what one does before it's added."), form, shared)];
+  }
+
+  const ACCESS = { none: "", online: "goes online", program: "uses a program's login", account: "uses an account" };
+
+  function model(m) {
+    const facts = [
+      m.needs && (m.needs === "none" ? "no model" : `${m.needs} model`),
+      m.kind, m.score && `${m.score} right`,
+      m.adapter && (m.adapter === "none" ? "reader untrained" : `reader ${m.adapter}`),
+      ACCESS[m.access] ?? m.access,
+    ].filter(Boolean);
+    return row(node("div", "", text("strong", "", m.name), text("p", "", m.about || ""), text("p", "w-muted", facts.join(" · "))),
+      m.removable === false ? null : button("Remove", "ghost", (e) => ask({ do: "remove", name: m.name }, e.target), `Remove ${m.name}`));
+  }
+
+  // ---- Large models ----
+
+  const select = (label, options, current, onpick) => {
+    const s = el("select", "k-select");
+    s.setAttribute("aria-label", label);
+    options.forEach(([name, value]) => {
+      const o = el("option", "", name);
+      o.value = value;
+      o.selected = value === current;
+      s.append(o);
+    });
+    s.onchange = () => { const value = s.value; s.value = current ?? ""; onpick(value, s); };
+    return s;
+  };
+
+  function large({ large }) {
+    if (large.error) return [bad(large)];
+    const models = large.models.map((m) => {
+      const levels = m.levels ? ["default", ...m.levels] : ["default", ...large.efforts];
+      const effort = select(`${m.name}'s effort`, levels.map((l) => [l === "default" ? "its default" : l, l]), m.set ? m.level : "default",
+        (value) => ask({ do: "large_effort", name: m.name, value }));
+      return row(node("div", "", text("strong", "", m.name), text("p", "w-muted", m.what), text("p", "w-muted", `Thinks first: ${m.level}${m.set ? ", set by you" : ""}`)),
+        m.default ? badge("Default", "") : button("Make default", "outline", (e) => ask({ do: "large_default", value: m.name }, e.target)),
+        effort);
+    });
+    return [
+      card("Here", list(models, "No large model is added.")),
+      card("Add one", text("p", "w-muted", "These are big downloads, so they run in a terminal, where you see how far they are."),
+        list(large.recipes.map((r) => row(node("div", "", text("p", "", r.about), command(`whittle large add ${r.name}`)))), "No more to add."),
+        text("p", "w-muted", "To remove one: whittle large remove NAME")),
+    ];
+  }
+
+  // ---- Settings ----
+
+  // The settings the page changes, and the action for each.
+  const ACTIONS = { orchestrator: "orchestrator", serve_specialists: "specialists", stats: "stats", stats_keep: "stats_keep", engine_idle: "engine_idle", large_default: "large_default", large_effort: "large_effort", websearch: "websearch" };
+
+  function settings({ settings }) {
+    if (settings.error) return [bad(settings)];
+    if (!settings.rows) return [bad({ error: "This needs a newer Whittle. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh" })];
+    const rows = settings.rows.map((s) => row(
+      node("div", "", text("strong", "", s.name), text("p", "w-value", s.value), text("p", "w-muted", s.about), command(s.command)),
+      control(s, settings)));
+    return [card(null, list(rows, "No settings."))];
+  }
+
+  function control(s, settings) {
+    const action = ACTIONS[s.key];
+    if (!action || s.kind === "fixed") return badge("in a terminal", "outline");
+    if (s.kind === "toggle") return button(s.on ? "Turn off" : "Turn on", "outline", (e) => ask({ do: action, on: !s.on }, e.target), `Turn ${s.name} ${s.on ? "off" : "on"}`);
+    const extra = s.key === "large_effort" ? { name: settings.large.default } : {};
+    const send = (value) => ask({ do: action, value, ...extra });
+    if (s.key === "websearch") {
+      const url = el("input", "k-input");
+      url.type = "url";
+      url.placeholder = "SearXNG address";
+      url.setAttribute("aria-label", "Your SearXNG's address");
+      const form = node("form", "w-form", url, node("button", "k-button outline", document.createTextNode("Use it")));
+      form.onsubmit = (e) => { e.preventDefault(); if (url.value) send(url.value); };
+      return node("div", "w-stack", s.current === "url" ? button("Use DuckDuckGo", "outline", () => send("duckduckgo")) : null, form);
+    }
+    const options = s.options.map((o) => [o.label, o.value]);
+    // What's set may be a typed number that isn't one of the choices.
+    if (s.current && !options.some(([, v]) => v === s.current)) options.unshift([s.value, s.current]);
+    return select(s.name, options, s.current, send);
+  }
+
+  // ---- Missed requests and learned rules ----
+
+  function missed({ retro, rules }) {
+    const out = [];
+    if (retro.error) out.push(bad(retro));
+    else out.push(card("Requests no model was right for",
+      list(retro.missed.map((group) => {
+        const ids = group.map((m) => m.id);
+        return row(node("div", "", ...group.slice(0, 5).map((m) => text("p", "", m.count > 1 ? `${m.request} (${m.count} times)` : m.request)),
+          group.length > 5 ? text("p", "w-muted", `and ${group.length - 5} more`) : null,
+          command(`whittle retro teach NAME ${ids.join(" ")}`)),
+          button("Forget", "ghost", (e) => ask({ do: "forget_missed", ids }, e.target)));
+      }), "Nothing was missed."),
+      text("p", "w-muted", "Teaching a model these, or making one for them, is done in a terminal: whittle retro")));
+    if (rules.error) out.push(bad(rules));
+    else out.push(card("Learned rules",
+      list(rules.rules.map((r) => row(node("div", "", text("strong", "", r.model), text("p", "w-muted", r.said || plural(r.count, "rule"))),
+        button("Forget", "ghost", (e) => ask({ do: "remove_rules", name: r.model }, e.target), `Forget ${r.model}'s rules`))), "No learned rules."),
+      node("p", "w-muted", document.createTextNode("To have a model on this Mac propose some: "), command("whittle rules learn"))));
+    return out;
+  }
+
+  // ---- Memory ----
+
+  function memory({ memory }) {
+    const search = el("input", "k-input");
+    search.type = "search";
+    search.placeholder = "Search what agents remember";
+    search.setAttribute("aria-label", "Search what agents remember");
+    search.value = typed.memory;
+    const form = node("form", "w-form", search, node("button", "k-button outline", document.createTextNode("Search")));
+    form.onsubmit = (e) => { e.preventDefault(); typed.memory = search.value.trim(); show("memory"); };
+    if (memory.error) return [form, bad(memory)];
+    return [form, card(typed.memory ? "Found" : "Newest", list(memory.memories.map((m) => row(
+      node("div", "", text("p", "", m.text), text("p", "w-muted", [m.kind, (m.efforts || []).join(", "), String(m.updated || "").slice(0, 10), m.source].filter(Boolean).join(" · "))),
+      button("Forget", "ghost", (e) => ask({ do: "forget_memory", id: m.id }, e.target), `Forget memory ${m.id}`))), "Nothing is kept."))];
+  }
+
+  // ---- The tabs ----
+
+  const DRAW = { overview, models, large, settings, missed, memory };
+
+  async function show(to) {
+    const mine = ++turn;
+    tab = to;
+    document.querySelectorAll("[data-tab]").forEach((b) => {
+      if (b.closest(".w-tabs")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+    });
+    const body = $("w-body");
+    body.setAttribute("aria-labelledby", `tab-${tab}`);
+    body.replaceChildren(node("div", "k-skeleton", el("span"), el("span"), el("span")));
+    let drawn;
+    try {
+      const q = tab === "memory" && typed.memory ? `?q=${encodeURIComponent(typed.memory)}` : "";
+      drawn = DRAW[tab](await api("GET", `/api/whittle/${tab}${q}`));
+    } catch (error) {
+      drawn = [bad({ error: error.message })];
+    }
+    // A slower section asked for earlier doesn't draw over the one now shown.
+    if (mine === turn) body.replaceChildren(node("div", "w-stack", ...drawn));
+  }
+
+  const from = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : TABS[0]);
+  document.querySelectorAll(".w-tabs [data-tab]").forEach((b) => (b.onclick = () => { location.hash = b.dataset.tab; }));
+  window.addEventListener("hashchange", () => { note(""); show(from()); });
+  $("w-refresh").onclick = () => { note(""); show(tab); };
+  show(from());
+})();

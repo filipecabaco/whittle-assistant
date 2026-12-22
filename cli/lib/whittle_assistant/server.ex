@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Chat, Kit, Page, Panel, Widgets}
+  alias WhittleAssistant.{Chat, Kit, Manage, Page, Panel, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -144,6 +144,31 @@ defmodule WhittleAssistant.Server do
       assistant(conn, conn.query_params["panel"], "chat")
     end
   end
+
+  # Looking after Whittle: see `WhittleAssistant.Manage`. Not where Whittle isn't a program here.
+  get "/whittle" do
+    with true <- WhittleAssistant.manage?(),
+         {:ok, board} <- board(nil) do
+      html(conn, Page.whittle(board, key()))
+    else
+      _ -> send_resp(conn, 404, "Not here.")
+    end
+  end
+
+  get "/api/whittle/:section" do
+    managed(conn, fn -> Manage.read(section, conn.query_params["q"] || "") end)
+  end
+
+  # What a change would do, to show before anyone agrees to it.
+  post "/api/whittle/preview" do
+    managed(conn, fn -> Manage.plan(conn.body_params) end)
+  end
+
+  post "/api/whittle/do" do
+    managed(conn, fn -> Manage.act(conn.body_params) end)
+  end
+
+  get("/whittle.js", do: asset(conn, "text/javascript", Page.whittle_js(), Page.version(:whittle_js)))
 
   get "/kit" do
     html(conn, Page.gallery())
@@ -313,6 +338,8 @@ defmodule WhittleAssistant.Server do
       json(conn, 403, %{"status" => "error", "why" => "This page is from an older whittle-assistant. Reload it."})
     end
   end
+
+  defp managed(conn, fun), do: keyed(conn, fn -> if WhittleAssistant.manage?(), do: fun.(), else: {:error, "Not here."} end)
 
   defp key, do: :persistent_term.get({__MODULE__, :key})
 

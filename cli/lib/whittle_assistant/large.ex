@@ -24,6 +24,9 @@ defmodule WhittleAssistant.Large do
   The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
   `approve:` puts what isn't on the list to the person: given
   `%{"title", "command", "detail"}`, it answers `:once`, `:always` or `:no`.
+  `follow:` looks at the answer: given it, what the commands printed and
+  whether it's the last chance, it gives `{:ask, prompt}` to ask once more in
+  the same session, `{:done, text}` to answer with that instead, or nil.
   """
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
@@ -37,7 +40,7 @@ defmodule WhittleAssistant.Large do
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
   defp real(:ask, {prompt, opts}) do
-    case session(prompt, opts[:approve]) do
+    case session(prompt, opts[:approve], opts[:follow]) do
       {:ok, %{text: ""}} -> {:error, "The large model didn't answer."}
       {:ok, %{text: text}} -> {:ok, String.trim(text)}
       error -> error
@@ -45,14 +48,14 @@ defmodule WhittleAssistant.Large do
   end
 
   defp real(:models, nil) do
-    case session(nil, nil) do
+    case session(nil, nil, nil) do
       {:ok, %{models: models}} -> {:ok, models}
       error -> error
     end
   end
 
   # One session: initialize, open it, maybe send the prompt, then close.
-  defp session(prompt, approve) do
+  defp session(prompt, approve, follow) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
       folder = Path.join(WhittleAssistant.home(), "large")
       File.mkdir_p!(folder)
@@ -79,9 +82,7 @@ defmodule WhittleAssistant.Large do
              :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           if prompt do
-            send_msg(port, 3, "session/prompt", %{"sessionId" => id, "prompt" => [%{"type" => "text", "text" => "/large " <> prompt}]})
-
-            with {:ok, _, state} <- await(port, 3, deadline, state), do: {:ok, state}
+            turn(port, id, 3, prompt, follow, deadline, state)
           else
             # The models are listed right after the session opens.
             {:ok, wait_models(port, state, deadline)}
@@ -94,6 +95,28 @@ defmodule WhittleAssistant.Large do
         Port.close(port)
       end
     end
+  end
+
+  # One prompt, and one more if `follow` wants it, which has two more minutes.
+  defp turn(port, session, request, prompt, follow, deadline, state) do
+    send_msg(port, request, "session/prompt", %{"sessionId" => session, "prompt" => [%{"type" => "text", "text" => "/large " <> prompt}]})
+
+    with {:ok, _, state} <- await(port, request, deadline, state) do
+      last? = request > 3
+
+      case follow && follow.(state.text, printed(state.terminals), last?) do
+        {:ask, again} when not last? -> turn(port, session, request + 1, again, follow, deadline + 120_000, %{state | text: ""})
+        {:done, text} -> {:ok, %{state | text: text}}
+        _ -> {:ok, state}
+      end
+    end
+  end
+
+  # What the commands that worked printed, in the order they ran.
+  defp printed(terminals) do
+    terminals
+    |> Enum.sort_by(fn {"term-" <> n, _} -> String.to_integer(n) end)
+    |> Enum.flat_map(fn {_, ran} -> if ran["exit"]["exitCode"] == 0, do: [ran["output"]], else: [] end)
   end
 
   defp send_msg(port, id, method, params) do

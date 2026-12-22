@@ -21,7 +21,7 @@ defmodule WhittleAssistant.Chat do
   "request", "result", "view", "widget", "pin"}`, the keys that apply.
   """
 
-  alias WhittleAssistant.{Design, Kit, Large, Ops, Panel, Whittle, Widgets}
+  alias WhittleAssistant.{Design, Drawn, Kit, Large, Ops, Panel, Whittle, Widgets}
 
   @input 2_000
   @turns 6
@@ -34,13 +34,24 @@ defmodule WhittleAssistant.Chat do
     text = text |> to_string() |> String.trim()
 
     cond do
-      text == "" -> {:error, "Type something first."}
-      byte_size(text) > @input -> {:error, "That's too long. Keep it under #{@input} characters."}
-      match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) -> edit(Enum.at(match, 1), Enum.at(match, 2), opts)
+      text == "" ->
+        {:error, "Type something first."}
+
+      byte_size(text) > @input ->
+        {:error, "That's too long. Keep it under #{@input} characters."}
+
+      match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) ->
+        edit(Enum.at(match, 1), Enum.at(match, 2), [history: history] ++ opts)
+
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
-      description = widget_request(text) -> make(description, panel)
-      reply = Ops.ask(text, panel) -> {:ok, reply}
-      true -> answer(text, history, opts)
+      description = widget_request(text) ->
+        make(description, panel)
+
+      reply = Ops.ask(text, panel) ->
+        {:ok, reply}
+
+      true ->
+        answer(text, history, opts)
     end
   end
 
@@ -87,7 +98,6 @@ defmodule WhittleAssistant.Chat do
 
   defp edit(name, instruction, opts) do
     cond do
-      instruction =~ ~r/^\s*undo[.!]?\s*$/i -> undo(name)
       title = new_title(instruction) -> rename(name, title)
       match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction, opts)
       true -> change(name, instruction)
@@ -106,7 +116,12 @@ defmodule WhittleAssistant.Chat do
         {:ok, widget |> edited(text) |> Map.merge(%{"model" => "large", "view" => widget["answer"]["tree"]})}
 
       {:kept, widget, words} ->
-        {:ok, %{"kind" => "answer", "model" => "large", "text" => String.trim(words <> "\n\n#{widget["title"]} stays as it was.")}}
+        {:ok,
+         %{
+           "kind" => "answer",
+           "model" => "large",
+           "text" => String.trim(words <> "\n\nNothing was drawn, so #{widget["title"]} stays as it was.")
+         }}
 
       {:error, why} ->
         {:error, "#{name} didn't change. #{why}"}
@@ -129,13 +144,6 @@ defmodule WhittleAssistant.Chat do
     with {:ok, widget} <- Widgets.put_title(name, title), do: {:ok, edited(widget, "#{name} is now titled #{widget["title"]}.")}
   end
 
-  defp undo(name) do
-    case Widgets.undo(name) do
-      {:ok, widget, asked} -> {:ok, edited(widget, "Undid \"#{asked}\" on #{widget["name"]}.")}
-      error -> error
-    end
-  end
-
   defp edited(widget, text),
     do: %{"kind" => "edited", "widget" => widget, "panel" => Panel.of(widget["name"]), "text" => text}
 
@@ -156,7 +164,9 @@ defmodule WhittleAssistant.Chat do
     before =
       if asked == [],
         do: "",
-        else: "\nChanges asked for before this one, oldest first, already in the tree:\n" <> Enum.map_join(asked, "\n", &"- #{&1}") <> "\n"
+        else:
+          "\nEvery change asked for before this one, oldest first, already in the tree. The new one may take one of them back:\n" <>
+            Enum.map_join(asked, "\n", &"- #{&1}") <> "\n"
 
     """
     A widget on a Mac shows what a small model answers. Change how it looks.
@@ -218,7 +228,7 @@ defmodule WhittleAssistant.Chat do
   end
 
   defp large(text, history, opts) do
-    with {:ok, said} <- Large.ask(large_prompt(text, history), opts) do
+    with {:ok, said} <- Large.ask(large_prompt(text, history), [follow: Drawn.follow()] ++ opts) do
       {words, view} = split(said)
 
       {:ok,
@@ -254,7 +264,7 @@ defmodule WhittleAssistant.Chat do
     with :ok <- if(tree == [], do: :ok, else: Kit.check_display(tree)),
          {:ok, on} <- Panel.get(panel) do
       answer = Widgets.answer(to_string(what["text"]), tree)
-      title = title_in(tree) || request |> String.split("\n") |> List.last() |> String.slice(0, 80)
+      title = title_in(tree) || request |> String.split("\n") |> hd() |> String.slice(0, 80)
       make_on(request, on, model: "large", as: "answer", answer: answer, title: title)
     end
   end

@@ -894,14 +894,11 @@
     $("log").prepend(b);
   }
 
-  // Above one widget's thread: which it is, undo, and the way back to the whole chat.
+  // Above one widget's thread: which it is, and the way back to the whole chat.
   function threadBar() {
     const n = el("div", "a-thread");
     const bar = el("div", "k-stack row k-gap-sm");
-    bar.append(
-      button("Undo last change", "outline a-small-button", () => send("undo")),
-      button("Whole chat", "ghost a-small-button", () => leave()),
-    );
+    bar.append(button("Whole chat", "ghost a-small-button", () => leave()));
     n.append(el("p", null, `Changing ${thread}. Say what should be different.`), bar);
     $("log").prepend(n);
   }

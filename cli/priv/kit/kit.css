@@ -545,3 +545,9 @@ details[open] > .w-request .w-text { white-space: normal; }
 /* A question from the large model before it runs something. */
 .a-permit .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .a-permit h3 { overflow-wrap: anywhere; }
+
+/* The Memory page's filters. */
+.w-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-chip { padding: 4px 12px; font-size: 13px; border-radius: 999px; }
+.w-chip[aria-current] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.w-link { border-left: 2px solid var(--primary); padding-left: 8px; }

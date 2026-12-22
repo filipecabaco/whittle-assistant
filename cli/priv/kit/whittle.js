@@ -313,6 +313,9 @@
 
   // ---- Memory ----
 
+  // Which effort and kind are picked, and how much of the list is drawn.
+  const only = { effort: null, kind: null, shown: 50 };
+
   function memory({ memory }) {
     const search = el("input", "k-input");
     search.type = "search";
@@ -320,11 +323,66 @@
     search.setAttribute("aria-label", "Search what agents remember");
     search.value = typed.memory;
     const form = node("form", "w-form", search, node("button", "k-button outline", document.createTextNode("Search")));
-    form.onsubmit = (e) => { e.preventDefault(); typed.memory = search.value.trim(); show("memory"); };
+    form.onsubmit = (e) => { e.preventDefault(); typed.memory = search.value.trim(); only.shown = 50; show("memory"); };
     if (memory.error) return [form, bad(memory)];
-    return [form, card(typed.memory ? "Found" : "Newest", list(memory.memories.map((m) => row(
-      node("div", "", text("p", "", m.text), text("p", "w-muted", [m.kind, (m.efforts || []).join(", "), String(m.updated || "").slice(0, 10), m.source].filter(Boolean).join(" · "))),
-      button("Forget", "ghost", (e) => ask({ do: "forget_memory", id: m.id }, e.target), `Forget memory ${m.id}`))), "Nothing is kept."))];
+
+    const all = memory.memories;
+    if (!all.length) return [form, text("p", "w-muted", typed.memory ? "Nothing matches." : "Nothing is kept yet. Agents on this Mac save decisions, progress and facts here.")];
+    const body = node("div", "w-stack");
+    const byId = new Map(all.map((m) => [m.id, m]));
+    const first = (t) => String(t).split("\n")[0];
+    const count = (values) => {
+      const n = new Map();
+      values.forEach((v) => n.set(v, (n.get(v) || 0) + 1));
+      return [...n].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    };
+
+    // Each filter says how many it would show, and pressing it again shows all.
+    const chips = (label, key, counted) => {
+      const group = node("div", "w-chips", ...counted.map(([value, n]) => {
+        const chip = button(`${value} ${n}`, "outline w-chip", () => { only[key] = only[key] === value ? null : value; only.shown = 50; draw(); });
+        if (only[key] === value) chip.setAttribute("aria-current", "true");
+        return chip;
+      }));
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", label);
+      return group;
+    };
+
+    const one = (m) => {
+      const before = byId.get(m.link);
+      const item = row(
+        node("div", "", text("p", "", m.text),
+          text("p", "w-muted", [m.kind, (m.efforts || []).join(", "), m.source, `#${m.id}`].filter(Boolean).join(" · ")),
+          before ? text("p", "w-muted w-link", `Follows on from #${before.id}: ${first(before.text)}`) : null),
+        button("Forget", "ghost", (e) => ask({ do: "forget_memory", id: m.id }, e.target), `Forget memory ${m.id}`));
+      item.id = `memory-${m.id}`;
+      return item;
+    };
+
+    function draw() {
+      const efforts = count(all.flatMap((m) => m.efforts || []));
+      if (only.effort && !efforts.some(([e]) => e === only.effort)) only.effort = null;
+      const shown = all.filter((m) => (!only.effort || (m.efforts || []).includes(only.effort)) && (!only.kind || m.kind === only.kind));
+      const days = new Map();
+      shown.slice(0, only.shown).forEach((m) => {
+        const day = String(m.updated || "").slice(0, 10);
+        days.set(day, [...(days.get(day) || []), m]);
+      });
+      const more = shown.length > only.shown ? button(`Show more (${shown.length - only.shown})`, "outline", () => { only.shown += 50; draw(); }) : null;
+      body.replaceChildren(...[
+        efforts.length ? chips("Effort", "effort", efforts) : null,
+        chips("Kind", "kind", count(all.map((m) => m.kind))),
+        // Search results come best first, so they aren't grouped by day.
+        ...(typed.memory
+          ? [card("Found", list(shown.slice(0, only.shown).map(one), "Nothing matches both."))]
+          : [...days].map(([day, ms]) => card(day, list(ms.map(one), "")))),
+        more,
+      ].filter(Boolean));
+    }
+
+    draw();
+    return [form, body];
   }
 
   // ---- The tabs ----

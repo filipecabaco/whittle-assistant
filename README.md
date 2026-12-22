@@ -142,7 +142,11 @@ Each call opens a session in an empty folder, and the large model is lent a term
 
 The chat is kept in `chat.json` in the assistant's folder, readable only by you. It shows the last 10 turns, with Show earlier for the rest of the 200 it keeps. Clear history removes it.
 
-"Change in chat" on a widget opens that widget's own thread. Each change is told to the large model with the ones before it, and Undo puts the last look back (the last 10 are kept). A title changes in the field above the widget while editing, or with `@name rename to …`.
+"Change in chat" on a widget opens that widget's own thread. Each change is told to the large model with every one asked before it, so you take one back by saying so. A title changes in the field above the widget while editing, or with `@name rename to …`.
+
+A widget shows only what was drawn. If the large model answers in words alone, or with a part the widget can't draw, it's asked once more. If it still draws nothing, the table is built from the JSON its last command printed.
+
+The Memory tab of the Whittle page shows what agents on this Mac remember, by day, with filters for effort and kind and what each follows on from.
 
 ### Tools in the chat
 

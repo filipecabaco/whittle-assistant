@@ -284,6 +284,83 @@
       b.onclick = () => ctx.run?.();
       return b;
     },
+    chart: (p) => chart(p),
+    gauge(p) {
+      const f = fraction(p.value);
+      const n = el("div", `k-gauge ${p.tone || ""}`);
+      const svg = draws("svg", { viewBox: "0 0 120 68", role: "img", "aria-label": `${shown(p.label)} ${Math.round(f * 100)}%` });
+      const arc = "M10 60a50 50 0 0 1 100 0";
+      svg.append(draws("path", { d: arc, class: "back" }), draws("path", { d: arc, class: "fill", pathLength: "100", "stroke-dasharray": `${f * 100} 100` }));
+      n.append(svg, el("p", "k-gauge-value", `${Math.round(f * 100)}%`), el("p", "k-stat-label", shown(p.label)));
+      return n;
+    },
+    steps(p) {
+      const n = el("ol", "k-steps");
+      for (const s of list(p.items)) {
+        const state = ["done", "now", "next", "failed"].includes(s.state) ? s.state : "next";
+        const li = el("li", state);
+        li.append(el("span", "t", shown(s.title ?? s)), el("span", "k-hidden", ` (${state})`));
+        if (s.detail) li.append(el("span", "s", shown(s.detail)));
+        n.append(li);
+      }
+      return n;
+    },
+    checklist(p) {
+      const n = el("ul", "k-checklist");
+      for (const item of list(p.items)) {
+        const label = el("label");
+        const box = el("input");
+        box.type = "checkbox";
+        box.checked = item.done === true;
+        label.append(box, el("span", null, shown(item.text ?? item)));
+        const li = el("li");
+        li.append(label);
+        n.append(li);
+      }
+      return n;
+    },
+    accordion(p, kids) {
+      const n = el("details", "k-accordion");
+      n.open = p.open === true;
+      const body = el("div", "k-stack k-gap-sm");
+      body.append(...kids());
+      n.append(el("summary", null, shown(p.title || "Details")), body);
+      return n;
+    },
+    markdown: (p) => markdown(shown(p.text)),
+    json(p) {
+      const n = el("div", "k-json");
+      n.append(jsonNode(p.value, null, 0));
+      return n;
+    },
+    diff(p) {
+      const n = el("pre", "k-code k-diff");
+      for (const line of shown(p.text).split("\n").slice(0, 500)) {
+        const kind = /^(\+\+\+|---|@@)/.test(line) ? "meta" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "";
+        n.append(el("span", kind, line || " "));
+      }
+      return n;
+    },
+    tree(p) {
+      const root = new Map();
+      for (const path of list(p.paths).slice(0, 500)) {
+        let at = root;
+        for (const part of String(path).split("/").filter(Boolean)) {
+          if (!at.has(part)) at.set(part, new Map());
+          at = at.get(part);
+        }
+      }
+      const branch = (map) => {
+        const ul = el("ul", "k-tree");
+        for (const [name, kids] of map) {
+          const li = el("li", kids.size ? "dir" : "file", kids.size ? `${name}/` : name);
+          if (kids.size) li.append(branch(kids));
+          ul.append(li);
+        }
+        return ul;
+      };
+      return branch(root);
+    },
     result: (p, _k, ctx) => result(ctx, p),
     updated: (_p, _k, ctx) => el("span", "k-meta", ctx.updated ? `Updated ${ctx.updated}` : ""),
     theme() {
@@ -313,6 +390,145 @@
       svg.append(path);
     }
     return svg;
+  }
+
+  const list = (v) => (Array.isArray(v) ? v : []);
+
+  function draws(tag, attrs, text) {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+
+  // One series: [label, number] from numbers, pairs or rows. What has no number is left out.
+  function series(p) {
+    const number = (v) => (typeof v === "number" ? v : parseFloat(String(v).replace(/,/g, "")));
+    return rowsOf(list(p.data))
+      .map((d, i) => {
+        if (Array.isArray(d)) return [shown(d[0]), number(d[1])];
+        if (d && typeof d === "object") return [shown(get(d, p.label || "label") ?? d.title), number(get(d, p.value || "value") ?? d.tag)];
+        return [String(i + 1), number(d)];
+      })
+      .filter(([, v]) => Number.isFinite(v))
+      .slice(-100);
+  }
+
+  function chart(p) {
+    const points = series(p);
+    if (!points.length) return C.empty({ title: "Nothing to chart" });
+    const kind = p.kind || "bar";
+    const say = (v) => `${Number(v.toFixed(2)).toLocaleString()}${p.unit || ""}`;
+    const fig = el("figure", `k-chart ${kind}`);
+    if (p.title) fig.append(el("figcaption", null, shown(p.title)));
+    const values = points.map(([, v]) => v);
+    const max = Math.max(0, ...values), min = Math.min(0, ...values);
+    const span = max - min || 1;
+
+    // Names down the side, each bar with its number.
+    if (kind === "rank") {
+      const ul = el("ul");
+      for (const [name, v] of points) {
+        const bar = el("span", "bar");
+        bar.style.width = `${(Math.abs(v) / (Math.max(...values.map(Math.abs)) || 1)) * 100}%`;
+        const track = el("span", "track");
+        track.append(bar);
+        const li = el("li");
+        li.append(el("span", "name", name), track, el("span", "value", say(v)));
+        ul.append(li);
+      }
+      fig.append(ul);
+      return fig;
+    }
+
+    const W = 300, H = kind === "spark" ? 40 : 120;
+    const svg = draws("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": points.map(([n, v]) => `${n}: ${say(v)}`).join(", ") });
+    const y = (v) => 3 + ((max - v) / span) * (H - 6);
+    const step = W / points.length;
+    if (kind === "bar") {
+      points.forEach(([name, v], i) => {
+        const bar = draws("rect", { x: i * step + 1, width: Math.max(1, step - 2), y: Math.min(y(v), y(0)), height: Math.max(1, Math.abs(y(v) - y(0))), rx: 2, class: "bar" });
+        bar.append(draws("title", {}, `${name}: ${say(v)}`));
+        svg.append(bar);
+      });
+    } else {
+      const at = points.map(([, v], i) => [points.length === 1 ? W / 2 : (i * W) / (points.length - 1), y(v)]);
+      const line = at.map(([x, h], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${h.toFixed(1)}`).join("");
+      if (kind === "area") svg.append(draws("path", { d: `${line}L${at.at(-1)[0]} ${y(0)}L${at[0][0]} ${y(0)}Z`, class: "area" }));
+      svg.append(draws("path", { d: line, class: "line" }));
+      // A wide strip over each point, so its number shows on hover.
+      points.forEach(([name, v], i) => {
+        const hit = draws("rect", { x: at[i][0] - step / 2, width: step, y: 0, height: H, class: "hit" });
+        hit.append(draws("title", {}, `${name}: ${say(v)}`));
+        svg.append(hit);
+      });
+    }
+    fig.append(svg);
+    const ends = el("p", "k-chart-ends");
+    const [first, last] = [points[0], points.at(-1)];
+    ends.append(el("span", null, first[0]), el("span", null, `${last[0]}: ${say(last[1])} · most ${say(Math.max(...values))}`));
+    fig.append(ends);
+    return fig;
+  }
+
+  // The few things markdown does, each as text in an element of its own; never HTML.
+  function inline(parent, text) {
+    for (const bit of text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/)) {
+      if (!bit) continue;
+      if (bit.length > 2 && bit.startsWith("`") && bit.endsWith("`")) parent.append(el("code", null, bit.slice(1, -1)));
+      else if (bit.length > 4 && bit.startsWith("**") && bit.endsWith("**")) parent.append(el("strong", null, bit.slice(2, -2)));
+      else if (bit.length > 2 && bit.startsWith("*") && bit.endsWith("*")) parent.append(el("em", null, bit.slice(1, -1)));
+      else parent.append(document.createTextNode(bit));
+    }
+    return parent;
+  }
+
+  function markdown(source) {
+    const n = el("div", "k-md");
+    const lines = source.split("\n");
+    let block = null, kind = "";
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*```/.test(line)) {
+        const code = [];
+        while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+        n.append(el("pre", "k-code", code.join("\n")));
+        block = null;
+        continue;
+      }
+      const heading = /^(#{1,3})\s+(.*)/.exec(line);
+      const item = /^\s*(?:([-*])|\d+[.)])\s+(.*)/.exec(line);
+      if (heading) {
+        n.append(inline(el(`h${heading[1].length + 1}`), heading[2]));
+        block = null;
+      } else if (item) {
+        const tag = item[1] ? "ul" : "ol";
+        if (!block || kind !== tag) { block = el(tag); kind = tag; n.append(block); }
+        block.append(inline(el("li"), item[2]));
+      } else if (!line.trim()) {
+        block = null;
+      } else if (block && kind === "p") {
+        inline(block, "\n" + line);
+      } else {
+        block = inline(el("p"), line);
+        kind = "p";
+        n.append(block);
+      }
+    }
+    return n;
+  }
+
+  function jsonNode(value, key, depth) {
+    const name = key == null ? "" : `${key}: `;
+    if (value && typeof value === "object" && depth < 8) {
+      const entries = Object.entries(value).slice(0, 200);
+      const d = el("details");
+      d.open = depth < 2;
+      d.append(el("summary", null, `${name}${Array.isArray(value) ? `[${entries.length}]` : `{${entries.length}}`}`));
+      entries.forEach(([k, v]) => d.append(jsonNode(v, k, depth + 1)));
+      return d;
+    }
+    return el("div", null, `${name}${JSON.stringify(value) ?? ""}`);
   }
 
   function labelled(control, label) {
@@ -363,6 +579,12 @@
       bar.append(yes, no);
       card.append(bar);
       n.append(card);
+      return n;
+    }
+    // A large model's answer: its words and what it drew.
+    if (Array.isArray(r.tree)) {
+      if (r.text) n.append(markdown(r.text));
+      n.append(...draw(r.tree, ctx, null));
       return n;
     }
     const rows = r.view && Array.isArray(r.view.rows) ? r.view.rows : [];
@@ -480,7 +702,7 @@
     const data = document.getElementById("kit-data");
     if (!data) return;
     const page = JSON.parse(data.textContent);
-    if (page.app) mount(document.getElementById("app"), page.app.view, { app: page.app, key: page.key });
+    if (page.app) mount(document.getElementById("app"), page.app.view, { app: page.app, key: page.key, result: page.app.answer });
     if (page.gallery) {
       page.gallery.forEach((item, i) => {
         const slot = document.getElementById(`ex-${i}`);

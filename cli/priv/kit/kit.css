@@ -219,6 +219,7 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-settings { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
 .a-field { display: grid; gap: 6px; width: min(100%, 320px); }
 .a-rename { font-family: inherit; font-size: 14px; }
+.a-title-field { flex: 1 1 100%; margin: 0 6px 6px; font-family: inherit; font-size: 14px; }
 .a-rail-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
 .a-rail-theme .k-theme { width: 100%; justify-content: space-between; background: color-mix(in srgb, var(--rail-active) 70%, transparent); }
 .a-rail-theme .k-theme button { flex: 1; }
@@ -473,3 +474,70 @@ details[open] > .w-request .w-text { white-space: normal; }
   .w-text { white-space: normal; flex: none; }
   .w-view .w-tabs { width: 100%; }
 }
+
+/* Charts and the rest. One series, so one colour; names and numbers in text colours. */
+.k-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.k-chart { margin: 0; min-width: 0; }
+.k-chart figcaption { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.k-chart svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.k-chart.spark svg { height: 40px; }
+.k-chart .bar { fill: var(--primary); }
+.k-chart .line { fill: none; stroke: var(--primary); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.k-chart .area { fill: color-mix(in srgb, var(--primary) 16%, transparent); }
+.k-chart .hit { fill: transparent; }
+.k-chart .hit:hover { fill: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.k-chart-ends { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.k-chart ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.k-chart li { display: grid; grid-template-columns: minmax(60px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.k-chart .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-chart .track { height: 10px; }
+.k-chart .track .bar { display: block; height: 100%; background: var(--primary); border-radius: 0 4px 4px 0; min-width: 2px; }
+.k-chart .value { font-variant-numeric: tabular-nums; }
+.k-gauge { text-align: center; max-width: 180px; }
+.k-gauge svg { display: block; width: 100%; }
+.k-gauge path { fill: none; stroke-width: 10; stroke-linecap: round; }
+.k-gauge .back { stroke: var(--muted); }
+.k-gauge .fill { stroke: var(--primary); }
+.k-gauge.success .fill { stroke: var(--success); }
+.k-gauge.warning .fill { stroke: var(--warning); }
+.k-gauge.danger .fill { stroke: var(--danger); }
+.k-gauge-value { margin: -22px 0 4px; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.k-gauge .k-stat-label { margin: 0; }
+.k-steps { list-style: none; margin: 0; padding: 0; }
+.k-steps li { position: relative; padding: 0 0 14px 22px; }
+.k-steps li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--muted-foreground); box-sizing: border-box; }
+.k-steps li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 19px; bottom: 2px; width: 1px; background: var(--border); }
+.k-steps li.done::before { background: var(--success); border-color: var(--success); }
+.k-steps li.now::before { border-color: var(--primary); border-width: 3px; }
+.k-steps li.failed::before { background: var(--danger); border-color: var(--danger); border-radius: 2px; }
+.k-steps .s { display: block; font-size: 12px; color: var(--muted-foreground); }
+.k-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.k-checklist label { display: flex; gap: 8px; align-items: baseline; }
+.k-checklist input:checked + span { color: var(--muted-foreground); text-decoration: line-through; }
+.k-accordion { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
+.k-accordion summary { cursor: pointer; font-weight: 550; }
+.k-accordion[open] summary { margin-bottom: 8px; }
+.k-md > * { margin: 0 0 8px; }
+.k-md > :last-child { margin-bottom: 0; }
+.k-md p { white-space: pre-wrap; }
+.k-md h2 { font-size: 17px; }
+.k-md h3, .k-md h4 { font-size: 15px; }
+.k-md ul, .k-md ol { padding-left: 20px; }
+.k-md code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: var(--muted); border-radius: 4px; padding: 1px 4px; }
+.k-json { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; overflow-x: auto; }
+.k-json details > :not(summary) { margin-left: 16px; }
+.k-json summary { cursor: pointer; }
+.k-diff span { display: block; }
+.k-diff .add { background: color-mix(in srgb, var(--success) 14%, transparent); }
+.k-diff .del { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.k-diff .meta { color: var(--muted-foreground); }
+.k-tree { list-style: none; margin: 0; padding: 0; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.k-tree .k-tree { padding-left: 14px; border-left: 1px solid var(--border); margin-left: 3px; }
+.k-tree li.dir { font-weight: 600; }
+.k-tree li li { font-weight: 400; }
+.k-tree li li.dir { font-weight: 600; }
+
+/* The chat's history, and one widget's thread. */
+.a-earlier { align-self: center; }
+.a-thread { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+.a-thread p { margin: 0; font-size: 13px; color: var(--muted-foreground); }

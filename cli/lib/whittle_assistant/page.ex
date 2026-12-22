@@ -95,7 +95,7 @@ defmodule WhittleAssistant.Page do
               <h1 id="chat-title">Chat</h1>
             </div>
             <div class="a-actions">
-              <button type="button" class="k-button ghost" id="clear" hidden>New chat</button>
+              <button type="button" class="k-button ghost" id="clear" hidden>Clear history</button>
             </div>
           </header>
           <div id="log" class="a-log" role="log" aria-live="polite"></div>

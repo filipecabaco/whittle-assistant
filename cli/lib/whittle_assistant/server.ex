@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Chat, Kit, Manage, Page, Panel, Widgets}
+  alias WhittleAssistant.{Chat, History, Kit, Manage, Page, Panel, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -247,7 +247,42 @@ defmodule WhittleAssistant.Server do
   end
 
   post "/api/chat" do
-    keyed(conn, fn -> Chat.say(conn.body_params["text"], conn.body_params["history"], conn.body_params["panel"]) end)
+    keyed(conn, fn ->
+      text = conn.body_params["text"]
+
+      case Chat.say(text, conn.body_params["history"], conn.body_params["panel"]) do
+        {:ok, reply} ->
+          History.add(text, reply)
+          {:ok, reply}
+
+        {:error, why} ->
+          History.add(to_string(text), %{"kind" => "answer", "text" => why})
+          {:error, why}
+      end
+    end)
+  end
+
+  # The chat so far, the latest first asked for: ?limit=10&before=ID&widget=NAME.
+  get "/api/chat" do
+    keyed(conn, fn ->
+      q = fetch_query_params(conn).query_params
+
+      number = fn key ->
+        case Integer.parse(q[key] || "") do
+          {n, ""} -> n
+          _ -> nil
+        end
+      end
+
+      {:ok, History.page(limit: number.("limit") || 10, before: number.("before"), widget: q["widget"])}
+    end)
+  end
+
+  delete "/api/chat" do
+    keyed(conn, fn ->
+      History.clear()
+      {:ok, %{}}
+    end)
   end
 
   # An action the chat asked to agree to, such as removing a panel: {"action", "panel", "yes"}.
@@ -278,6 +313,7 @@ defmodule WhittleAssistant.Server do
   post "/api/widgets" do
     keyed(conn, fn ->
       case conn.body_params do
+        %{"model" => "large", "tree" => _} = what -> Chat.pin_answer(what, what["panel"])
         %{"request" => request, "model" => model} when is_binary(model) -> Chat.pin(request, model, conn.body_params["panel"])
         %{"request" => request} -> Chat.say("/widget " <> to_string(request), [], conn.body_params["panel"])
         _ -> {:error, "Say what the widget is for."}
@@ -294,6 +330,10 @@ defmodule WhittleAssistant.Server do
   end
 
   # How often a board runs again: {"every": SECONDS}.
+  put "/api/widgets/:name/title" do
+    keyed(conn, fn -> Widgets.put_title(name, conn.body_params["title"]) end)
+  end
+
   put "/api/widgets/:name/every" do
     keyed(conn, fn -> Widgets.put_every(name, conn.body_params["every"]) end)
   end

@@ -231,6 +231,88 @@ defmodule WhittleAssistant.Kit do
         ]
       }
     },
+    "chart" => %{
+      about:
+        "Numbers as a chart, one series. `data` is a list of numbers, [label, number] pairs, or rows (then `value` and `label` name a path in each, such as tag and title).",
+      props: %{
+        "data" => :any,
+        "kind" => {:enum, ~w(bar line area spark rank)},
+        "value" => :string,
+        "label" => :string,
+        "title" => :string,
+        "unit" => :string
+      },
+      children: false,
+      example: %{
+        "type" => "chart",
+        "props" => %{
+          "kind" => "rank",
+          "title" => "Disk used by folder",
+          "unit" => " GB",
+          "data" => [["Models", 42], ["Caches", 18], ["Projects", 9]]
+        }
+      }
+    },
+    "gauge" => %{
+      about: "A half circle from 0 to 1 (or a percentage), for how full something is.",
+      props: %{"value" => :any, "label" => :string, "tone" => {:enum, @tones}},
+      children: false,
+      example: %{"type" => "gauge", "props" => %{"value" => "72%", "label" => "Battery", "tone" => "success"}}
+    },
+    "steps" => %{
+      about: "Things in order, such as a timeline. `items` are {title, detail, state}; state is done, now, next or failed.",
+      props: %{"items" => :any},
+      children: false,
+      example: %{
+        "type" => "steps",
+        "props" => %{
+          "items" => [
+            %{"title" => "Build", "state" => "done", "detail" => "2 min"},
+            %{"title" => "Test", "state" => "now"},
+            %{"title" => "Release", "state" => "next"}
+          ]
+        }
+      }
+    },
+    "checklist" => %{
+      about: "Things ticked or not. `items` are {text, done}. Ticking isn't saved.",
+      props: %{"items" => :any},
+      children: false,
+      example: %{
+        "type" => "checklist",
+        "props" => %{"items" => [%{"text" => "Charger", "done" => true}, %{"text" => "Passport", "done" => false}]}
+      }
+    },
+    "accordion" => %{
+      about: "A part that opens and closes, with its title.",
+      props: %{"title" => :string, "open" => :boolean},
+      children: true,
+      example: %{"type" => "accordion", "props" => %{"title" => "Details"}, "children" => ["Hidden until opened."]}
+    },
+    "markdown" => %{
+      about: "Markdown: headings, lists, bold, italic, code. Links are shown as text.",
+      props: %{"text" => :string},
+      children: false,
+      example: %{"type" => "markdown", "props" => %{"text" => "## Today\n- **Two** pull requests\n- `mix test` passes"}}
+    },
+    "json" => %{
+      about: "Data as a tree that opens and closes.",
+      props: %{"value" => :any},
+      children: false,
+      example: %{"type" => "json", "props" => %{"value" => %{"name" => "web", "ports" => [80, 443], "up" => true}}}
+    },
+    "diff" => %{
+      about: "A unified diff, added and removed lines marked.",
+      props: %{"text" => :string},
+      children: false,
+      example: %{"type" => "diff", "props" => %{"text" => "@@ -1,2 +1,2 @@\n name: web\n-image: nginx:1.26\n+image: nginx:1.27"}}
+    },
+    "tree" => %{
+      about: "Files and folders, from a list of paths.",
+      props: %{"paths" => :any},
+      children: false,
+      example: %{"type" => "tree", "props" => %{"paths" => ["lib/app.ex", "lib/app/server.ex", "test/app_test.exs", "mix.exs"]}}
+    },
     "result" => %{
       about:
         "Whittle's last answer, drawn as it comes: rows as a list, output or an answer as text, a choice to make, or a change to agree to. Every app has one, so a change is never run without someone seeing it.",
@@ -312,6 +394,20 @@ defmodule WhittleAssistant.Kit do
         "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
         "children" => [
           %{"type" => "button", "props" => %{"label" => "Run again", "action" => "refresh", "variant" => "outline"}},
+          %{"type" => "updated"}
+        ]
+      },
+      %{"type" => "result"}
+    ]
+  end
+
+  def view("answer", _app) do
+    [
+      %{
+        "type" => "stack",
+        "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
+        "children" => [
+          %{"type" => "button", "props" => %{"label" => "Ask again", "action" => "refresh", "variant" => "outline"}},
           %{"type" => "updated"}
         ]
       },

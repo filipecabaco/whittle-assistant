@@ -138,6 +138,12 @@ whittle-assistant widget make "Linear counter with all the tasks assigned to me 
 
 The large model only gets words: the assistant offers it no files, no terminal and no tools, in a session with an empty folder. Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
 
+### Changing a widget, and the chat's history
+
+The chat is kept in `chat.json` in the assistant's folder, readable only by you. It shows the last 10 turns, with Show earlier for the rest of the 200 it keeps. Clear history removes it.
+
+"Change in chat" on a widget opens that widget's own thread. Each change is told to the large model with the ones before it, and Undo puts the last look back (the last 10 are kept). A title changes in the field above the widget while editing, or with `@name rename to …`.
+
 ### Components and themes
 
 Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `table`, `list`, `fields`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.

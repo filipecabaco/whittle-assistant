@@ -29,14 +29,16 @@
   // Each board's last answer, so drawing a panel again (editing it, coming back to
   // it) shows that answer and asks again only when it's due, not every board at once.
   const answers = new Map();
-  const asks = (w) => `${w.model}\n${w.request}`;
+  const asks = (w) => `${w.model}\n${w.request}\n${JSON.stringify(w.answer || "")}`;
   const LAST = "whittle-assistant-panel";
   const at = (id) => `/p/${encodeURIComponent(id)}`;
 
-  // The chat, kept for this browser session, so a reload or a trip to a panel doesn't lose it.
-  const STORE = "whittle-assistant-chat";
+  // The chat is kept by the assistant; the page shows the last few, and earlier ones when asked.
+  // With a widget's name in `thread`, only what was said about it shows, and what's typed changes it.
+  const LAST_TURNS = 10;
   let turns = [];
-  let shown = [];
+  let thread = null;
+  let oldest = null;
 
   async function api(method, path, body) {
     let res;
@@ -251,7 +253,7 @@
         app: w,
         key,
         url: `/api/widgets/${encodeURIComponent(w.name)}/run`,
-        result: kept.result,
+        result: kept.result ?? w.answer,
         updated: kept.updated,
         ran: kept.ran,
         // Only an answer: an error is tried again, and a question waits for the person on the page.
@@ -295,7 +297,7 @@
     const later = button("Later", "ghost", () => move(w.name, widgets[i + 1].name, true), { "aria-label": `Move ${w.title} later` });
     earlier.disabled = i === 0;
     later.disabled = i === widgets.length - 1;
-    bar.append(earlier, later, cols, rows);
+    bar.append(titleField(w), earlier, later, cols, rows);
 
     // How often a board asks again.
     if (w.block === "board") {
@@ -318,10 +320,36 @@
 
     bar.append(
       button(w.hidden ? "Show" : "Hide", "ghost", () => toggle(w)),
-      button("Change in chat", "ghost", () => compose(`@${w.name} `)),
+      button("Change in chat", "ghost", () => change(w.name)),
       button("Remove", "ghost a-danger", () => remove(w)),
     );
     return bar;
+  }
+
+  // The widget's title, changed where it is: Return or leaving the field saves it.
+  function titleField(w) {
+    const input = el("input", "k-input a-title-field");
+    input.value = w.title;
+    input.maxLength = 80;
+    input.setAttribute("aria-label", `Title of ${w.title}`);
+    input.onchange = () => retitle(w, input);
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); input.blur(); }
+      if (e.key === "Escape") { input.value = w.title; input.blur(); }
+    };
+    return input;
+  }
+
+  async function retitle(w, input) {
+    const title = input.value.trim();
+    if (!title || title === w.title) { input.value = w.title; return; }
+    try {
+      await api("PUT", `/api/widgets/${encodeURIComponent(w.name)}/title`, { title });
+      await reload();
+    } catch (error) {
+      input.value = w.title;
+      notice(error.message);
+    }
   }
 
   function choice(label, options, value) {
@@ -571,7 +599,8 @@
         s.append(el("p", "a-sheet-label", "Asks again every"), seg);
       }
       s.append(
-        row("Change it in the chat", () => { close(); compose(`@${w.name} `); }),
+        titleField(w),
+        row("Change it in the chat", () => { close(); change(w.name); }),
         row("Hide it here", () => { close(); toggle(w); }),
         sureRow("Remove", "Tap again to remove it from every panel", async () => { await close(); await remove(w, { asked: true }); }),
       );
@@ -767,14 +796,14 @@
 
   // ---- The chat ----
 
-  function say(who, reply, { keep = true } = {}) {
+  function say(who, reply, { keep = true, before = null } = {}) {
     $("log").querySelector(".a-welcome")?.remove();
     const n = el("div", `a-msg a-${who}`);
 
     if (who === "you") {
       n.append(el("p", "a-bubble", reply));
     } else {
-      if (reply.text) n.append(el("p", "a-words", reply.text));
+      if (reply.text) n.append(reply.model === "large" ? words(reply.text) : el("p", "a-words", reply.text));
       if (Array.isArray(reply.view) && reply.view.length) {
         const body = el("div", "k-root");
         n.append(body);
@@ -801,17 +830,96 @@
     }
 
     if (keep) n.classList.add("a-arrive");
-    $("log").append(n);
-    $("log").scrollTop = $("log").scrollHeight;
-    if (keep) remember(who, reply);
+    $("log").insertBefore(n, before);
+    if (!before) $("log").scrollTop = $("log").scrollHeight;
+    if (keep) $("clear").hidden = false;
     return n;
   }
 
-  function remember(who, reply) {
-    $("clear").hidden = false;
-    shown.push({ who, reply });
-    shown = shown.slice(-40);
-    try { sessionStorage.setItem(STORE, JSON.stringify({ shown, turns })); } catch {}
+  function words(text) {
+    const n = WhittleKit.components.markdown({ text });
+    n.classList.add("a-words");
+    return n;
+  }
+
+  // What the large model is told was said, from a turn.
+  const told = ({ who, reply }) => ({ role: who, text: who === "you" ? reply : reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
+
+  const history_url = (before) =>
+    `/api/chat?limit=${LAST_TURNS}${before ? `&before=${before}` : ""}${thread ? `&widget=${encodeURIComponent(thread)}` : ""}`;
+
+  // The last turns of the chat, or of one widget's thread.
+  async function load() {
+    const name = thread;
+    let page;
+    try {
+      page = await api("GET", history_url());
+    } catch (error) {
+      notice(error.message);
+      page = { turns: [], more: false };
+    }
+    if (name !== thread) return;
+    $("log").replaceChildren();
+    turns = page.turns.map(told);
+    oldest = page.turns[0]?.id ?? null;
+    page.turns.forEach(({ who, reply }) => say(who, reply, { keep: false }));
+    $("clear").hidden = !page.turns.length || !!thread;
+    if (page.more) earlier();
+    if (thread) threadBar();
+    else if (!page.turns.length) welcome();
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function earlier() {
+    const b = button("Show earlier", "ghost a-small-button a-earlier", async () => {
+      b.disabled = true;
+      let page;
+      try {
+        page = await api("GET", history_url(oldest));
+      } catch (error) {
+        b.disabled = false;
+        notice(error.message);
+        return;
+      }
+      const next = b.nextSibling;
+      const height = $("log").scrollHeight;
+      page.turns.forEach(({ who, reply }) => say(who, reply, { keep: false, before: next }));
+      oldest = page.turns[0]?.id ?? oldest;
+      if (page.more) b.disabled = false;
+      else b.remove();
+      // Stay where the reading was.
+      $("log").scrollTop += $("log").scrollHeight - height;
+    });
+    $("log").prepend(b);
+  }
+
+  // Above one widget's thread: which it is, undo, and the way back to the whole chat.
+  function threadBar() {
+    const n = el("div", "a-thread");
+    const bar = el("div", "k-stack row k-gap-sm");
+    bar.append(
+      button("Undo last change", "outline a-small-button", () => send("undo")),
+      button("Whole chat", "ghost a-small-button", () => leave()),
+    );
+    n.append(el("p", null, `Changing ${thread}. Say what should be different.`), bar);
+    $("log").prepend(n);
+  }
+
+  function leave() {
+    thread = null;
+    $("text").placeholder = "Ask anything, or make a widget";
+    load();
+  }
+
+  // Opens a widget's own thread, to change it a step at a time.
+  function change(name) {
+    thread = name;
+    go("chat");
+    $("text").value = "";
+    $("text").placeholder = `Change ${name}`;
+    grow();
+    load();
+    $("text").focus();
   }
 
   function welcome() {
@@ -890,6 +998,8 @@
   async function send(text) {
     text = text.trim();
     if (!text || sending) return;
+    // In a widget's thread, what's typed is about that widget.
+    if (thread && !text.startsWith("@")) text = `@${thread} ${text}`;
     sending = true;
     const submit = $("say").querySelector("button[type=submit]");
     submit.disabled = true;
@@ -906,13 +1016,15 @@
       reply = { kind: "answer", text: error.message };
     }
     waiting.remove();
-    turns.push({ role: "you", text }, { role: "whittle", text: reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
+    turns.push({ role: "you", text }, told({ who: "whittle", reply }));
     turns = turns.slice(-12);
     say("whittle", reply);
 
     sending = false;
     submit.disabled = false;
-    await after(reply);
+    // In a thread, stay and see the widget change; "See it" goes to the panel.
+    if (thread && reply.kind === "edited") await reload().catch(() => {});
+    else await after(reply);
   }
 
   // The box grows with what's typed, up to a few lines.
@@ -925,20 +1037,6 @@
     t.style.overflowY = t.scrollHeight + border > 180 ? "auto" : "hidden";
   }
 
-  function restore() {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(STORE) || "null");
-      if (saved && Array.isArray(saved.shown) && saved.shown.length) {
-        turns = Array.isArray(saved.turns) ? saved.turns : [];
-        saved.shown.forEach(({ who, reply }) => say(who, reply, { keep: false }));
-        $("clear").hidden = false;
-        shown = saved.shown;
-        return;
-      }
-    } catch {}
-    welcome();
-  }
-
   document.addEventListener("DOMContentLoaded", () => {
     const data = $("kit-data");
     if (!data) return;
@@ -949,7 +1047,7 @@
     if (Array.isArray(page.starts) && page.starts.length >= 3) starts = page.starts;
     view = $("view-chat").hidden ? "panel" : "chat";
     show(page);
-    restore();
+    const loaded = load();
 
     // Opened on the chat, it pins to the panel last looked at.
     if (view === "chat") {
@@ -993,11 +1091,19 @@
       if (editing && !touch) $("panel-name")?.focus();
     };
     $("new").onclick = () => compose("make a widget that shows ");
-    $("clear").onclick = () => {
-      turns = [];
-      shown = [];
-      try { sessionStorage.removeItem(STORE); } catch {}
-      welcome();
+    // Asks twice: what's cleared doesn't come back.
+    $("clear").onclick = async () => {
+      const b = $("clear");
+      if (b.dataset.sure !== "yes") {
+        b.dataset.sure = "yes";
+        b.textContent = "Clear for good?";
+        setTimeout(() => { delete b.dataset.sure; b.textContent = "Clear history"; }, 4000);
+        return;
+      }
+      delete b.dataset.sure;
+      b.textContent = "Clear history";
+      try { await api("DELETE", "/api/chat"); } catch (error) { notice(error.message); return; }
+      await load();
       $("text").focus();
     };
 
@@ -1009,6 +1115,6 @@
 
     // Raycast and the desktop app can open /chat?ask=… to start with a question.
     const ask = new URLSearchParams(location.search).get("ask");
-    if (ask) { history.replaceState(null, "", "/chat"); go("chat", { push: false }); send(ask); }
+    if (ask) { history.replaceState(null, "", "/chat"); go("chat", { push: false }); loaded.then(() => send(ask)); }
   });
 })();

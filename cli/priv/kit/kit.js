@@ -157,6 +157,8 @@
     stat(p) {
       const n = el("div", "k-stat");
       n.append(el("p", "k-stat-label", shown(p.label)), el("p", `k-stat-value ${p.tone && p.tone !== "default" ? "k-tone-" + p.tone : ""}`, shown(p.value ?? "–")));
+      if (p.change != null && shown(p.change) !== "") n.append(changed(p));
+      if (Array.isArray(p.trend) && p.trend.length > 1) n.append(chart({ kind: "spark", data: p.trend, plain: true }));
       if (p.hint) n.append(el("p", "k-stat-hint", shown(p.hint)));
       return n;
     },
@@ -285,6 +287,157 @@
       return b;
     },
     chart: (p) => chart(p),
+    parts(p) {
+      const points = series(p).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      if (!points.length) return C.empty({ title: "Nothing to show" });
+      const total = points.reduce((sum, [, v]) => sum + v, 0);
+      const top = points.slice(0, points.length === 6 ? 6 : 5);
+      const rest = points.slice(top.length);
+      if (rest.length) top.push([`Other (${rest.length})`, rest.reduce((sum, [, v]) => sum + v, 0), true]);
+      const fig = el("figure", "k-chart k-parts");
+      if (p.title) fig.append(el("figcaption", null, shown(p.title)));
+      const bar = el("div", "k-parts-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const ul = el("ul");
+      top.forEach(([name, v, other], i) => {
+        const share = `${Math.round((v / total) * 100)}%`;
+        const color = other || i > 4 ? "other" : `s${i + 1}`;
+        const piece = el("span", color);
+        piece.style.flexGrow = String(v / total);
+        piece.title = `${name}: ${amount(v, p.unit)} (${share})`;
+        bar.append(piece);
+        const li = el("li");
+        li.append(el("span", `dot ${color}`), el("span", "name", name), el("span", "value", amount(v, p.unit)), el("span", "share", share));
+        ul.append(li);
+      });
+      fig.append(bar, ul);
+      return fig;
+    },
+    heatmap(p) {
+      const days = new Map();
+      for (const [name, v] of series(p, 5000)) {
+        const day = /^\d{4}-\d\d-\d\d/.exec(name)?.[0];
+        if (day && !isNaN(Date.parse(day))) days.set(day, (days.get(day) || 0) + v);
+      }
+      if (!days.size) return C.empty({ title: "No days to show" });
+      const DAY = 86400000;
+      const sorted = [...days.keys()].sort();
+      const last = Date.parse(sorted.at(-1));
+      // From a Monday, so each row is a day of the week.
+      const monday = (t) => t - ((new Date(t).getUTCDay() + 6) % 7) * DAY;
+      const first = Math.max(monday(Date.parse(sorted[0])), monday(last) - 25 * 7 * DAY);
+      const within = sorted.filter((d) => Date.parse(d) >= first);
+      const most = Math.max(...within.map((d) => days.get(d)));
+      const fig = el("figure", "k-chart k-heatmap");
+      if (p.title) fig.append(el("figcaption", null, shown(p.title)));
+      const grid = el("div", "k-heatmap-days");
+      grid.setAttribute("role", "img");
+      grid.setAttribute("aria-label", within.map((d) => `${d}: ${amount(days.get(d), p.unit)}`).join(", "));
+      for (let t = first; t <= last; t += DAY) {
+        const day = new Date(t).toISOString().slice(0, 10);
+        const v = days.get(day) || 0;
+        const cell = el("span", `l${v > 0 ? Math.max(1, Math.ceil((v / most) * 4)) : 0}`);
+        cell.title = `${day}: ${amount(v, p.unit)}`;
+        grid.append(cell);
+      }
+      const ends = el("p", "k-chart-ends");
+      const total = within.reduce((sum, d) => sum + days.get(d), 0);
+      ends.append(el("span", null, `${within[0]} to ${within.at(-1)}`), el("span", null, `${amount(total, p.unit)} in all · most ${amount(most, p.unit)}`));
+      fig.append(grid, ends);
+      return fig;
+    },
+    timeline(p) {
+      const items = rowsOf(p.items);
+      if (!items.length) return C.empty({ title: p.empty || "Nothing to show" });
+      const n = el("ol", "k-timeline");
+      for (const item of items.slice(0, 200)) {
+        const li = el("li");
+        const what = el("div");
+        const top = el("p", "t", shown(item?.title ?? item));
+        if (item?.tag) top.append(" ", C.badge({ text: item.tag }));
+        what.append(top);
+        const detail = item?.detail ?? item?.subtitle;
+        if (detail) what.append(el("p", "s", shown(detail)));
+        li.append(el("span", "when", shown(item?.time ?? item?.date)), what);
+        n.append(li);
+      }
+      return n;
+    },
+    kanban(p) {
+      const rows = rowsOf(p.rows);
+      if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
+      const groups = new Map();
+      for (const r of rows) {
+        const state = shown(get(r, p.by || "tag")) || "No state";
+        if (!groups.has(state)) groups.set(state, []);
+        groups.get(state).push(r);
+      }
+      const n = el("div", "k-kanban");
+      // It scrolls sideways when it's narrow, so the keyboard has to reach it.
+      n.tabIndex = 0;
+      n.setAttribute("role", "group");
+      n.setAttribute("aria-label", "Columns by state");
+      for (const [state, cards] of groups) {
+        const column = el("section");
+        const head = el("p", "k-kanban-head");
+        head.append(C.badge({ text: state }), el("span", null, String(cards.length)));
+        const ul = el("ul");
+        for (const r of cards.slice(0, 50)) {
+          const li = el("li");
+          li.append(el("p", "t", shown(r.title)));
+          if (r.subtitle) li.append(el("p", "s", shown(r.subtitle)));
+          ul.append(li);
+        }
+        column.append(head, ul);
+        if (cards.length > 50) column.append(el("p", "k-meta", `And ${cards.length - 50} more`));
+        n.append(column);
+      }
+      return n;
+    },
+    tags(p) {
+      const items = list(p.items).slice(0, 100);
+      if (!items.length) return C.empty({ title: p.empty || "Nothing to show" });
+      const n = el("ul", "k-tags");
+      for (const item of items) {
+        const li = el("li");
+        li.append(C.badge({ text: item && typeof item === "object" ? item.title : item, tone: p.tone }));
+        n.append(li);
+      }
+      return n;
+    },
+    clock(p) {
+      const n = C.stat({ label: p.label || p.zone || "Now", value: "", hint: " " });
+      const [value, hint] = [n.querySelector(".k-stat-value"), n.querySelector(".k-stat-hint")];
+      const zone = p.zone ? { timeZone: shown(p.zone) } : {};
+      return ticking(n, () => {
+        try {
+          const now = new Date();
+          value.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...zone });
+          hint.textContent = now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", ...zone });
+        } catch {
+          value.textContent = "–";
+          hint.textContent = `There's no time zone called ${shown(p.zone)}.`;
+        }
+      });
+    },
+    countdown(p) {
+      const n = C.stat({ label: p.label || "Time left", value: "", hint: " " });
+      const [value, hint] = [n.querySelector(".k-stat-value"), n.querySelector(".k-stat-hint")];
+      const said = shown(p.to);
+      // A day alone starts at midnight here, not in UTC.
+      const to = new Date(/^\d{4}-\d\d-\d\d$/.test(said) ? `${said}T00:00` : said);
+      return ticking(n, () => {
+        if (isNaN(to)) {
+          value.textContent = "–";
+          hint.textContent = said ? `${said} isn't a date.` : "No date yet.";
+          return;
+        }
+        const left = Math.max(0, Math.floor((to - Date.now()) / 1000));
+        const [d, h, m, s] = [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+        value.textContent = left === 0 ? "Now" : d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s}s`;
+        hint.textContent = to.toLocaleString([], { dateStyle: "medium", ...(/T|:/.test(said) ? { timeStyle: "short" } : {}) });
+      });
+    },
     gauge(p) {
       const f = fraction(p.value);
       const n = el("div", `k-gauge ${p.tone || ""}`);
@@ -401,9 +554,44 @@
     return n;
   }
 
-  // One series: [label, number] from numbers, pairs or rows. What has no number is left out.
-  function series(p) {
-    const number = (v) => (typeof v === "number" ? v : parseFloat(String(v).replace(/,/g, "")));
+  // Redraws every second for as long as it's on the page.
+  function ticking(n, tick) {
+    tick();
+    const timer = setInterval(() => (n.isConnected ? tick() : clearInterval(timer)), 1000);
+    return n;
+  }
+
+  const amount = (v, unit) => `${Number(v.toFixed(2)).toLocaleString()}${unit || ""}`;
+
+  // How a stat moved: an arrow as well as a colour, and a colour only when one way is good.
+  function changed(p) {
+    const said = shown(p.change);
+    const way = /^\s*[-−]/.test(said) ? "down" : /[1-9]/.test(said) ? "up" : "";
+    const tone = way && p.good ? (p.good === way ? "k-tone-success" : "k-tone-danger") : "";
+    return el("p", `k-stat-change ${tone}`, `${way === "up" ? "↑ " : way === "down" ? "↓ " : ""}${said}`);
+  }
+
+  // Sizes in the chart's own unit, so 900 MB beside 1.2 GB isn't drawn as 750 times more.
+  const SIZES = { B: 0, KB: 1, MB: 2, GB: 3, TB: 4 };
+  const sizeOf = (text) => SIZES[/(?:^|[\d\s])([KMGT]?)i?B\s*$/i.exec(String(text))?.[1].toUpperCase() + "B"];
+
+  // One series: [label, number] from numbers, pairs or rows, or how many rows
+  // there are of each `by`. What has no number is left out.
+  function series(p, most = 100) {
+    const unit = sizeOf(p.unit || "");
+    const number = (v) => {
+      if (typeof v === "number") return v;
+      const n = parseFloat(String(v).replace(/,/g, "")), size = sizeOf(v);
+      return unit == null || size == null ? n : n * 1000 ** (size - unit);
+    };
+    if (p.by) {
+      const counts = new Map();
+      for (const r of rowsOf(list(p.data))) {
+        const key = shown(get(r, p.by)) || "None";
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      return [...counts].slice(-most);
+    }
     return rowsOf(list(p.data))
       .map((d, i) => {
         if (Array.isArray(d)) return [shown(d[0]), number(d[1])];
@@ -411,14 +599,14 @@
         return [String(i + 1), number(d)];
       })
       .filter(([, v]) => Number.isFinite(v))
-      .slice(-100);
+      .slice(-most);
   }
 
   function chart(p) {
     const points = series(p);
     if (!points.length) return C.empty({ title: "Nothing to chart" });
     const kind = p.kind || "bar";
-    const say = (v) => `${Number(v.toFixed(2)).toLocaleString()}${p.unit || ""}`;
+    const say = (v) => amount(v, p.unit);
     const fig = el("figure", `k-chart ${kind}`);
     if (p.title) fig.append(el("figcaption", null, shown(p.title)));
     const values = points.map(([, v]) => v);
@@ -464,6 +652,7 @@
       });
     }
     fig.append(svg);
+    if (p.plain) return fig;
     const ends = el("p", "k-chart-ends");
     const [first, last] = [points[0], points.at(-1)];
     ends.append(el("span", null, first[0]), el("span", null, `${last[0]}: ${say(last[1])} · most ${say(Math.max(...values))}`));

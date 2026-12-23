@@ -1,7 +1,9 @@
 defmodule WhittleAssistant.LargeTest do
   use ExUnit.Case, async: false
+  import Plug.Conn
+  import Plug.Test
 
-  alias WhittleAssistant.{Allow, Asks, Large, Terminal}
+  alias WhittleAssistant.{Allow, Asks, Large, Server, Terminal}
 
   @options [%{"optionId" => "allow_once"}, %{"optionId" => "allow_always", "name" => "Always allow x here"}, %{"optionId" => "reject_once"}]
 
@@ -52,6 +54,68 @@ defmodule WhittleAssistant.LargeTest do
     assert picked(Large.permission(fetch, @options, fn _ -> :always end)) == "allow_once"
     assert Allow.list() == ["Always allow x here"]
     assert Large.permission(fetch, [%{"optionId" => "answer-0"}], nil) == %{"outcome" => "cancelled"}
+  end
+
+  test "an answer that takes longer than opening a session does isn't stopped", %{home: home} do
+    bin = Path.join(home, "bin")
+    File.mkdir_p!(bin)
+
+    # Whittle's ACP, as far as one prompt goes: it opens at once, and answers late.
+    File.write!(Path.join(bin, "whittle"), """
+    #!/bin/sh
+    read -r _; echo '{"id":1,"result":{}}'
+    read -r _; echo '{"id":2,"result":{"sessionId":"s"}}'
+    read -r _; sleep 3
+    echo '{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"late"}}}}'
+    echo '{"id":3,"result":{}}'
+    """)
+
+    File.chmod!(Path.join(bin, "whittle"), 0o755)
+    path = System.get_env("PATH")
+    large = Application.get_env(:whittle_assistant, :large)
+    System.put_env("PATH", bin <> ":" <> path)
+    Application.delete_env(:whittle_assistant, :large)
+    Application.put_env(:whittle_assistant, :opening, 2_000)
+
+    on_exit(fn ->
+      System.put_env("PATH", path)
+      Application.delete_env(:whittle_assistant, :opening)
+      if large, do: Application.put_env(:whittle_assistant, :large, large)
+    end)
+
+    assert Large.ask("hi") == {:ok, "late"}
+  end
+
+  test "a slow reply is started before it's ready, and says so if it fails" do
+    large = Application.get_env(:whittle_assistant, :large)
+    Application.put_env(:whittle_assistant, :beat, 20)
+
+    on_exit(fn ->
+      Application.delete_env(:whittle_assistant, :beat)
+      if large, do: Application.put_env(:whittle_assistant, :large, large), else: Application.delete_env(:whittle_assistant, :large)
+    end)
+
+    {:ok, _} = WhittleAssistant.Widgets.make("slow", model: "large", as: "ask")
+    key = Server.prepare(4749, write: false)
+
+    run = fn answer ->
+      Application.put_env(:whittle_assistant, :large, fn :ask, _ ->
+        Process.sleep(100)
+        answer
+      end)
+
+      conn(:post, "/api/widgets/slow/run", JSON.encode!(%{"input" => "hi"}))
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("x-assistant-key", key)
+      |> Map.merge(%{host: "127.0.0.1", port: 4749})
+      |> Server.call([])
+    end
+
+    assert %{status: 200, state: :chunked, resp_body: "  " <> _ = body} = run.({:ok, "late"})
+    assert %{"answer" => "late"} = JSON.decode!(String.trim(body))
+
+    assert %{status: 200, resp_body: body} = run.({:error, "It broke."})
+    assert %{"status" => "error", "failed" => true, "why" => "It broke."} = JSON.decode!(String.trim(body))
   end
 
   test "a waiting question is listed and answered" do

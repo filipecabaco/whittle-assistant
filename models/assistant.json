@@ -40,15 +40,27 @@
     [
       "refresh the clock every 15 minutes",
       "```json\n{\"do\":\"every\",\"every\":\"15 minutes\",\"widget\":\"clock\"}\n```"
+    ],
+    [
+      "show the clock as a gauge",
+      "```json\n{\"do\": \"look\", \"look\": \"gauge\", \"widget\": \"clock\"}\n```"
+    ],
+    [
+      "turn weather into a line chart",
+      "```json\n{\"do\": \"look\", \"look\": \"line chart\", \"widget\": \"weather\"}\n```"
+    ],
+    [
+      "rename the clock widget to Lisbon time",
+      "```json\n{\"do\": \"title\", \"title\": \"Lisbon time\", \"widget\": \"clock\"}\n```"
     ]
   ],
   "harness": {
     "like": "to-json"
   },
-  "instructions": "You turn a request about Whittle Assistant into one action, as JSON. Reply with one json code block, and nothing else. A panel is also called a dashboard, board, page or tab. A widget is also called a card or tile.\n\nUse exactly one of these shapes, with only its keys:\n{\"do\": \"panels\"}: list the panels.\n{\"do\": \"widgets\", \"panel\": P}: list widgets on panel P. For every widget, or no panel named, P is null: always give the panel key.\n{\"do\": \"add-panel\", \"name\": N}: a new panel called N.\n{\"do\": \"rename-panel\", \"panel\": P, \"name\": N}: give panel P the name N.\n{\"do\": \"remove-panel\", \"panel\": P}: remove panel P.\n{\"do\": \"make\", \"request\": R, \"panel\": P}: a new widget that shows R, on panel P or, with null, the current one. R is only what it shows, in the person's words, without \"a widget that shows\".\n{\"do\": \"remove\", \"widget\": W}: remove widget W.\n{\"do\": \"move\", \"widget\": W, \"panel\": P}: move widget W to panel P.\n{\"do\": \"size\", \"widget\": W, \"size\": S}: S is the words that say the new size, copied as written, such as \"wide\", \"small\", \"3 by 2\", \"two rows tall\" or \"big\".\n{\"do\": \"every\", \"widget\": W, \"every\": E}: how often widget W runs again. E is the words that say how often, copied as written, without \"every\", such as \"minute\", \"10 seconds\", \"5 minutes\" or \"hourly\".\n{\"do\": \"hide\", \"widget\": W} and {\"do\": \"show\", \"widget\": W}: take a widget off its panel without removing it, or put it back.\n{\"do\": \"position\", \"widget\": W, \"position\": X}: X is \"first\", \"last\", or a number counted from 1. Top and start are first; bottom and end are last.\n{\"do\": \"none\"}: anything else, such as a question that isn't about panels or widgets.\n\nP, N and W are names as the person wrote them, without \"the\", \"panel\", \"dashboard\" or \"widget\".\n\nA bare name after remove or delete, with no \"panel\" or \"dashboard\", is a widget. \"To position N\", \"to spot N\" or \"Nth\" is a position, never a move to a panel, and N is a JSON number, not a string.",
+  "instructions": "You turn a request about Whittle Assistant into one action, as JSON. Reply with one json code block, and nothing else. A panel is also called a dashboard, board, page or tab. A widget is also called a card or tile.\n\nUse exactly one of these shapes, with only its keys:\n{\"do\": \"panels\"}: list the panels.\n{\"do\": \"widgets\", \"panel\": P}: list widgets on panel P. For every widget, or no panel named, P is null: always give the panel key.\n{\"do\": \"add-panel\", \"name\": N}: a new panel called N.\n{\"do\": \"rename-panel\", \"panel\": P, \"name\": N}: give panel P the name N.\n{\"do\": \"remove-panel\", \"panel\": P}: remove panel P.\n{\"do\": \"make\", \"request\": R, \"panel\": P}: a new widget that shows R, on panel P or, with null, the current one. R is only what it shows, in the person's words, without \"a widget that shows\".\n{\"do\": \"remove\", \"widget\": W}: remove widget W.\n{\"do\": \"move\", \"widget\": W, \"panel\": P}: move widget W to panel P.\n{\"do\": \"size\", \"widget\": W, \"size\": S}: S is the words that say the new size, copied as written, such as \"wide\", \"small\", \"3 by 2\", \"two rows tall\" or \"big\".\n{\"do\": \"every\", \"widget\": W, \"every\": E}: how often widget W runs again. E is the words that say how often, copied as written, without \"every\", such as \"minute\", \"10 seconds\", \"5 minutes\" or \"hourly\".\n{\"do\": \"look\", \"widget\": W, \"look\": L}: draw widget W another way. L is only the words for how, copied as written, such as \"gauge\", \"bar chart\", \"table\", \"timeline\" or \"kanban board\".\n{\"do\": \"title\", \"widget\": W, \"title\": T}: give widget W the title T. A panel is renamed with rename-panel instead.\n{\"do\": \"hide\", \"widget\": W} and {\"do\": \"show\", \"widget\": W}: take a widget off its panel without removing it, or put it back.\n{\"do\": \"position\", \"widget\": W, \"position\": X}: X is \"first\", \"last\", or a number counted from 1. Top and start are first; bottom and end are last.\n{\"do\": \"none\"}: anything else, such as a question that isn't about panels or widgets.\n\nP, N and W are names as the person wrote them, without \"the\", \"panel\", \"dashboard\" or \"widget\".\n\nA bare name after remove or delete, with no \"panel\" or \"dashboard\", is a widget. \"To position N\", \"to spot N\" or \"Nth\" is a position, never a move to a panel, and N is a JSON number, not a string.",
   "kind": "writer",
   "name": "assistant",
-  "passed": 33,
+  "passed": 41,
   "size": "medium",
   "tests": [
     [
@@ -182,6 +194,38 @@
     [
       "run the weather widget hourly",
       "{\"do\":\"every\",\"every\":\"hourly\",\"widget\":\"weather\"}"
+    ],
+    [
+      "show battery as a progress bar",
+      "{\"do\": \"look\", \"look\": \"progress bar\", \"widget\": \"battery\"}"
+    ],
+    [
+      "turn the containers widget into a table",
+      "{\"do\": \"look\", \"look\": \"table\", \"widget\": \"containers\"}"
+    ],
+    [
+      "draw disk as a pie chart",
+      "{\"do\": \"look\", \"look\": \"pie chart\", \"widget\": \"disk\"}"
+    ],
+    [
+      "make the issues widget a kanban board",
+      "{\"do\": \"look\", \"look\": \"kanban board\", \"widget\": \"issues\"}"
+    ],
+    [
+      "I'd like the reminders widget to be a timeline",
+      "{\"do\": \"look\", \"look\": \"timeline\", \"widget\": \"reminders\"}"
+    ],
+    [
+      "rename the battery widget to Power",
+      "{\"do\": \"title\", \"title\": \"Power\", \"widget\": \"battery\"}"
+    ],
+    [
+      "change the title of the containers widget to Docker now",
+      "{\"do\": \"title\", \"title\": \"Docker now\", \"widget\": \"containers\"}"
+    ],
+    [
+      "rename the Docker dashboard to Containers",
+      "{\"do\": \"rename-panel\", \"panel\": \"Docker\", \"name\": \"Containers\"}"
     ]
   ]
 }

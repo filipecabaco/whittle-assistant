@@ -52,7 +52,8 @@
       throw new Error("The assistant isn't running. Start it again: whittle-assistant open");
     }
     const reply = await res.json().catch(() => ({ status: "error", why: "The assistant answered in a way this page doesn't know. Reload it." }));
-    if (!res.ok) throw new Error(reply.why || "That didn't work.");
+    // A slow reply has started as 200 before it fails, so it says so itself.
+    if (!res.ok || reply?.failed) throw new Error(reply.why || "That didn't work.");
     return reply;
   }
 

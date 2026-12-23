@@ -248,13 +248,17 @@ defmodule WhittleAssistant.CLI do
       {opts, [request], []} ->
         with {:ok, view} <- if(opts[:view], do: tree(opts[:view]), else: {:ok, nil}),
              {:ok, on} <- Panel.get(opts[:panel]),
-             {:ok, app} <- Widgets.make(request, opts |> Keyword.delete(:panel) |> Keyword.put(:view, view)),
-             {:ok, _} <- Panel.place(app["name"], on["id"]) do
+             # What the options say counts over what the words do.
+             {what, wishes} = if(opts[:model], do: {request, []}, else: WhittleAssistant.Wishes.read(request)),
+             {:ok, app} <-
+               Widgets.make(what, (opts |> Keyword.delete(:panel) |> Keyword.put(:view, view)) ++ Keyword.take(wishes, [:look, :every])),
+             {:ok, _} <- Panel.place(app["name"], on["id"]),
+             {:ok, _} <- WhittleAssistant.Chat.resize(app, on, wishes[:size]) do
           if opts[:json],
             do: {:ok, JSON.encode!(app)},
             else:
               {:ok,
-               "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}#{routed(app)}.#{designed(app)}#{note(app)}\nIt's on #{on["name"]}: whittle-assistant open"}
+               "Made #{app["name"]}, #{looks(app)}, asking #{app["model"]}#{routed(app)}.#{designed(app)}#{WhittleAssistant.Chat.unsuited(app, wishes[:look])}#{note(app)}\nIt's on #{on["name"]}: whittle-assistant open"}
         end
 
       _ ->

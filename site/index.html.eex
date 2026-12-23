@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Whittle Assistant: panels of widgets and a chat, on Whittle</title>
-  <meta name="description" content="Panels of widgets you name and arrange, and a chat that answers with widgets, on Whittle's local models on your Mac. One command, whittle-assistant, a Mac app and a Raycast extension. It uses only Whittle's public interfaces.">
+  <meta name="description" content="Panels of widgets you name and arrange, and a chat that answers with widgets, on Whittle's local models on your Mac. One command, whittle-assistant, and a Raycast extension. It uses only Whittle's public interfaces.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ECE9E3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#221B14" media="(prefers-color-scheme: dark)">
@@ -65,7 +65,7 @@
         </div>
         <p class="fine">macOS on Apple silicon. The installer offers to install Whittle if it isn't there. The assistant adds no network access of its own.</p>
       </div>
-      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh">Copy</button><span class="dim"># the Mac app, the whittle-assistant command and the Raycast extension</span>
+      <pre class="code"><button class="copy" type="button" data-copy="curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh">Copy</button><span class="dim"># the whittle-assistant command and the Raycast extension</span>
 curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 
 <span class="dim"># the panels and the chat, at 127.0.0.1:4749</span>
@@ -178,12 +178,12 @@ whittle-assistant widget list</pre>
       <div class="wrap split">
         <div class="head">
           <h2>A Mac app.</h2>
-          <p>The same assistant in a window of its own, made with ex_tauri, with its backend packed inside it by Ampoule. <a href="#install">The installer</a> puts it in <code>~/Applications</code>, and <code>whittle-assistant open</code> opens it.</p>
+          <p>The same assistant in a window of its own, made with ex_tauri, with its backend packed inside it by Ampoule. You build it from a clone, and once it's in <code>~/Applications</code>, <code>whittle-assistant open</code> opens it.</p>
         </div>
         <ol class="rules">
           <li>
-            <h3>Not notarized yet</h3>
-            <p>It's signed for this build only. Installed by the script it opens as it is. The zip from a release page, downloaded in a browser, is stopped the first time: right-click the app and choose Open, once.</p>
+            <h3>Built on your Mac</h3>
+            <p>Releases don't include it. <a href="https://github.com/filipecabaco/whittle-assistant/tree/main/app">app/README.md</a> says how: <code>mise run setup</code>, then <code>mise run package</code>.</p>
           </li>
           <li>
             <h3>The browser, whenever you like</h3>
@@ -278,12 +278,12 @@ whittle-assistant widget list</pre>
       <div class="wrap">
         <div class="head">
           <h2>Install it</h2>
-          <p>One command installs the Mac app, the <code>whittle-assistant</code> command and, with Raycast, its extension. It checks that Whittle answers, downloads each, checks its SHA-256, and has Raycast import the extension. Coming from <code>whittle-apps</code>, it moves your widgets over and removes the old command.</p>
+          <p>One command installs the <code>whittle-assistant</code> command and, with Raycast, its extension. It checks that Whittle answers, downloads each, checks its SHA-256, and has Raycast import the extension. Coming from <code>whittle-apps</code>, it moves your widgets over and removes the old command.</p>
         </div>
         <ol class="steps">
           <li>
             <h3>Raycast, if you use it</h3>
-            <p>From <a href="https://www.raycast.com">raycast.com</a>, opened once, before the installer. Without it, the app and the command are installed and the extension isn't.</p>
+            <p>From <a href="https://www.raycast.com">raycast.com</a>, opened once, before the installer. Without it, the command is installed and the extension isn't.</p>
           </li>
           <li>
             <h3>Run the installer</h3>
@@ -293,7 +293,7 @@ whittle-assistant widget list</pre>
           <li>
             <h3>Open it</h3>
             <pre class="code">whittle-assistant open</pre>
-            <p>It opens <a href="#app">the Mac app</a>, which the installer put in <code>~/Applications</code>. With Raycast, Raycast asks to import the extension; say yes. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-assistant/raycast</code>. Run the installer again to update. <code>whittle-assistant status</code> shows what's installed.</p>
+            <p>It opens in your browser, or in <a href="#app">the Mac app</a> if you've built it. With Raycast, Raycast asks to import the extension; say yes. If nothing opens, run Import Extension and choose <code>~/.local/share/whittle-assistant/raycast</code>. Run the installer again to update. <code>whittle-assistant status</code> shows what's installed.</p>
           </li>
         </ol>
       </div>

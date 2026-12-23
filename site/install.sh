@@ -1,14 +1,13 @@
 #!/bin/sh
 # Installs Whittle Assistant: a panel of widgets and a chat on Whittle's models,
-# as the Whittle Assistant app, the whittle-assistant command, and the Raycast
-# extension when Raycast is on this Mac.
+# as the whittle-assistant command, and the Raycast extension when Raycast is on
+# this Mac.
 #
 #   curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 #
 # It checks that Whittle is on this Mac (and offers to install it if it isn't),
 # downloads the latest release from GitHub, checks each file against the
 # SHA-256 published with it, and puts:
-#   Whittle Assistant.app in ~/Applications
 #   whittle-assistant next to whittle, in ~/.local/bin
 #   the Raycast extension in ~/.local/share/whittle-assistant/raycast, which
 #   Raycast imports once you agree; skipped when Raycast isn't installed.
@@ -19,8 +18,9 @@
 # ~/.local/share/whittle-assistant without overwriting anything, renames its micro folder to widgets, and
 # removes the old whittle-apps and whittle-micro commands.
 #
-# WHITTLE_ASSISTANT_APPS=DIR puts the app somewhere other than ~/Applications,
-# and WHITTLE_ASSISTANT_APP=no leaves the app out.
+# It used to install the Mac app too. An app it put there is left alone, and
+# named, since it's no longer updated.
+#
 # WHITTLE_ASSISTANT_VERSION=v0.1.N picks a release (WHITTLE_APPS_VERSION still
 # works), WHITTLE_ASSISTANT_HOME=DIR keeps everything in DIR,
 # WHITTLE_ASSISTANT_DOWNLOAD=URL downloads from somewhere else, such as a
@@ -36,7 +36,7 @@ if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
   fail "Whittle runs on Macs with Apple silicon only. This is $(uname -s) on $(uname -m)."
 fi
 
-# Raycast is optional: without it, the app and the command are installed and the extension isn't.
+# Raycast is optional: without it, the command is installed and the extension isn't.
 raycast=yes
 if [ ! -d /Applications/Raycast.app ] && [ ! -d "$HOME/Applications/Raycast.app" ]; then
   raycast=no
@@ -99,21 +99,6 @@ chmod 755 "$tmp/whittle-assistant-aarch64-darwin"
 name="whittle-raycast.tar.gz"
 if [ "$raycast" = yes ]; then fetch "$name"; fi
 
-# The app: Whittle Assistant.app, zipped with ditto. It carries its own backend.
-app_name="Whittle Assistant.app"
-apps=${WHITTLE_ASSISTANT_APPS:-$HOME/Applications}
-app_zip=whittle-assistant-app-aarch64-darwin.zip
-case ${WHITTLE_ASSISTANT_APP:-yes} in
-  no | NO | 0 | false) with_app=no ;;
-  *) with_app=yes ;;
-esac
-if [ "$with_app" = yes ]; then
-  fetch "$app_zip"
-  mkdir -p "$tmp/app"
-  ditto -x -k "$tmp/$app_zip" "$tmp/app" || fail "Couldn't unpack $app_zip, so the app wasn't installed."
-  [ -x "$tmp/app/$app_name/Contents/MacOS/whittle_assistant_app" ] || fail "$app_zip has no $app_name in it, so it wasn't installed."
-fi
-
 # whittle-apps kept everything in ~/.local/share/whittle-apps, with widgets in
 # micro. Each thing in it moves to the new place, unless the new place has one
 # of that name already: nothing is overwritten, and what stays is named. Only
@@ -150,15 +135,14 @@ done
 
 mkdir -p "$home"
 
-# Replaced whole, so a file a newer release dropped doesn't linger. A copy
-# that's open keeps running until it's quit; the next start is the new one.
-if [ "$with_app" = yes ]; then
-  mkdir -p "$apps"
-  rm -rf "$apps/$app_name"
-  mv "$tmp/app/$app_name" "$apps/$app_name"
-  echo "Installed $apps/$app_name"
-  # whittle-assistant can't look in Applications from its sandbox, so this says where the app went, for status.
-  printf '%s\n' "$apps/$app_name" >"$home/app"
+# Releases had the Mac app once, and the installer wrote where it put it in
+# $home/app. It carries its own server, so it stays as old as it is, and `open` prefers it.
+app=$(cat "$home/app" 2>/dev/null || true)
+if [ -n "$app" ] && [ -d "$app" ]; then
+  echo "Left $app as it is: releases don't have the Mac app any more. Unless you've built it since, it's an older version."
+  echo "whittle-assistant open still opens it. For this release, move it to the Trash, or use: whittle-assistant open --browser"
+else
+  rm -f "$home/app"
 fi
 
 if [ "$raycast" = yes ]; then
@@ -183,7 +167,7 @@ fi
 
 cat <<EOT
 
-To open the panel and the chat: open Whittle Assistant from $apps, or run
+To open the panel and the chat:
   whittle-assistant open
 To make a widget from a terminal:
   whittle-assistant widget make "which docker containers are running"

@@ -2,6 +2,10 @@
 # on every push and pull request. On main, once that passes, it releases the
 # command and the extension and puts the website, with install.sh, on GitHub
 # Pages: https://filipecabaco.github.io/whittle-assistant/
+#
+# It all runs on Linux: macOS runners were queued so long that releases were
+# cancelled. Ampoule packs the command for the Mac from Linux, and signs it ad
+# hoc itself. The Mac app needs a Mac, so it's built from a clone (app/README.md).
 name: CI
 
 on:
@@ -18,8 +22,7 @@ concurrency:
 
 jobs:
   check:
-    # Erlang, Elixir and Node from mise.toml. Nothing here needs macOS, and Linux
-    # runners don't queue the way macOS ones do; release and app stay on macOS.
+    # Erlang, Elixir and Node from mise.toml.
     runs-on: ubuntu-24.04-arm
     env:
       LANG: C.UTF-8
@@ -57,7 +60,9 @@ jobs:
   release:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
+    env:
+      LANG: C.UTF-8
     permissions:
       contents: write
     steps:
@@ -74,8 +79,8 @@ jobs:
 
       - name: Pack the Raycast extension
         run: |
-          COPYFILE_DISABLE=1 tar -czf whittle-raycast.tar.gz --exclude .DS_Store -C raycast .
-          shasum -a 256 whittle-raycast.tar.gz > whittle-raycast.tar.gz.sha256
+          tar -czf whittle-raycast.tar.gz -C raycast .
+          sha256sum whittle-raycast.tar.gz > whittle-raycast.tar.gz.sha256
 
       - name: Pack whittle-assistant
         working-directory: cli
@@ -86,10 +91,10 @@ jobs:
           mix local.hex --force
           mix local.rebar --force
           mix deps.get --only prod
-          ampoule release
+          ampoule release --target aarch64-darwin
           cp _build/prod/ampoule/whittle_assistant-aarch64-darwin ../whittle-assistant-aarch64-darwin
-          cd .. && ./whittle-assistant-aarch64-darwin version
-          shasum -a 256 whittle-assistant-aarch64-darwin > whittle-assistant-aarch64-darwin.sha256
+          cd ..
+          sha256sum whittle-assistant-aarch64-darwin > whittle-assistant-aarch64-darwin.sha256
 
       - name: Release it
         env:
@@ -101,70 +106,15 @@ jobs:
             --title "Whittle Assistant v0.1.${GITHUB_RUN_NUMBER}" \
             --notes "The whittle-assistant command and the Raycast extension at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh"
 
-  # The Mac app, Whittle Assistant, from app/: the .app zipped, with its SHA-256,
-  # added to the release above. It's signed ad hoc only, not notarized.
-  app:
-    needs: release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    permissions:
-      contents: write
-    steps:
-      # node24, checked for v7 on 2026-12-13. As in release, the token stays out of .git/config.
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # Erlang, Elixir, Rust and Ampoule, from app/mise.toml. node24, checked for v5 on 2026-12-13.
-      - uses: jdx/mise-action@v5
-        with:
-          working_directory: app
-
-      # The Tauri CLI and the Rust build. node24, checked for v6 on 2026-12-13.
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            app/_build/_tauri
-            app/src-tauri/target
-          key: app-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock', 'app/mise.toml') }}
-
-      - name: Build Whittle Assistant.app
-        working-directory: app
-        env:
-          WHITTLE_ASSISTANT_RELEASE: 0.1.${{ github.run_number }}
-        run: |
-          mix local.hex --force
-          mix local.rebar --force
-          mix deps.get
-          [ -x _build/_tauri/bin/cargo-tauri ] || cargo install tauri-cli --version ^2 --root _build/_tauri --locked
-          mix ex_tauri.build --bundles app --ci --config '{"version":"0.1.${{ github.run_number }}"}'
-          ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Whittle Assistant.app" ../whittle-assistant-app-aarch64-darwin.zip
-          cd .. && shasum -a 256 whittle-assistant-app-aarch64-darwin.zip > whittle-assistant-app-aarch64-darwin.zip.sha256
-
-      - name: Add it to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "v0.1.${GITHUB_RUN_NUMBER}" \
-            whittle-assistant-app-aarch64-darwin.zip whittle-assistant-app-aarch64-darwin.zip.sha256 --clobber
-
   # After the release, so the installer it publishes always has one to download.
   site:
     needs: [check, release]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # Only builds HTML, so it runs on Linux, as check does.
     runs-on: ubuntu-24.04-arm
     env:
       LANG: C.UTF-8
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -180,6 +130,18 @@ jobs:
         with:
           path: docs
 
+  # Its own job, as Whittle's is: deployed in the job that uploaded it, the site
+  # was sometimes not found yet ("No artifacts named github-pages").
+  deploy:
+    needs: site
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       # node24, checked for v5 on 2026-12-13. v5 is the newest major.
       - id: deploy
         uses: actions/deploy-pages@v5

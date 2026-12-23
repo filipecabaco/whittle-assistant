@@ -4,8 +4,8 @@
 # Pages: https://filipecabaco.github.io/whittle-assistant/
 #
 # It all runs on Linux: macOS runners were queued so long that releases were
-# cancelled. Ampoule packs the command for the Mac from Linux, and signs it ad
-# hoc itself. The Mac app needs a Mac, so it's built from a clone (app/README.md).
+# cancelled. Ampoule packs for the Mac from Linux, and signs ad hoc itself. The
+# Mac app's window needs a Mac, so scripts/pack-app.exs reuses a released one.
 name: CI
 
 on:
@@ -38,6 +38,9 @@ jobs:
       - name: Check the Raycast extension
         run: elixir scripts/check-raycast.exs
 
+      - name: Check the Mac app's window is the one releases use
+        run: elixir scripts/pack-app.exs --check
+
       - name: Test whittle-assistant
         working-directory: cli
         run: |
@@ -54,8 +57,10 @@ jobs:
       - name: Check the installer parses
         run: sh -n site/install.sh
 
-  # What site/install.sh downloads, each with its SHA-256: raycast/ packed, and
-  # cli/, the whittle-assistant command, packed by Ampoule into one file. Released as
+  # What site/install.sh downloads, each with its SHA-256: raycast/ packed; cli/,
+  # the whittle-assistant command, packed by Ampoule into one file; and the Mac app,
+  # with app/ packed the same way as its server. All in one step, so a release
+  # never lacks one the installer needs. Released as
   # v0.1.N where N is the run number, as Whittle's releases are.
   release:
     needs: check
@@ -96,6 +101,19 @@ jobs:
           cd ..
           sha256sum whittle-assistant-aarch64-darwin > whittle-assistant-aarch64-darwin.sha256
 
+      - name: Pack the Mac app
+        working-directory: app
+        env:
+          MIX_ENV: prod
+          WHITTLE_ASSISTANT_RELEASE: 0.1.${{ github.run_number }}
+        run: |
+          mix deps.get --only prod
+          ampoule release --target aarch64-darwin
+          cd ..
+          elixir scripts/pack-app.exs app/_build/prod/ampoule/whittle_assistant_app-aarch64-darwin \
+            "$WHITTLE_ASSISTANT_RELEASE" whittle-assistant-app-aarch64-darwin.zip
+          sha256sum whittle-assistant-app-aarch64-darwin.zip > whittle-assistant-app-aarch64-darwin.zip.sha256
+
       - name: Release it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,8 +121,9 @@ jobs:
           gh release create "v0.1.${GITHUB_RUN_NUMBER}" \
             whittle-raycast.tar.gz whittle-raycast.tar.gz.sha256 \
             whittle-assistant-aarch64-darwin whittle-assistant-aarch64-darwin.sha256 \
+            whittle-assistant-app-aarch64-darwin.zip whittle-assistant-app-aarch64-darwin.zip.sha256 \
             --title "Whittle Assistant v0.1.${GITHUB_RUN_NUMBER}" \
-            --notes "The whittle-assistant command and the Raycast extension at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh"
+            --notes "The Mac app, the whittle-assistant command and the Raycast extension at ${GITHUB_SHA}. Install or update them: curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh"
 
   # After the release, so the installer it publishes always has one to download.
   site:

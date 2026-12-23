@@ -39,6 +39,15 @@ That packs the backend with Ampoule into `burrito_out/whittle_assistant_app-aarc
 
 The app is signed ad hoc, not with a Developer ID, so a copy downloaded from the internet is stopped by Gatekeeper. One you built yourself opens.
 
+## A new window
+
+Releases are packed on Linux, which can't build the window, so `scripts/pack-app.exs` takes it from an earlier release and puts the new server in it. After a change in `src-tauri/`, its `--check` fails in CI until there's a new one:
+
+1. Commit the change, and build the app as above.
+2. Zip it: `ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Whittle Assistant.app" window.zip`
+3. Put it in a release of its own that isn't the latest: `gh release create window-N window.zip --prerelease --latest=false`
+4. In `scripts/pack-app.exs`, set `@window` to its address, `@sha256` to `shasum -a 256 window.zip`, and `@source` to `git rev-parse HEAD:app/src-tauri`.
+
 ## Files
 
 - `lib/whittle_assistant_app.ex`: starts the server on the window's port and 4749, and the part of ex_tauri that stops it when the window goes. If `whittle-assistant serve` has 4749, it puts that server's key back in the key file, so Raycast keeps working. It also gives the backend a PWD when the Finder gave it none, since whittle needs one.

@@ -12,7 +12,7 @@ On a Mac with Apple silicon:
 curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 ```
 
-The [script](site/install.sh) checks that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, and puts the `whittle-assistant` command next to `whittle`. With [Raycast](https://www.raycast.com) on the Mac, it also puts the extension in `~/.local/share/whittle-assistant/raycast` and has Raycast import it; Raycast asks first. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_ASSISTANT_VERSION=v0.1.N` picks a release.
+The [script](site/install.sh) checks that Whittle answers. If Whittle isn't installed, it offers to run [Whittle's installer](https://filipecabaco.github.io/whittle/#install) first; then run `whittle setup` for the models. It downloads the latest release, checks each file's SHA-256, and puts the Mac app, Whittle Assistant, in `~/Applications` and the `whittle-assistant` command next to `whittle`. With [Raycast](https://www.raycast.com) on the Mac, it also puts the extension in `~/.local/share/whittle-assistant/raycast` and has Raycast import it; Raycast asks first. If nothing opens, run Import Extension in Raycast and choose that folder. Raycast keeps its own copy, so run the installer again to update everything. `WHITTLE_ASSISTANT_VERSION=v0.1.N` picks a release, `WHITTLE_ASSISTANT_APPS=DIR` puts the app elsewhere, and `WHITTLE_ASSISTANT_APP=no` leaves it out.
 
 Then:
 
@@ -181,7 +181,9 @@ When a command would change something, the widget shows what would run, and runs
 
 When the app is installed, `whittle-assistant open` opens it. Otherwise, and with `--browser`, it opens the browser.
 
-Releases don't include it: it can only be built on a Mac, and GitHub's were queued so long that releases were cancelled. An app the installer put in `~/Applications` before is left there, but it carries its own server and isn't updated, so replace it with one you build, or move it to the Trash. Build it from a clone (`app/README.md` has more):
+Each release has it, as `whittle-assistant-app-aarch64-darwin.zip`, and the installer puts it in `~/Applications`. CI packs its server for the Mac on Linux, and puts it in a window built earlier, since only a Mac can build that (`scripts/pack-app.exs`). It's signed ad hoc and not notarized. Installed by the script, which downloads it with curl, it opens as it is; downloaded in a browser, macOS stops it the first time: right-click it and choose Open.
+
+To build it from a clone (`app/README.md` has more):
 
 ```sh
 cd app
@@ -232,4 +234,4 @@ The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, 
 
 ## CI
 
-`.github/workflows/ci.yml` checks the extension, tests `whittle-assistant`, builds the site and checks that `site/install.sh` parses, on every push and pull request. On `main` it packs `raycast/` as `whittle-raycast.tar.gz` and `cli/` with Ampoule as `whittle-assistant-aarch64-darwin`, each with its SHA-256, releases them as `v0.1.N` (N is the run number), then publishes the site, with `install.sh`, to GitHub Pages. It all runs on Linux, where Ampoule packs the command for the Mac. Pages must be set to deploy from GitHub Actions in the repository's settings.
+`.github/workflows/ci.yml` checks the extension, tests `whittle-assistant`, builds the site and checks that `site/install.sh` parses, on every push and pull request. On `main` it packs `raycast/` as `whittle-raycast.tar.gz` and `cli/` with Ampoule as `whittle-assistant-aarch64-darwin`, and the Mac app as `whittle-assistant-app-aarch64-darwin.zip`, each with its SHA-256, releases them as `v0.1.N` (N is the run number), then publishes the site, with `install.sh`, to GitHub Pages. It all runs on Linux. Pages must be set to deploy from GitHub Actions in the repository's settings.

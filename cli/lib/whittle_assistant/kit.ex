@@ -134,10 +134,29 @@ defmodule WhittleAssistant.Kit do
       example: %{"type" => "kbd", "props" => %{"text" => "⌘K"}}
     },
     "stat" => %{
-      about: "A number that matters, with its label and an optional hint.",
-      props: %{"label" => :string, "value" => :any, "hint" => :string, "tone" => {:enum, @tones}},
+      about:
+        "A number that matters, with its label and an optional hint. `change` says how it moved, such as +12%, coloured only if `good` says which way is good. `trend` is a list of numbers, drawn as a small line.",
+      props: %{
+        "label" => :string,
+        "value" => :any,
+        "hint" => :string,
+        "tone" => {:enum, @tones},
+        "change" => :string,
+        "good" => {:enum, ~w(up down)},
+        "trend" => :any
+      },
       children: false,
-      example: %{"type" => "stat", "props" => %{"label" => "Open pull requests", "value" => 7, "hint" => "2 need review"}}
+      example: %{
+        "type" => "stat",
+        "props" => %{
+          "label" => "Open pull requests",
+          "value" => 7,
+          "hint" => "2 need review",
+          "change" => "-3",
+          "good" => "down",
+          "trend" => [12, 11, 11, 9, 10, 8, 7]
+        }
+      }
     },
     "progress" => %{
       about: "A bar, from 0 to 1 (or a percentage such as \"42%\").",
@@ -233,9 +252,10 @@ defmodule WhittleAssistant.Kit do
     },
     "chart" => %{
       about:
-        "Numbers as a chart, one series. `data` is a list of numbers, [label, number] pairs, or rows (then `value` and `label` name a path in each, such as tag and title).",
+        "Numbers as a chart, one series. `data` is a list of numbers, [label, number] pairs, or rows (then `value` and `label` name a path in each, such as tag and title). To count rows instead, `by` names the path to count by.",
       props: %{
         "data" => :any,
+        "by" => :string,
         "kind" => {:enum, ~w(bar line area spark rank)},
         "value" => :string,
         "label" => :string,
@@ -252,6 +272,102 @@ defmodule WhittleAssistant.Kit do
           "data" => [["Models", 42], ["Caches", 18], ["Projects", 9]]
         }
       }
+    },
+    "parts" => %{
+      about:
+        "What a whole is made of: one bar split in up to five parts, then Other, with each part's name, number and share. `data`, `value`, `label` and `by` are as for chart. Use it instead of a pie.",
+      props: %{
+        "data" => :any,
+        "by" => :string,
+        "value" => :string,
+        "label" => :string,
+        "title" => :string,
+        "unit" => :string
+      },
+      children: false,
+      example: %{
+        "type" => "parts",
+        "props" => %{"title" => "Storage", "unit" => " GB", "data" => [["Apps", 120], ["Photos", 80], ["Models", 42], ["System", 30]]}
+      }
+    },
+    "heatmap" => %{
+      about:
+        "A square for each day, darker for more, for up to the last 26 weeks. `data` is [\"2026-12-01\", number] pairs, or rows (then `value` and `label` name a path in each), or `by` names the path of a date to count rows by.",
+      props: %{
+        "data" => :any,
+        "by" => :string,
+        "value" => :string,
+        "label" => :string,
+        "title" => :string,
+        "unit" => :string
+      },
+      children: false,
+      example: %{
+        "type" => "heatmap",
+        "props" => %{
+          "title" => "Commits",
+          "data" => [
+            ["2026-11-16", 1],
+            ["2026-11-18", 4],
+            ["2026-11-24", 2],
+            ["2026-12-01", 7],
+            ["2026-12-02", 3],
+            ["2026-12-10", 5],
+            ["2026-12-14", 9]
+          ]
+        }
+      }
+    },
+    "timeline" => %{
+      about:
+        "What happened, or will, and when, in the order given. `items` are {time, title, detail, tag}, or Whittle's rows. For steps with a state, use steps.",
+      props: %{"items" => :any, "empty" => :string},
+      children: false,
+      example: %{
+        "type" => "timeline",
+        "props" => %{
+          "items" => [
+            %{"time" => "09:30", "title" => "Stand-up", "detail" => "15 min"},
+            %{"time" => "11:00", "title" => "Release", "detail" => "v0.1.123", "tag" => "running"},
+            %{"time" => "16:00", "title" => "Review", "tag" => "pending"}
+          ]
+        }
+      }
+    },
+    "kanban" => %{
+      about:
+        "Rows in columns by their state. `rows` is a list, usually {{result.view.rows}}; `by` is the path to group by (tag unless said). A card shows title and subtitle.",
+      props: %{"rows" => :any, "by" => :string, "empty" => :string},
+      children: false,
+      example: %{
+        "type" => "kanban",
+        "props" => %{
+          "rows" => [
+            %{"title" => "Fix the login page", "subtitle" => "WEB-12", "tag" => "Todo"},
+            %{"title" => "Faster search", "subtitle" => "WEB-9", "tag" => "In progress"},
+            %{"title" => "New icons", "subtitle" => "WEB-7", "tag" => "In progress"},
+            %{"title" => "Dark theme", "subtitle" => "WEB-3", "tag" => "Done"}
+          ]
+        }
+      }
+    },
+    "tags" => %{
+      about: "A few short words in a row, wrapping. `items` are words, or rows, whose titles show.",
+      props: %{"items" => :any, "tone" => {:enum, ["auto" | @tones]}, "empty" => :string},
+      children: false,
+      example: %{"type" => "tags", "props" => %{"items" => ["elixir", "swift", "docker"], "tone" => "default"}}
+    },
+    "clock" => %{
+      about: "The time now, kept up to date. `zone` is a name such as Asia/Tokyo; without one, it's this Mac's.",
+      props: %{"zone" => :string, "label" => :string},
+      children: false,
+      example: %{"type" => "clock", "props" => %{"zone" => "Asia/Tokyo", "label" => "Tokyo"}}
+    },
+    "countdown" => %{
+      about: "How long until a time, kept up to date. `to` is a date or time such as 2027-01-01 or 2027-01-01T09:00.",
+      props: %{"to" => :string, "label" => :string},
+      children: false,
+      example: %{"type" => "countdown", "props" => %{"to" => "2027-01-01", "label" => "New year"}}
     },
     "gauge" => %{
       about: "A half circle from 0 to 1 (or a percentage), for how full something is.",
@@ -364,6 +480,18 @@ defmodule WhittleAssistant.Kit do
       "- #{name}#{if c.children, do: " (children)"}: #{c.about}#{if props != "", do: " Props: #{props}."}"
     end
     |> Enum.join("\n")
+  end
+
+  @doc "Which component suits what, in a few lines, for a model choosing them."
+  def choosing do
+    """
+    Which to use:
+    - one or a few numbers: stat, in a grid. How full something is: gauge or progress.
+    - numbers over time: chart line or area. Comparing things: chart rank. Parts of a whole: parts. Something per day: heatmap.
+    - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
+    - prose: text or markdown. A time somewhere: clock. Time left: countdown.
+    Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
+    """
   end
 
   defp brief_type({:enum, values}), do: Enum.map_join(values, "|", &to_string/1)

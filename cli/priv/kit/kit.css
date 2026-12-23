@@ -11,6 +11,8 @@
   --secondary: #EFEDE8; --secondary-foreground: #1E1B16;
   --destructive: #B42318; --destructive-foreground: #FFFFFF;
   --success: #1F7A3A; --warning: #9A6700; --danger: #B42318; --info: #1F45E0;
+  /* Parts of a whole, in this order; checked for colour blindness on each card. */
+  --s1: #1F45E0; --s2: #F47230; --s3: #00B894; --s4: #F2A600; --s5: #EE7FAC;
   --radius: 8px;
   color-scheme: light;
 }
@@ -24,6 +26,7 @@
   --secondary: #2E251B; --secondary-foreground: #F1E8D6;
   --destructive: #FF8A80; --destructive-foreground: #17130F;
   --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #7D97FF;
+  --s1: #338CED; --s2: #E76624; --s3: #00A888; --s4: #D28E05; --s5: #E24D8B;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -37,6 +40,7 @@
     --secondary: #2E251B; --secondary-foreground: #F1E8D6;
     --destructive: #FF8A80; --destructive-foreground: #17130F;
     --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #7D97FF;
+  --s1: #338CED; --s2: #E76624; --s3: #00A888; --s4: #D28E05; --s5: #E24D8B;
     color-scheme: dark;
   }
 }
@@ -551,3 +555,47 @@ details[open] > .w-request .w-text { white-space: normal; }
 .w-chip { padding: 4px 12px; font-size: 13px; border-radius: 999px; }
 .w-chip[aria-current] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 .w-link { border-left: 2px solid var(--primary); padding-left: 8px; }
+
+/* A stat's change and trend. */
+.k-stat-change { font-size: 13px; font-weight: 550; color: var(--muted-foreground); margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.k-stat-change.k-tone-success { color: var(--success); }
+.k-stat-change.k-tone-danger { color: var(--danger); }
+.k-stat .k-chart { margin-top: 6px; }
+
+.k-parts-bar { display: flex; gap: 2px; height: 20px; border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+.k-parts-bar > span { min-width: 3px; flex-basis: 0; }
+.k-parts .s1 { background: var(--s1); } .k-parts .s2 { background: var(--s2); } .k-parts .s3 { background: var(--s3); } .k-parts .s4 { background: var(--s4); } .k-parts .s5 { background: var(--s5); }
+.k-parts .other { background: var(--muted-foreground); }
+.k-chart.k-parts li { grid-template-columns: 10px minmax(0, 1fr) auto 4ch; }
+.k-parts .dot { width: 10px; height: 10px; border-radius: 3px; }
+.k-parts .share { color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; }
+
+.k-heatmap-days { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 3px; overflow-x: auto; }
+.k-heatmap-days span { border-radius: 3px; background: var(--muted); }
+.k-heatmap-days .l1 { background: color-mix(in srgb, var(--primary) 40%, var(--card)); }
+.k-heatmap-days .l2 { background: color-mix(in srgb, var(--primary) 60%, var(--card)); }
+.k-heatmap-days .l3 { background: color-mix(in srgb, var(--primary) 80%, var(--card)); }
+.k-heatmap-days .l4 { background: var(--primary); }
+
+.k-timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr); column-gap: 14px; }
+.k-timeline li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding: 8px 0; border-top: 1px solid var(--border); }
+.k-timeline li:first-child { border-top: 0; padding-top: 0; }
+.k-timeline p { margin: 0; overflow-wrap: anywhere; }
+.k-timeline .when { font-size: 13px; line-height: 22px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.k-timeline .t { font-weight: 600; }
+.k-timeline .s { font-size: 13px; color: var(--muted-foreground); }
+
+.k-kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 12px; overflow-x: auto; }
+.k-kanban section { min-width: 0; }
+.k-kanban-head { display: flex; justify-content: space-between; align-items: center; margin: 0; padding-bottom: 8px; font-size: 13px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.k-kanban ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.k-kanban li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.k-kanban li p { margin: 0; overflow-wrap: anywhere; }
+.k-kanban .t { font-size: 14px; font-weight: 550; line-height: 1.35; }
+.k-kanban .s { font-size: 12px; color: var(--muted-foreground); }
+
+/* These scroll sideways inside themselves, so what's in them never widens the page. */
+.k-kanban, .k-heatmap-days { contain: inline-size; }
+.k-stack.row > :is(.k-kanban, .k-heatmap) { flex: 1; }
+
+.k-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }

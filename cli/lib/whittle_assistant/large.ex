@@ -11,14 +11,17 @@ defmodule WhittleAssistant.Large do
   or the person says so (`approve:`). With no one to ask, only the list counts.
 
   Whittle starts the large model's engine when it's wanted and stops it after an
-  hour unused. The first answer can take a while.
+  hour unused. The first answer can take a while, and a model on this Mac can
+  think for many minutes, so an answer has no time limit: it ends when Whittle
+  replies or stops. Only opening the session has one.
 
   Tests swap it for a fake with `config :whittle_assistant, :large`.
   """
 
   alias WhittleAssistant.{Allow, Terminal, Whittle}
 
-  @timeout 300_000
+  # How long Whittle has to open a session, which asks no model.
+  @opening 300_000
 
   @doc """
   The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
@@ -72,8 +75,8 @@ defmodule WhittleAssistant.Large do
           env: [{~c"PWD", String.to_charlist(folder)}]
         ])
 
-      deadline = System.monotonic_time(:millisecond) + @timeout
-      state = %{models: [], text: "", folder: folder, approve: approve, terminals: %{}, waited: 0}
+      deadline = System.monotonic_time(:millisecond) + opening()
+      state = %{models: [], text: "", folder: folder, approve: approve, terminals: %{}}
 
       try do
         send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
@@ -82,7 +85,7 @@ defmodule WhittleAssistant.Large do
              :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           if prompt do
-            turn(port, id, 3, prompt, follow, deadline, state)
+            turn(port, id, 3, prompt, follow, state)
           else
             # The models are listed right after the session opens.
             {:ok, wait_models(port, state, deadline)}
@@ -97,15 +100,17 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  # One prompt, and one more if `follow` wants it, which has two more minutes.
-  defp turn(port, session, request, prompt, follow, deadline, state) do
+  defp opening, do: Application.get_env(:whittle_assistant, :opening, @opening)
+
+  # One prompt, and one more if `follow` wants it. Each takes as long as it takes.
+  defp turn(port, session, request, prompt, follow, state) do
     send_msg(port, request, "session/prompt", %{"sessionId" => session, "prompt" => [%{"type" => "text", "text" => "/large " <> prompt}]})
 
-    with {:ok, _, state} <- await(port, request, deadline, state) do
+    with {:ok, _, state} <- await(port, request, :infinity, state) do
       last? = request > 3
 
       case follow && follow.(state.text, printed(state.terminals), last?) do
-        {:ask, again} when not last? -> turn(port, session, request + 1, again, follow, deadline + 120_000, %{state | text: ""})
+        {:ask, again} when not last? -> turn(port, session, request + 1, again, follow, %{state | text: ""})
         {:done, text} -> {:ok, %{state | text: text}}
         _ -> {:ok, state}
       end
@@ -134,9 +139,7 @@ defmodule WhittleAssistant.Large do
         {:error, "Whittle said: #{error["message"] || inspect(error)}"}
 
       {:ok, msg} ->
-        state = handle(port, msg, state)
-        # Time spent waiting for the person isn't the model's.
-        await(port, id, deadline + state.waited, %{state | waited: 0})
+        await(port, id, deadline, handle(port, msg, state))
 
       error ->
         error
@@ -167,10 +170,9 @@ defmodule WhittleAssistant.Large do
 
   # What Whittle asks of its client: a yes or no, or its terminal. The rest isn't offered.
   defp handle(port, %{"id" => id, "method" => "session/request_permission", "params" => params}, state) do
-    started = System.monotonic_time(:millisecond)
     outcome = permission(params["toolCall"] || %{}, params["options"] || [], state.approve)
     reply(port, id, %{"outcome" => outcome})
-    %{state | waited: state.waited + System.monotonic_time(:millisecond) - started}
+    state
   end
 
   defp handle(port, %{"id" => id, "method" => "terminal/create", "params" => p}, state) do
@@ -254,7 +256,7 @@ defmodule WhittleAssistant.Large do
   defp diff(%{"type" => "diff", "path" => path, "newText" => new}), do: "#{path}:\n#{new}"
   defp diff(_), do: ""
 
-  # The next message, one JSON object per line.
+  # The next message, one JSON object per line, by `deadline`, or whenever it comes (`:infinity`).
   defp next(port, deadline) do
     case Process.get({__MODULE__, :buffer}, []) do
       [msg | rest] ->
@@ -262,7 +264,7 @@ defmodule WhittleAssistant.Large do
         {:ok, msg}
 
       [] ->
-        wait = max(deadline - System.monotonic_time(:millisecond), 0)
+        wait = if deadline == :infinity, do: :infinity, else: max(deadline - System.monotonic_time(:millisecond), 0)
 
         receive do
           {^port, {:data, data}} ->
@@ -272,7 +274,7 @@ defmodule WhittleAssistant.Large do
           {^port, {:exit_status, _}} ->
             {:error, "Whittle's ACP stopped."}
         after
-          wait -> {:error, "The large model took longer than #{div(@timeout, 60_000)} minutes, so it was stopped."}
+          wait -> {:error, "Whittle took longer than #{div(opening(), 60_000)} minutes to open a session, so it was stopped."}
         end
     end
   end

@@ -70,7 +70,9 @@ A widget made in the chat lands on the panel you last looked at. One made from R
 The chat sits beside the panel. Each message goes where Whittle would send it: the assistant asks `whittle run --why --json` which model takes it, then runs it on that model. Lists and readings come back as tables and stats, drawn with the same components as the widgets. Any of those answers can be pinned to the panel you last looked at, which makes it a widget that asks the same model the same thing.
 
 - "make a widget that shows which docker containers are running", or `/widget which docker containers are running`, makes a widget, as `whittle-assistant widget make` does.
-- "@containers only show the names" asks the large model to rewrite that widget's tree of components. The new tree is checked like any other before it's kept.
+- What a request ends with sets the widget up: "my battery as a gauge, every 5 minutes, small". The model is asked only for "my battery". The looks are a table, list, bar, line or area chart, pie (drawn as one bar in parts), gauge, progress bar, stats, timeline, kanban, heatmap and tags. One is used only if the answer has what it needs, such as a percentage in each row for a gauge; if not, the reply says so and the widget gets its usual design.
+- "@battery as a progress bar", "@battery every 2 minutes" and "@battery wider" change it at once, with no model.
+- "@containers only show the names" asks the large model to rewrite that widget's tree of components. It's given the tree and what the widget gets now. The new tree is checked like any other before it's kept, and one that can't be drawn goes back to the model once, with what's wrong.
 - When no small model takes a message, Whittle's large model answers, through `whittle acp`.
 
 The large model may add a `kit` block after its words: a tree of the kit's components, such as a table or a few stats. The assistant checks that it holds only display components (no fields, buttons or anything that runs a model) before it draws it, and draws text as text. So the reply is data and the page draws it, the idea borrowed from yaah, an app that renders UI in chat: a reply can show a table, but it can't run anything.
@@ -79,7 +81,7 @@ The large model may add a `kit` block after its words: a tree of the kit's compo
 
 ### Arranging panels in the chat
 
-`models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery 3 by 2", "refresh the clock every minute", "put the clock last", "hide weather", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. For a size or how often, it copies the person's words (`"3 by 2"`, `"5 minutes"`), and the assistant turns them into columns, rows and seconds, because Whittle only lets a writer use what's in the message. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 33 tests on Whittle's medium model, with no training.
+`models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery 3 by 2", "refresh the clock every minute", "put the clock last", "hide weather", "show battery as a gauge", "rename the battery widget to Power", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. For a size, a look or how often, it copies the person's words (`"3 by 2"`, `"bar chart"`, `"5 minutes"`), and the assistant turns them into columns and rows, a component and seconds, because Whittle only lets a writer use what's in the message. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 41 tests on Whittle's medium model, with no training.
 
 Add it once, and agree to it in the terminal:
 
@@ -136,7 +138,7 @@ whittle-assistant widget make "Linear counter with all the tasks assigned to me 
 - A model that takes it but can't run yet, such as Linear before `whittle connect linear`, is kept, and `make` says what to do. Then `whittle-assistant widget design NAME` designs it from real data.
 - When no small model can do it, the widget asks the large model itself: what you type, or paste, goes to it after the widget's own words. `--model large` builds on the large model without asking which.
 
-Each call opens a session in an empty folder, and the large model is lent a terminal (see Tools in the chat). Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while.
+Each call opens a session in an empty folder, and the large model is lent a terminal (see Tools in the chat). Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while. An answer has no time limit, as a large model on your Mac can take many minutes.
 
 ### Changing a widget, and the chat's history
 
@@ -154,7 +156,7 @@ The large model can use Whittle's small models and run commands. Anything that c
 
 ### Components and themes
 
-Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `table`, `list`, `fields`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
+Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `gauge`, `chart`, `parts`, `heatmap`, `table`, `list`, `kanban`, `timeline`, `steps`, `checklist`, `tags`, `fields`, `clock`, `countdown`, `accordion`, `markdown`, `json`, `diff`, `tree`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
 
 ```sh
 whittle-assistant widget components                      # every component, its props and an example

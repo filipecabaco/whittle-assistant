@@ -21,7 +21,8 @@ const KEY = path.join(os.homedir(), ".local/share/whittle-assistant/key");
 class Offline extends Error {}
 
 // Calls the assistant's API. Throws Offline when it isn't there, so the caller can use the command.
-async function api(method, route, body, { signal, timeout = 120_000 } = {}) {
+// No time limit unless `timeout` says: a large model on this Mac can take many minutes.
+async function api(method, route, body, { signal, timeout } = {}) {
   let key;
   try {
     key = fs.readFileSync(KEY, "utf8").trim();
@@ -37,26 +38,27 @@ async function api(method, route, body, { signal, timeout = 120_000 } = {}) {
     throw new Offline();
   }
 
-  const stop = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
+  const stops = [signal, timeout && AbortSignal.timeout(timeout)].filter(Boolean);
   const reply = await fetch(`${ASSISTANT}${route}`, {
     method,
     headers: { "x-assistant-key": key, "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: stop,
+    signal: stops.length ? AbortSignal.any(stops) : undefined,
   });
 
   // A key from an earlier run.
   if (reply.status === 403) throw new Offline();
   const data = await reply.json().catch(() => null);
-  if (!reply.ok) throw new Error(data?.why || "The assistant stopped without saying why.");
+  // A slow reply has started as 200 before it fails, so it says so itself.
+  if (!reply.ok || data?.failed) throw new Error(data?.why || "The assistant stopped without saying why.");
   return data;
 }
 
-// Runs whittle-assistant, for when the assistant isn't serving.
+// Runs whittle-assistant, for when the assistant isn't serving. It may ask a large model, so no time limit.
 function command(args, { json = true, signal } = {}) {
   const folder = os.homedir();
   return new Promise((resolve, reject) => {
-    execFile("whittle-assistant", args, { cwd: folder, env: envIn(folder), signal, timeout: 120_000 }, (error, out, why) => {
+    execFile("whittle-assistant", args, { cwd: folder, env: envIn(folder), signal }, (error, out, why) => {
       if (error?.code === "ENOENT") return reject(new Error("whittle-assistant isn't installed. Run the Whittle Assistant installer again."));
       if (error) return reject(new Error(why.trim() || "whittle-assistant stopped without saying why."));
       try {

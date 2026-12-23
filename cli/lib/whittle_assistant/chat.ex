@@ -8,6 +8,10 @@ defmodule WhittleAssistant.Chat do
   - With Whittle's `assistant` model added, anything about panels and widgets
     ("put battery first", "a new panel called Work", "remove the clock widget")
     becomes one action, done by `WhittleAssistant.Ops`. Removing asks first.
+    What it says about how to draw it, how often and how big ("as a gauge,
+    every minute, small") is read by `WhittleAssistant.Wishes`.
+  - "@containers as a table", "@containers every minute" and "@containers wider"
+    are done at once, with no model.
   - "@containers only show the names" changes that widget's look: the large
     model writes a new tree from the old one, and it's checked before it's kept.
   - Anything else is asked the way `whittle run` asks it: the smallest model
@@ -21,7 +25,7 @@ defmodule WhittleAssistant.Chat do
   "request", "result", "view", "widget", "pin"}`, the keys that apply.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Kit, Large, Ops, Panel, Whittle, Widgets}
+  alias WhittleAssistant.{Design, Drawn, Kit, Large, Ops, Panel, Whittle, Widgets, Wishes}
 
   @input 2_000
   @turns 6
@@ -41,7 +45,7 @@ defmodule WhittleAssistant.Chat do
         {:error, "That's too long. Keep it under #{@input} characters."}
 
       match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) ->
-        edit(Enum.at(match, 1), Enum.at(match, 2), [history: history] ++ opts)
+        edit(Enum.at(match, 1), Enum.at(match, 2), [history: history, panel: panel] ++ opts)
 
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) ->
@@ -58,6 +62,21 @@ defmodule WhittleAssistant.Chat do
   @doc false
   # What to make, when the message asks for a widget; nil otherwise.
   def widget_request(text) do
+    # "A wide widget that shows X" and "a gauge widget for X" say it before; Wishes reads it after.
+    case Regex.run(
+           ~r/^(.*?\b(?:an?|another|new|me|make|create|build|add))\s+(#{Wishes.size_words()}|#{Wishes.look_words()})\s+(widget\b.*)$/is,
+           text
+         ) do
+      [_, before, kind, rest] ->
+        if what = requested("#{before} #{rest}"),
+          do: if(Wishes.look(kind), do: "#{what} as a #{String.downcase(kind)}", else: "#{what}, #{kind}")
+
+      nil ->
+        requested(text)
+    end
+  end
+
+  defp requested(text) do
     patterns = [
       ~r/^\/widget\s+(.+)$/is,
       ~r/^(?:please\s+)?(?:make|create|build|add|give)\s+(?:me\s+)?(?:a\s+|an\s+|another\s+)?(?:new\s+)?widget\s*(?:(?:that|which|to)\s+(?:shows?|lists?|tracks?|watch(?:es)?|says?)|that|which|to|for|of|with|showing|listing|about|:|,)?\s+(.+)$/is,
@@ -86,22 +105,60 @@ defmodule WhittleAssistant.Chat do
   @doc false
   # Makes a widget on the panel `on`, and the reply that says so.
   def make_on(request, on, opts \\ []) do
-    with {:ok, widget} <- Widgets.make(request, [unique: true] ++ opts),
-         {:ok, _} <- Panel.place(widget["name"], on["id"]) do
+    # An answer that's pinned is asked for exactly as it was.
+    {what, wishes} = if opts[:model], do: {request, []}, else: Wishes.read(request)
+
+    with {:ok, widget} <- Widgets.make(what, [unique: true] ++ opts ++ Keyword.take(wishes, [:look, :every])),
+         {:ok, _} <- Panel.place(widget["name"], on["id"]),
+         {:ok, _} <- resize(widget, on, wishes[:size]) do
       note = if widget["note"], do: " It can't run yet: #{widget["note"]}", else: ""
+      note = note <> unsuited(widget, wishes[:look])
       text = "Made #{widget["name"]}, asking #{widget["model"]}. It's on #{on["name"]}.#{note}"
       {:ok, %{"kind" => "widget", "widget" => widget, "panel" => on["id"], "text" => text}}
     end
   end
 
+  @doc false
+  # The size asked for, or the one its look needs. What isn't said is as widgets are made: 3 by 1.
+  def resize(widget, on, size) do
+    case size || Design.size(widget["look"]) do
+      nil ->
+        {:ok, on}
+
+      size ->
+        size = %{"columns" => size["columns"] || 3, "rows" => size["rows"] || 1}
+        Panel.put(on["id"], %{"sizes" => %{widget["name"] => size}})
+    end
+  end
+
+  @doc false
+  # Said when a look was asked for and what the model answers doesn't suit it.
+  def unsuited(_, nil), do: ""
+  def unsuited(%{"look" => look}, look), do: ""
+  def unsuited(_, look), do: " What it gets can't be drawn as #{Design.called(look)}, so it has the look that fits."
+
   # ---- Changing a widget's look ----
 
   defp edit(name, instruction, opts) do
+    only = Wishes.only(instruction)
+
     cond do
       title = new_title(instruction) -> rename(name, title)
+      match?({:size, _}, only) -> Ops.act(%{"do" => "size", "widget" => name, "size" => elem(only, 1)}, opts[:panel])
+      board?(name) and match?({:every, _}, only) -> Ops.act(%{"do" => "every", "widget" => name, "every" => elem(only, 1)}, opts[:panel])
+      # One the design can't draw may still be in reach of the large model.
+      board?(name) and match?({:look, _}, only) -> with {:error, _} <- look(name, elem(only, 1)), do: change(name, instruction)
       match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction, opts)
       true -> change(name, instruction)
     end
+  end
+
+  defp board?(name), do: match?({:ok, %{"block" => "board"}}, Widgets.get(name))
+
+  @doc "Draws a widget another way at once, with no model: a reply, or why it can't be."
+  def look(name, look) do
+    with {:ok, widget} <- Widgets.put_look(name, look),
+         do: {:ok, edited(widget, "#{widget["title"]} shows #{Design.called(look)} now.")}
   end
 
   # A pinned answer changes by being asked again, with what's wanted added, or
@@ -149,9 +206,8 @@ defmodule WhittleAssistant.Chat do
 
   defp change(name, instruction) do
     with {:ok, widget} <- Widgets.get(name),
-         {:ok, text} <- Large.ask(edit_prompt(widget, instruction, Widgets.asked(name))),
-         {:ok, tree} <- tree_in(text),
-         :ok <- Kit.check(tree),
+         {:ok, text} <- Large.ask(edit_prompt(widget, instruction, Widgets.asked(name), now(widget)), follow: &mended/3),
+         {:ok, tree} <- checked(text),
          {:ok, widget} <- Widgets.put_view(widget["name"], tree, instruction) do
       {:ok, edited(widget, "#{widget["name"]} looks new. It's changed wherever it shows.")}
     else
@@ -159,8 +215,48 @@ defmodule WhittleAssistant.Chat do
     end
   end
 
+  defp checked(text), do: with({:ok, tree} <- tree_in(text), :ok <- Kit.check(tree), do: {:ok, tree})
+
+  # A tree the kit can't draw goes back once, with what's wrong with it.
+  defp mended(text, _outputs, last?) do
+    case checked(text) do
+      {:error, why} when not last? -> {:ask, "That tree can't be used. #{why}\nReply with the whole tree again, put right, as JSON only."}
+      _ -> nil
+    end
+  end
+
+  # What a board gets now, so the tree is written for the rows it has. Looking changes nothing.
+  defp now(%{"block" => "board"} = widget) do
+    case Widgets.run(widget) do
+      {:ok, %{"view" => %{"rows" => [_ | _] = rows}} = result} ->
+        shown = Map.put(result, "view", %{"rows" => Enum.map(Enum.take(rows, 3), &with_field/1)})
+        {length(rows), shown |> JSON.encode!() |> String.slice(0, 4_000)}
+
+      {:ok, result} ->
+        {0, result |> JSON.encode!() |> String.slice(0, 4_000)}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp now(_), do: nil
+
+  # Each row's fields by name too, as the page has them.
+  defp with_field(%{"fields" => fields} = row) when is_list(fields),
+    do: Map.put(row, "field", for([k, v] <- fields, into: %{}, do: {k, v}))
+
+  defp with_field(row), do: row
+
   @doc false
-  def edit_prompt(widget, instruction, asked \\ []) do
+  def edit_prompt(widget, instruction, asked \\ [], now \\ nil) do
+    data =
+      case now do
+        nil -> ""
+        {0, json} -> "\n`result` is now:\n#{json}\n"
+        {n, json} -> "\n`result` is now, with the first #{min(n, 3)} of its #{n} rows:\n#{json}\nUse only paths that are there.\n"
+      end
+
     before =
       if asked == [],
         do: "",
@@ -174,11 +270,13 @@ defmodule WhittleAssistant.Chat do
     It asks the #{widget["model"]} model "#{widget["request"]}". Its look is a JSON tree of components:
     #{JSON.encode!(widget["view"])}
 
-    #{before}
+    #{data}#{before}
     The change asked for: #{instruction}
 
     The components:
     #{Kit.brief()}
+
+    #{Kit.choosing()}
 
     A node is text, a component {"type", "props", "children"}, {"each": "PATH", "as": "row", "children": [...]} or {"if": "PATH", "children": [...], "else": [...]}.
     Text and props can read {{result.view.rows}}, {{result.view.rows.length}}, {{result.answer}}, and inside an each {{row.title}}, {{row.subtitle}}, {{row.tag}} and {{row.field.NAME}}.
@@ -305,6 +403,8 @@ defmodule WhittleAssistant.Chat do
     ```
     A node is text or {"type", "props", "children"}. Put values in props directly. Use only these components:
     #{Kit.brief(only: Kit.display())}
+
+    #{Kit.choosing()}
     """
   end
 

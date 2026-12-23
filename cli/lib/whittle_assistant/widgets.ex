@@ -31,7 +31,8 @@ defmodule WhittleAssistant.Widgets do
   @doc """
   Makes an app from a request. Options: `:name`, `:as` (a block), `:every`
   (seconds between a board's runs), `:title`, `:view`, a tree of the kit's
-  components to show it with, and `:plain`, to keep the block's own look
+  components to show it with, `:look`, how a board's design should draw it
+  (`WhittleAssistant.Wishes`), and `:plain`, to keep the block's own look
   rather than design one from a board's first answer.
   """
   def make(request, opts \\ []) do
@@ -61,27 +62,49 @@ defmodule WhittleAssistant.Widgets do
 
       app = if opts[:answer], do: Map.put(app, "answer", opts[:answer]), else: app
 
-      save(if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain]))
+      save(if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain], opts[:look]))
     end
   end
 
   @doc "Designs a board's page again, from what its model answers now."
   def design(name) do
-    with {:ok, app} <- get(name), do: save(designed(Map.delete(app, "designed"), false))
+    with {:ok, app} <- get(name), do: save(designed(Map.drop(app, ~w(designed look)), false, app["look"]))
+  end
+
+  @doc """
+  Draws a board as `look` (`WhittleAssistant.Wishes`) from what its model
+  answers now. An error, and no change, when it isn't a board or its answer
+  doesn't have what that look needs.
+  """
+  def put_look(name, look) do
+    with {:ok, app} <- get(name),
+         %{"look" => ^look} = app <- designed(Map.drop(app, ~w(designed look)), false, look) do
+      save(app)
+    else
+      %{"title" => title} -> {:error, "What #{title} gets can't be drawn as #{Design.called(look)}."}
+      error -> error
+    end
   end
 
   # A board asks once, as its page would, and its page is designed from the
   # answer, with "designed" saying what it shows. Nothing changes: without
   # --yes, Whittle only says what it would do. Otherwise, the block's own look.
-  defp designed(%{"block" => "board"} = app, plain) when plain != true do
-    with {:ok, answer} <- run(app), {view, about} <- Design.board(app, answer) do
-      Map.merge(app, %{"view" => view, "designed" => about})
+  # A look that was asked for is kept as "look" when the answer suits it;
+  # otherwise the design is what it would have been.
+  defp designed(%{"block" => "board"} = app, plain, look) when plain != true do
+    with {:ok, answer} <- run(app),
+         {{view, about}, look} <- wanted(app, answer, look) || {Design.board(app, answer), nil} do
+      app = Map.merge(app, %{"view" => view, "designed" => about})
+      if look, do: Map.put(app, "look", look), else: app
     else
       _ -> Map.put(app, "view", Kit.view(app["block"], app))
     end
   end
 
-  defp designed(app, _), do: Map.put(app, "view", Kit.view(app["block"], app))
+  defp designed(app, _, _), do: Map.put(app, "view", Kit.view(app["block"], app))
+
+  defp wanted(_, _, nil), do: nil
+  defp wanted(app, answer, look), do: with({_, _} = design <- Design.board(app, answer, look), do: {design, look})
 
   @doc """
   How often a board runs again, in seconds: 5 at the least, a day at the most.
@@ -123,7 +146,8 @@ defmodule WhittleAssistant.Widgets do
   def put_view(name, view, asked \\ nil) do
     with {:ok, app} <- get(name), :ok <- Kit.check(view) do
       if asked, do: note(app["name"], asked)
-      save(Map.put(app, "view", view))
+      # It's no longer the design made for it.
+      save(app |> Map.drop(~w(look designed)) |> Map.put("view", view))
     end
   end
 

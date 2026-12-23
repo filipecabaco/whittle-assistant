@@ -15,7 +15,7 @@ defmodule WhittleAssistant.Ops do
   from "make a widget that…".
   """
 
-  alias WhittleAssistant.{Design, Panel, Whittle, Widgets}
+  alias WhittleAssistant.{Design, Panel, Whittle, Widgets, Wishes}
 
   @model "assistant"
   @asks_first ~w(remove-panel remove)
@@ -214,6 +214,22 @@ defmodule WhittleAssistant.Ops do
          {:ok, app} <- Widgets.put_every(w["name"], seconds) do
       {:ok, done("#{app["title"]} runs again #{Design.every(app["every"])} now.", Panel.of(app["name"]), app["name"])}
     end
+  end
+
+  # The words for a look are copied too, and only those it knows are drawn.
+  defp run(%{"do" => "look"} = action, panel) do
+    with {:ok, w} <- widget_named(action["widget"], panel) do
+      case Wishes.look(action["look"]) do
+        nil -> {:error, "To change how #{w["title"]} looks, say what you want after its name: @#{w["name"]} #{action["look"]}"}
+        look -> WhittleAssistant.Chat.look(w["name"], look)
+      end
+    end
+  end
+
+  defp run(%{"do" => "title", "title" => title} = action, panel) do
+    with {:ok, w} <- widget_named(action["widget"], panel),
+         {:ok, app} <- Widgets.put_title(w["name"], title),
+         do: {:ok, done("#{w["title"]} is titled #{app["title"]} now.", Panel.of(app["name"]), app["name"])}
   end
 
   defp run(%{"do" => verb} = action, panel) when verb in ["hide", "show"] do

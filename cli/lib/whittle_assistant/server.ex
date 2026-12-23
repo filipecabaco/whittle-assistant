@@ -401,14 +401,65 @@ defmodule WhittleAssistant.Server do
     given = conn |> get_req_header(@header) |> List.first()
 
     if is_binary(given) and Plug.Crypto.secure_compare(given, key()) do
-      case fun.() do
-        {:ok, value} -> json(conn, 200, value)
-        {:error, why} -> json(conn, 422, %{"status" => "error", "why" => why})
+      # A crash is caught there and raised here, so it's a 500, as it would be without a task.
+      task =
+        Task.async(fn ->
+          try do
+            fun.()
+          catch
+            kind, why -> {:crashed, kind, why, __STACKTRACE__}
+          end
+        end)
+
+      case Task.yield(task, beat()) do
+        {:ok, {:ok, value}} -> json(conn, 200, value)
+        {:ok, {:error, why}} -> json(conn, 422, %{"status" => "error", "why" => why})
+        {:ok, {:crashed, kind, why, stack}} -> :erlang.raise(kind, why, stack)
+        nil -> conn |> put_resp_content_type("application/json") |> send_chunked(200) |> slowly(task)
       end
     else
       json(conn, 403, %{"status" => "error", "why" => "This page is from an older whittle-assistant. Reload it."})
     end
   end
+
+  # A large model can take many minutes, and browsers and Node drop a reply that
+  # stays silent for about five. So a slow one starts as 200 and sends a space
+  # now and then, which JSON allows before a value. An error can't change the
+  # status by then, so it says `"failed"`. Each space counts as use, so the
+  # assistant doesn't stop as unused meanwhile. If the client goes, the work
+  # still finishes, and the chat keeps its answer.
+  defp slowly(conn, task) do
+    touch()
+    conn = part(conn, " ")
+
+    case Task.yield(task, beat()) do
+      nil ->
+        slowly(conn, task)
+
+      {:ok, {:ok, value}} ->
+        last(conn, value)
+
+      {:ok, {:error, why}} ->
+        last(conn, failed(why))
+
+      {:ok, {:crashed, kind, why, stack}} ->
+        conn |> last(failed("That stopped without saying why.")) |> tap(fn _ -> :erlang.raise(kind, why, stack) end)
+    end
+  end
+
+  defp failed(why), do: %{"status" => "error", "failed" => true, "why" => why}
+
+  defp last(conn, value), do: part(conn, JSON.encode!(value))
+
+  # A client that has gone changes nothing: the work goes on without it.
+  defp part(conn, data) do
+    case chunk(conn, data) do
+      {:ok, conn} -> conn
+      {:error, _} -> conn
+    end
+  end
+
+  defp beat, do: Application.get_env(:whittle_assistant, :beat, 30_000)
 
   defp managed(conn, fun), do: keyed(conn, fn -> if WhittleAssistant.manage?(), do: fun.(), else: {:error, "Not here."} end)
 

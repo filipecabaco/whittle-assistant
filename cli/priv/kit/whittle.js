@@ -25,7 +25,7 @@
       throw new Error("The assistant isn't running. Start it again: whittle-assistant open");
     }
     const reply = await res.json().catch(() => ({ why: "The assistant answered in a way this page doesn't know. Reload it." }));
-    if (!res.ok) throw new Error(reply.why || "That didn't work.");
+    if (!res.ok || reply?.failed) throw new Error(reply.why || "That didn't work.");
     return reply;
   }
 

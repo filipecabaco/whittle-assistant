@@ -10,6 +10,10 @@ defmodule WhittleAssistant.Design do
   - A list (containers, pull requests): a count, then a table whose columns are
     the fields Whittle chose to show, named as the command named them.
   - Anything else, or no answer: the block's own look.
+
+  Someone can ask for another look ("as a gauge", see `WhittleAssistant.Wishes`).
+  It's used only when the answer has what it needs, such as a number in each
+  row for a chart, so nothing is drawn that the answer doesn't say.
   """
 
   alias WhittleAssistant.Kit
@@ -31,6 +35,126 @@ defmodule WhittleAssistant.Design do
   end
 
   def board(_, _), do: nil
+
+  @doc """
+  The same, drawn as `look`, one of `WhittleAssistant.Wishes`'s; nil when the
+  answer doesn't have what that look needs.
+  """
+  def board(app, answer, nil), do: board(app, answer)
+
+  def board(app, %{"status" => "done", "view" => %{"rows" => [_ | _] = rows}}, look) do
+    with %{} = part <- drawn(look, rows) do
+      tree = [header(app), tabs("Now", part)]
+      if Kit.check(tree) == :ok, do: {tree, "its rows as #{called(look)}"}
+    end
+  end
+
+  def board(_, _, _), do: nil
+
+  @doc "A look, as it's said to someone."
+  def called("rank"), do: "bars"
+  def called("parts"), do: "parts of a whole"
+  def called(look) when look in ~w(line area), do: "a chart (#{look})"
+  def called(look) when look in ~w(stats tags), do: look
+  def called("progress"), do: "progress bars"
+  def called("gauge"), do: "gauges"
+  def called(look), do: "a #{look}"
+
+  @doc "The size a look needs to be read, unless another is asked for."
+  def size("kanban"), do: %{"columns" => 6, "rows" => 2}
+  def size(look) when look in ~w(timeline table list), do: %{"columns" => 3, "rows" => 2}
+  def size(_), do: nil
+
+  @rows "{{result.view.rows}}"
+
+  defp drawn("table", rows), do: rows_table(rows)
+  defp drawn("list", _), do: %{"type" => "list", "props" => %{"rows" => @rows, "empty" => "Nothing right now."}}
+  defp drawn("timeline", _), do: %{"type" => "timeline", "props" => %{"items" => @rows, "empty" => "Nothing right now."}}
+  defp drawn("tags", _), do: %{"type" => "tags", "props" => %{"items" => @rows, "empty" => "Nothing right now."}}
+  defp drawn("stats", rows), do: if(readings?(rows), do: stats(rows))
+
+  defp drawn("kanban", rows) do
+    if by = by(rows), do: %{"type" => "kanban", "props" => %{"rows" => @rows, "by" => by, "empty" => "Nothing right now."}}
+  end
+
+  defp drawn("heatmap", rows) do
+    if Enum.all?(rows, &(to_string(&1["date"]) =~ ~r/^\d{4}-\d\d-\d\d/)),
+      do: %{"type" => "heatmap", "props" => %{"data" => @rows, "by" => "date"}}
+  end
+
+  # One for each row, so there can't be many, and each must say how full it is.
+  defp drawn(look, rows) when look in ~w(gauge progress) do
+    with true <- length(rows) <= @few, {path, "%"} <- number(rows) do
+      part = %{"type" => look, "props" => %{"label" => "{{row.title}}", "value" => "{{row.#{path}}}"}}
+
+      %{
+        "type" => "grid",
+        "props" => %{"columns" => if(look == "gauge", do: min(length(rows), 4), else: 1)},
+        "children" => [%{"each" => "result.view.rows", "as" => "row", "children" => [part]}]
+      }
+    else
+      _ -> nil
+    end
+  end
+
+  # The number in each row, or, with none, how many rows are in each state.
+  defp drawn(look, rows) when look in ~w(rank parts line area) do
+    kind = if look == "parts", do: %{}, else: %{"kind" => look}
+    type = if look == "parts", do: "parts", else: "chart"
+
+    case {number(rows), by(rows)} do
+      # Percentages of different things aren't parts of one.
+      {{_, "%"}, _} when look == "parts" ->
+        nil
+
+      {{path, unit}, _} ->
+        props = %{"data" => @rows, "value" => path, "label" => "title"}
+        %{"type" => type, "props" => props |> Map.merge(kind) |> Map.merge(if unit == "", do: %{}, else: %{"unit" => unit})}
+
+      {nil, by} when is_binary(by) and look in ~w(rank parts) ->
+        %{"type" => type, "props" => Map.merge(%{"data" => @rows, "by" => by}, kind)}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp drawn(_, _), do: nil
+
+  # What the rows can be grouped by: their group or their state, if any two share one.
+  defp by(rows) do
+    Enum.find(~w(group tag), fn slot ->
+      values = Enum.map(rows, & &1[slot])
+      Enum.all?(values, &(&1 not in [nil, ""])) and (length(Enum.uniq(values)) < length(values) or length(rows) == 1)
+    end)
+  end
+
+  # A slot with a number in every row, all in the same unit: {path, unit}. Sizes
+  # may differ, as the page turns them all into the one given.
+  defp number(rows) do
+    Enum.find_value(~w(main tag subtitle), fn slot ->
+      units = Enum.map(rows, &unit(&1[slot]))
+
+      cond do
+        nil in units -> nil
+        match?([_], Enum.uniq(units)) -> {slot, hd(units)}
+        Enum.all?(units, &(&1 =~ ~r/^ ?[KMGT]?i?B$/i)) -> {slot, " GB"}
+        true -> nil
+      end
+    end)
+  end
+
+  defp unit(n) when is_number(n), do: ""
+
+  defp unit(text) when is_binary(text) do
+    case Regex.run(~r/^-?\d[\d,]*(?:\.\d+)?(\s?(?:%|[A-Za-z°\/]{1,6}))?$/u, String.trim(text)) do
+      [_] -> ""
+      [_, unit] -> unit
+      _ -> nil
+    end
+  end
+
+  defp unit(_), do: nil
 
   @doc """
   Each reading in a `whittle run --json` answer (a row of Name and Value) with

@@ -212,14 +212,11 @@ defmodule WhittleAssistant.CLI do
     widgets = Widgets.list()
     serving = if Server.serving?(), do: "serving at http://127.0.0.1:#{Server.port()}", else: "not serving. Open it: whittle-assistant open"
 
-    # The sandbox doesn't show Applications, so this is where an older installer said it put the app.
+    # The sandbox doesn't show Applications, so this is where the installer says it put the app.
     app =
       case File.read(Path.join(WhittleAssistant.home(), "app")) do
-        {:ok, path} ->
-          "installed in #{path |> String.trim() |> Path.dirname()} by an older release, and not updated since. For this one: whittle-assistant open --browser"
-
-        _ ->
-          "not in releases. Build it from a clone: https://github.com/filipecabaco/whittle-assistant/tree/main/app"
+        {:ok, path} -> "installed in #{path |> String.trim() |> Path.dirname()}. Open it: whittle-assistant open"
+        _ -> "not installed by the installer. Install it: #{WhittleAssistant.install()}"
       end
 
     """

@@ -31,7 +31,9 @@ defmodule WhittleAssistant.DrawnTest do
     assert {"Found 2 PRs.", [%{"type" => "card", "children" => [grid, table]}]} = Chat.split(said)
     assert %{"children" => [%{"props" => %{"value" => 1}}, _]} = grid
     assert %{"props" => %{"rows" => [%{"title" => "Keep widgets small", "repository" => "me/apps"} = row | _]}} = table
-    refute Map.has_key?(row, "url")
+    # Its title leads there, so the address has no column.
+    assert row["url"] == "https://example.com/6"
+    refute Enum.any?(table["props"]["columns"], &(&1["key"] == "url"))
   end
 
   test "a tree the kit can't draw is named, and a good one is left alone" do

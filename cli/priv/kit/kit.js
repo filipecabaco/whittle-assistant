@@ -92,6 +92,85 @@
     return v.map((r) => (r && Array.isArray(r.fields) && !r.field ? { ...r, field: Object.fromEntries(r.fields) } : r));
   }
 
+  // ---- Links. A web address in an answer opens in the browser. Nothing else is a link, and
+  // an address can come from anything a model read, so the real one always shows on hover. ----
+  const ADDRESS = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+
+  function web(v) {
+    if (typeof v !== "string" || !/^https?:\/\/\S+$/i.test(v)) return null;
+    try {
+      const u = new URL(v);
+      // "https://github.com@elsewhere.com" goes elsewhere: that isn't made a link.
+      return u.host && !u.username && !u.password ? u : null;
+    } catch { return null; }
+  }
+
+  // An address short enough for a table: its host and path, cut in the middle.
+  function brief(u) {
+    const s = (u.host.replace(/^www\./, "") + u.pathname + u.search).replace(/\/$/, "");
+    return s.length > 44 ? `${s.slice(0, 24)}…${s.slice(-18)}` : s;
+  }
+
+  function link(u, label) {
+    // A label that names another site would mislead: the address is shown instead.
+    const named = /^\s*(?:https?:\/\/)?((?:[\w-]+\.)+(?:com|org|net|io|dev|app|ai|co|gov|edu|eu|uk|pt))(?:[\/:?#]\S*)?\s*$/i.exec(label)?.[1].toLowerCase();
+    const bare = (h) => h.replace(/^www\./, "");
+    const a = el("a", "k-link", named && bare(named) !== bare(u.hostname) ? brief(u) : label);
+    a.href = u.href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = u.href;
+    a.draggable = false;
+    return a;
+  }
+
+  // An address without what ends the sentence, or closes a bracket opened before it.
+  function trimmed(s) {
+    const count = (at, c) => at.split(c).length - 1;
+    for (;;) {
+      const at = s.replace(/[.,;:!?*_]+$/, "");
+      const open = { ")": "(", "]": "[", "}": "{" }[at.at(-1)];
+      if (!open || count(at, open) >= count(at, at.at(-1))) return at;
+      s = at.slice(0, -1);
+    }
+  }
+
+  // Text in a node, with its addresses as links. `to` makes all of it one link.
+  function linked(n, text, to) {
+    const s = shown(text);
+    const all = to || (trimmed(s) === s && web(s));
+    if (all && s) {
+      const a = link(all, to ? s : brief(all));
+      // A title that leads somewhere is still a title: kit.css gives it an arrow, not a colour.
+      if (to) a.classList.add("k-open");
+      n.append(a);
+      return n;
+    }
+    let from = 0;
+    for (const m of s.matchAll(ADDRESS)) {
+      const at = trimmed(m[0]), u = web(at);
+      if (!u) continue;
+      n.append(s.slice(from, m.index), link(u, at));
+      from = m.index + at.length;
+    }
+    n.append(s.slice(from));
+    return n;
+  }
+
+  // What the right button offers on a link.
+  const linkItems = (a) => [
+    { label: "Open Link", act: () => a.click() },
+    { label: "Copy Link", act: () => navigator.clipboard?.writeText(a.href).catch(() => {}) },
+  ];
+
+  // Where a row leads: its address, or a field that is one by name.
+  const leads = (r) => {
+    if (!r || typeof r !== "object") return null;
+    const from = { ...r.field, ...r };
+    for (const k of Object.keys(from)) if (/^(html[_ ]?|web[_ ]?)?(url|link|permalink)$/i.test(k)) { const u = web(from[k]); if (u) return u; }
+    return null;
+  };
+
   // ---- Components: (props, kids, ctx) -> Node. kids() draws the children. ----
   const C = {
     stack(p, kids) {
@@ -143,7 +222,7 @@
     heading: (p) => el(`h${[1, 2, 3].includes(Number(p.level)) ? p.level : 2}`, `k-h${p.level || 2}`, shown(p.text)),
     text(p) {
       const cls = ["k-text", p.tone && p.tone !== "default" ? `k-tone-${p.tone}` : "", p.size === "sm" ? "k-sm" : p.size === "lg" ? "k-lg" : "", p.mono ? "k-mono" : "", p.weight === "medium" ? "k-medium" : p.weight === "bold" ? "k-bold" : ""];
-      return el("p", cls.join(" "), shown(p.text));
+      return linked(el("p", cls.join(" ")), p.text);
     },
     badge(p) {
       const text = shown(p.text);
@@ -154,7 +233,7 @@
       const n = el("div", `k-alert ${p.tone || "info"}`);
       n.setAttribute("role", p.tone === "danger" ? "alert" : "status");
       if (p.title) n.append(el("p", "k-alert-title", p.title));
-      if (p.text) n.append(el("p", null, shown(p.text)));
+      if (p.text) n.append(linked(el("p"), p.text));
       return n;
     },
     code: (p) => el("pre", "k-code", shown(p.text)),
@@ -195,7 +274,14 @@
     table(p) {
       const rows = rowsOf(p.rows);
       if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
-      const columns = Array.isArray(p.columns) && p.columns.length ? p.columns : Object.keys(rows[0]).filter((k) => typeof rows[0][k] !== "object").map((key) => ({ key, label: key }));
+      let columns = Array.isArray(p.columns) && p.columns.length ? p.columns : Object.keys(rows[0]).filter((k) => typeof rows[0][k] !== "object").map((key) => ({ key, label: key }));
+      const title = (c) => /^(title|name)$/i.test(String(c.key).split(".").at(-1));
+      // A row that leads somewhere is opened by its title, or else its first words, so a
+      // column that only says each row's address again is left out.
+      const same = (c) => rows.every((r) => { const v = web(shown(get(r, c.key))); return v && v.href === leads(r)?.href; });
+      const without = columns.filter((c) => !same(c));
+      if (without.some((c) => !c.badge)) columns = without;
+      const names = columns.find(title) || columns.find((c) => !c.badge);
       const wrap = el("div", "k-table-wrap");
       const t = el("table", "k-table");
       const head = el("tr");
@@ -204,11 +290,13 @@
       thead.append(head);
       const body = el("tbody");
       rows.forEach((r) => {
+        const to = leads(r);
         const tr = el("tr");
         columns.forEach((c) => {
           const v = shown(get(r, c.key));
           const td = el("td");
-          td.append(c.badge && v ? C.badge({ text: v }) : document.createTextNode(v));
+          if (c.badge && v) td.append(C.badge({ text: v }));
+          else linked(td, v, c === names && !web(v) ? to : null);
           tr.append(td);
         });
         body.append(tr);
@@ -227,7 +315,7 @@
         const ul = el("ul", "k-list");
         rows.filter((r) => (r.group ?? "") === g).forEach((r) => {
           const li = el("li");
-          li.append(el("span", "t", shown(r.title)), el("span", "s", shown(r.subtitle)));
+          li.append(linked(el("span", "t"), r.title, leads(r)), linked(el("span", "s"), r.subtitle));
           if (r.tag) li.append(C.badge({ text: r.tag }));
           if (Array.isArray(r.fields) && r.fields.length) li.title = r.fields.map(([k, v]) => `${k}: ${v}`).join("\n");
           ul.append(li);
@@ -239,7 +327,7 @@
     fields(p) {
       const dl = el("dl", "k-fields");
       (Array.isArray(p.items) ? p.items : []).forEach((pair) => {
-        if (Array.isArray(pair)) dl.append(el("dt", null, shown(pair[0])), el("dd", null, shown(pair[1])));
+        if (Array.isArray(pair)) dl.append(el("dt", null, shown(pair[0])), linked(el("dd"), pair[1]));
       });
       return dl;
     },
@@ -366,11 +454,11 @@
       for (const item of items.slice(0, 200)) {
         const li = el("li");
         const what = el("div");
-        const top = el("p", "t", shown(item?.title ?? item));
+        const top = linked(el("p", "t"), item?.title ?? item, leads(item));
         if (item?.tag) top.append(" ", C.badge({ text: item.tag }));
         what.append(top);
         const detail = item?.detail ?? item?.subtitle;
-        if (detail) what.append(el("p", "s", shown(detail)));
+        if (detail) what.append(linked(el("p", "s"), detail));
         li.append(el("span", "when", shown(item?.time ?? item?.date)), what);
         n.append(li);
       }
@@ -397,8 +485,8 @@
         const ul = el("ul");
         for (const r of cards.slice(0, 50)) {
           const li = el("li");
-          li.append(el("p", "t", shown(r.title)));
-          if (r.subtitle) li.append(el("p", "s", shown(r.subtitle)));
+          li.append(linked(el("p", "t"), r.title, leads(r)));
+          if (r.subtitle) li.append(linked(el("p", "s"), r.subtitle));
           ul.append(li);
         }
         column.append(head, ul);
@@ -466,7 +554,7 @@
         const state = ["done", "now", "next", "failed"].includes(s.state) ? s.state : "next";
         const li = el("li", state);
         li.append(el("span", "t", shown(s.title ?? s)), el("span", "k-hidden", ` (${state})`));
-        if (s.detail) li.append(el("span", "s", shown(s.detail)));
+        if (s.detail) li.append(linked(el("span", "s"), s.detail));
         n.append(li);
       }
       return n;
@@ -675,11 +763,19 @@
 
   // The few things markdown does, each as text in an element of its own; never HTML.
   function inline(parent, text) {
-    for (const bit of text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/)) {
+    for (const bit of text.split(/(`[^`]+`|\[[^\]\n]+\]\(https?:\/\/[^\s()]*(?:\([^\s()]*\)[^\s()]*)*\)|https?:\/\/[^\s<>"'`]+|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/)) {
       if (!bit) continue;
       if (bit.length > 2 && bit.startsWith("`") && bit.endsWith("`")) parent.append(el("code", null, bit.slice(1, -1)));
-      else if (bit.length > 4 && bit.startsWith("**") && bit.endsWith("**")) parent.append(el("strong", null, bit.slice(2, -2)));
-      else if (bit.length > 2 && bit.startsWith("*") && bit.endsWith("*")) parent.append(el("em", null, bit.slice(1, -1)));
+      else if (/^\[.*\]\(https?:/i.test(bit)) {
+        const [, label, to] = /^\[(.*?)\]\((.*)\)$/.exec(bit) || [];
+        const u = web(to);
+        parent.append(u ? link(u, label) : bit);
+      } else if (/^https?:/i.test(bit)) {
+        const at = trimmed(bit);
+        linked(parent, at).append(bit.slice(at.length));
+      }
+      else if (bit.length > 4 && bit.startsWith("**") && bit.endsWith("**")) parent.append(inline(el("strong"), bit.slice(2, -2)));
+      else if (bit.length > 2 && bit.startsWith("*") && bit.endsWith("*")) parent.append(inline(el("em"), bit.slice(1, -1)));
       else parent.append(document.createTextNode(bit));
     }
     return parent;
@@ -730,7 +826,7 @@
       entries.forEach(([k, v]) => d.append(jsonNode(v, k, depth + 1)));
       return d;
     }
-    return el("div", null, `${name}${JSON.stringify(value) ?? ""}`);
+    return linked(el("div"), `${name}${JSON.stringify(value) ?? ""}`);
   }
 
   function labelled(control, label) {
@@ -790,7 +886,7 @@
       return n;
     }
     const rows = r.view && Array.isArray(r.view.rows) ? r.view.rows : [];
-    n.append(rows.length ? C.list({ rows }) : C.code({ text: r.output ?? r.answer ?? "" }));
+    n.append(rows.length ? C.list({ rows }) : linked(el("pre", "k-code"), r.output ?? r.answer ?? ""));
     n.append(el("p", "k-meta", r.shown ? `${r.model} ran: ${r.shown}` : `Answered by ${r.model}. Read it: small models get things wrong.`));
     return n;
   }
@@ -982,14 +1078,29 @@
     document.addEventListener("click", (e) => { if (e.target.closest("[data-sidebar]")) toggleSidebar(); });
     // In the app there's no page to reload or inspect: the web view's own menu only shows for text.
     if (inMacApp) document.addEventListener("contextmenu", (e) => {
+      const a = e.target.closest("a.k-link");
+      if (a && !e.defaultPrevented && !String(getSelection())) { e.preventDefault(); return menu(linkItems(a), { x: e.clientX, y: e.clientY }); }
       if (!e.target.closest("input, textarea") && !String(getSelection())) e.preventDefault();
     });
   }
   document.addEventListener("click", (e) => { const s = e.target.closest("[data-section]"); if (s) foldSection(s.dataset.section); });
+  // The app's window shows only the assistant's pages, so the server opens links for it.
+  let pageKey;
+  if (inMacApp) document.addEventListener("click", async (e) => {
+    const a = e.target.closest("a.k-link");
+    if (!a) return;
+    e.preventDefault();
+    const res = await fetch("/api/open", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-assistant-key": pageKey },
+      body: JSON.stringify({ url: a.href }),
+    }).catch(() => null);
+    if (!res?.ok && !a.nextElementSibling?.matches(".k-link-why")) a.after(el("span", "k-meta k-link-why", " Couldn't open it. Reload the page and try again."));
+  });
   // Settings is another window, or another tab: its choice of theme shows here too.
   addEventListener("storage", (e) => { if (e.key === THEME_KEY) theme.apply(); });
 
-  window.WhittleKit = { mount, theme, el, menu, foldSection, commands, components: C };
+  window.WhittleKit = { mount, linked, linkItems, theme, el, menu, foldSection, commands, components: C };
 
   // Pages describe themselves in <script type="application/json" id="kit-data">.
   document.addEventListener("DOMContentLoaded", () => {
@@ -999,6 +1110,7 @@
     const data = document.getElementById("kit-data");
     if (!data) return;
     const page = JSON.parse(data.textContent);
+    pageKey = page.key ?? page.assistant?.key ?? page.whittle?.key;
     if (page.app) mount(document.getElementById("app"), page.app.view, {
       app: page.app,
       key: page.key,

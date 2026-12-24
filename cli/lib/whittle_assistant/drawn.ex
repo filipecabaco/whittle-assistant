@@ -55,7 +55,7 @@ defmodule WhittleAssistant.Drawn do
     """
     Nothing could be drawn from that. #{why}
     Reply with one short sentence and then a ```kit block. Put every item you found in it, a table with one row for each, not a summary or a count. Don't run anything again unless you have no data.
-    A table is {"type": "table", "props": {"rows": [{"title": "..", "state": ".."}], "columns": [{"key": "title", "label": "Title"}, {"key": "state", "label": "State", "badge": true}]}}.#{found}
+    A table is {"type": "table", "props": {"rows": [{"title": "..", "state": "..", "url": ".."}], "columns": [{"key": "title", "label": "Title"}, {"key": "state", "label": "State", "badge": true}]}}. A row's `url` opens from its title, so it needs no column.#{found}
     """
   end
 
@@ -74,7 +74,7 @@ defmodule WhittleAssistant.Drawn do
       with {:ok, data} <- JSON.decode(String.trim(output)),
            [_ | _] = rows <- rows(data),
            [_ | _] = columns <- columns(rows) do
-        card(Enum.map(rows, &flat/1), columns)
+        card(Enum.map(rows, &Map.merge(flat(&1), address(&1))), columns)
       else
         _ -> nil
       end
@@ -90,7 +90,7 @@ defmodule WhittleAssistant.Drawn do
 
   @first ~w(title name number state status repository updatedAt createdAt)
 
-  # Up to four, the ones that say most first. Addresses aren't links here, so they're left out.
+  # Up to four, the ones that say most first. A row's address isn't a column: its title links there.
   defp columns(rows) do
     keys =
       rows
@@ -98,6 +98,12 @@ defmodule WhittleAssistant.Drawn do
       |> Enum.uniq()
 
     Enum.take(Enum.filter(@first, &(&1 in keys)) ++ Enum.sort(keys -- @first), 4)
+  end
+
+  # Where a row leads, in full, as `url`: the page links its title there.
+  defp address(row) do
+    url = Enum.find_value(~w(url html_url webUrl web_url permalink link), &(is_binary(row[&1]) && row[&1] =~ ~r{^https?://\S+$} && row[&1]))
+    if url, do: %{"url" => url}, else: %{}
   end
 
   # Every value as short text: an object by its name, a time by its day.
@@ -127,7 +133,7 @@ defmodule WhittleAssistant.Drawn do
     table = %{
       "type" => "table",
       "props" => %{
-        "rows" => Enum.map(shown, &Map.take(&1, columns)),
+        "rows" => Enum.map(shown, &Map.take(&1, ["url" | columns])),
         "columns" => for(c <- columns, do: %{"key" => c, "label" => label(c), "badge" => c == state})
       }
     }

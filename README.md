@@ -171,6 +171,8 @@ whittle-assistant widget check tree.json                 # check a tree without 
 
 A tree is data, never code: the assistant checks every type, prop and path before keeping it, and the page draws text as text. Every widget's tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
 
+A web address in an answer is a link, and opens in your browser. A row that comes with an address, such as a pull request, is opened from its title, which has a small arrow, and a column that only repeats the address is left out. Right-click a link in a widget to open or copy it. Only `http` and `https` addresses are links, the real one shows when you point at it, and a label that names another site is replaced by the address. The Mac app's window shows only the assistant's pages, so its server opens the link (`POST /api/open`, with the page's key).
+
 Pages follow the Mac's light or dark setting. Settings, or the `theme` component, switches between System, Light and Dark, and the browser keeps the choice. On a Mac the pages use the system's type, colours and controls (`cli/priv/kit/mac.css`); in the iPhone app, and in a narrow window, they keep Whittle's own (`kit.css`).
 
 ### The server

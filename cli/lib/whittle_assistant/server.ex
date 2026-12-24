@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, History, Kit, Manage, Page, Panel, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, History, Kit, Links, Manage, Page, Panel, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -335,6 +335,11 @@ defmodule WhittleAssistant.Server do
         _ -> {:error, "Say which model."}
       end
     end)
+  end
+
+  # A link in an answer, clicked in the Mac app, opens in the browser.
+  post "/api/open" do
+    keyed(conn, fn -> Links.open(conn.body_params["url"]) end)
   end
 
   get "/api/widgets" do

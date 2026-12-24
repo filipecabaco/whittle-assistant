@@ -1,0 +1,359 @@
+/* On a Mac: the system's colours, type and controls, in place of Whittle's own.
+   Page sets "mac" on <html>, so the iPhone app, which shows these pages too,
+   keeps kit.css as it is. In the Mac app (.in-app) the window's own material
+   shows through the sidebar, and main.rs gives --system-accent, the accent
+   colour picked in System Settings. In a browser both have a plain stand-in.    Narrower than a sidebar needs, a page keeps the phone's layout. */
+.i-crumb { display: none; }
+
+/* A menu, where the pointer is. */
+.k-menu { position: fixed; margin: 0; inset: auto; z-index: 60; min-width: 190px; padding: 5px; border: 0; border-radius: 12px; background: var(--menu, var(--card)); color: var(--foreground); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .18), 0 10px 30px rgba(0, 0, 0, .24); font-size: 13px; }
+.k-menu button { display: flex; align-items: center; width: 100%; min-height: 24px; padding: 0 10px 0 22px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; position: relative; white-space: nowrap; }
+.k-menu:focus, .mac .k-menu:focus-visible { outline: none; }
+.k-menu button:focus { outline: none; background: var(--primary); color: var(--primary-foreground); }
+.k-menu button:disabled { opacity: .4; }
+.k-menu button[aria-checked="true"]::before { content: ""; position: absolute; left: 8px; top: 7px; width: 4px; height: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(40deg); }
+.k-menu hr { margin: 5px 10px; border: 0; border-top: 1px solid var(--border); }
+.k-menu p { margin: 0; padding: 4px 10px 2px 22px; font-size: 11px; font-weight: 600; color: var(--muted-foreground); }
+
+@media (min-width: 761px) {
+.mac {
+  --background: #FFFFFF; --foreground: rgba(0, 0, 0, .85);
+  --card: #F5F5F7; --card-foreground: rgba(0, 0, 0, .85);
+  --muted: rgba(0, 0, 0, .06); --muted-foreground: rgba(0, 0, 0, .56);
+  --accent: rgba(0, 0, 0, .05); --accent-foreground: rgba(0, 0, 0, .85);
+  --border: rgba(0, 0, 0, .1); --input: rgba(0, 0, 0, .14);
+  --primary: var(--system-accent, #007AFF); --primary-foreground: var(--on-system-accent, #FFFFFF);
+  --ring: color-mix(in srgb, var(--primary) 55%, transparent);
+  --secondary: rgba(0, 0, 0, .06); --secondary-foreground: rgba(0, 0, 0, .85);
+  --destructive: #D70015; --danger: #C5000F; --success: #1B7A35; --warning: #945700; --info: var(--primary);
+  /* Only on a Mac: a control's face, a field's, a menu's, and the sidebar where there's no material. */
+  --control: #FFFFFF; --control-edge: 0 0 0 .5px rgba(0, 0, 0, .16), 0 1px 1.5px rgba(0, 0, 0, .1);
+  --field: #FFFFFF; --menu: rgba(246, 246, 246, .72); --sidebar: #F2F2F4; --press: rgba(0, 0, 0, .1);
+  --radius: 8px; --toolbar: 52px;
+  /* Glass, for what floats over the page: its face, its lit edge, and its shadow. */
+  --glass: rgba(255, 255, 255, .55); --glass-blur: blur(14px) saturate(1.8);
+  --glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .7), inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .1), 0 2px 10px rgba(0, 0, 0, .1);
+}
+.mac[data-theme="dark"] {
+  --background: #1E1E1E; --foreground: rgba(255, 255, 255, .88);
+  --card: #292929; --card-foreground: rgba(255, 255, 255, .88);
+  --muted: rgba(255, 255, 255, .09); --muted-foreground: rgba(255, 255, 255, .58);
+  --accent: rgba(255, 255, 255, .07); --accent-foreground: rgba(255, 255, 255, .88);
+  --border: rgba(255, 255, 255, .11); --input: rgba(255, 255, 255, .16);
+  --primary: var(--system-accent, #0A84FF); --primary-foreground: var(--on-system-accent, #FFFFFF);
+  --secondary: rgba(255, 255, 255, .1); --secondary-foreground: rgba(255, 255, 255, .88);
+  --destructive: #E5342A; --danger: #FF7B72; --success: #4CD471; --warning: #FFB340;
+  --control: rgba(255, 255, 255, .16); --control-edge: 0 0 0 .5px rgba(0, 0, 0, .3), inset 0 .5px 0 rgba(255, 255, 255, .12);
+  --field: rgba(255, 255, 255, .06); --menu: rgba(44, 44, 46, .72); --sidebar: #272729; --press: rgba(255, 255, 255, .16);
+  --glass: rgba(255, 255, 255, .1); --glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .16), inset 0 1px 1px rgba(255, 255, 255, .2), 0 0 0 .5px rgba(0, 0, 0, .4), 0 2px 10px rgba(0, 0, 0, .3);
+}
+@media (prefers-color-scheme: dark) {
+  .mac:not([data-theme="light"]) {
+    --background: #1E1E1E; --foreground: rgba(255, 255, 255, .88);
+    --card: #292929; --card-foreground: rgba(255, 255, 255, .88);
+    --muted: rgba(255, 255, 255, .09); --muted-foreground: rgba(255, 255, 255, .58);
+    --accent: rgba(255, 255, 255, .07); --accent-foreground: rgba(255, 255, 255, .88);
+    --border: rgba(255, 255, 255, .11); --input: rgba(255, 255, 255, .16);
+    --primary: var(--system-accent, #0A84FF); --primary-foreground: var(--on-system-accent, #FFFFFF);
+    --secondary: rgba(255, 255, 255, .1); --secondary-foreground: rgba(255, 255, 255, .88);
+    --destructive: #E5342A; --danger: #FF7B72; --success: #4CD471; --warning: #FFB340;
+    --control: rgba(255, 255, 255, .16); --control-edge: 0 0 0 .5px rgba(0, 0, 0, .3), inset 0 .5px 0 rgba(255, 255, 255, .12);
+    --field: rgba(255, 255, 255, .06); --menu: rgba(44, 44, 46, .72); --sidebar: #272729; --press: rgba(255, 255, 255, .16);
+    --glass: rgba(255, 255, 255, .1); --glass-edge: inset 0 0 0 .5px rgba(255, 255, 255, .16), inset 0 1px 1px rgba(255, 255, 255, .2), 0 0 0 .5px rgba(0, 0, 0, .4), 0 2px 10px rgba(0, 0, 0, .3);
+  }
+}
+
+/* ---- Behaviour: an arrow for a pointer, and only what's worth copying is selectable. ---- */
+.mac body { font-size: 13px; line-height: 1.4; }
+.mac .a-body { cursor: default; -webkit-user-select: none; user-select: none; }
+.mac .a-body :is(button, summary, label, .a-nav, .w-request) { cursor: default; }
+.mac :is(.a-words, .a-bubble, .k-code, .k-md, .k-json, .k-diff, .k-tree, .k-table td, .k-list li, .k-fields dd, .k-stat-value, .k-timeline, .k-kanban li, .w-command, .w-says, .w-row p, input, textarea) { -webkit-user-select: text; user-select: text; }
+.mac :where(p, li, td, dd, code) > a { color: color-mix(in srgb, var(--primary) 82%, var(--foreground)); }
+.mac :focus-visible { outline: 3px solid var(--ring); outline-offset: 0; }
+.mac ::selection { background: color-mix(in srgb, var(--primary) 32%, transparent); color: inherit; }
+.mac { scrollbar-color: auto; }
+
+/* ---- The window: a sidebar, and a toolbar over what scrolls. ---- */
+.mac .a-body { --rail-w: 220px; height: 100vh; overflow: hidden; background: var(--sidebar); }
+.mac.in-app .a-body { background: transparent; }
+.mac .a-app { height: 100vh; min-height: 0; }
+.mac .a-body main.a-main { height: 100vh; overflow: hidden; background: var(--background); }
+.mac .a-drag { display: none; }
+.mac .a-view { height: 100%; overflow: hidden auto; padding: 0 20px 24px; }
+
+.mac .a-rail { height: 100vh; gap: 1px; padding: 0 10px 10px; background: transparent; border-right: .5px solid var(--border); }
+.mac .a-titlebar { height: var(--toolbar); margin: 0 -10px; padding: 0 10px; flex: none; display: flex; align-items: center; justify-content: flex-end; }
+.mac .a-brand { display: none; }
+.mac .a-rail-theme { display: none; }
+/* The app has these in its menu bar: Settings, and Components under Help. */
+.mac.in-app .a-to-window { display: none; }
+.mac .a-rail-end { gap: 1px; padding-top: 10px; }
+.mac .a-rail-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -10px; padding: 0 10px; }
+.mac .a-panels { gap: 1px; overflow: visible; }
+.mac .a-nav { min-height: 28px; padding: 0 8px; gap: 7px; border-radius: 7px; font-size: 13px; font-weight: 400; color: var(--foreground); }
+.mac .a-nav:hover { color: var(--foreground); background: none; }
+.mac .a-nav[aria-current="page"] { background: var(--press); box-shadow: none; }
+.mac .a-nav :is(.a-icon, .a-dot) { width: 16px; height: 16px; color: var(--primary); }
+.mac.inactive .a-nav :is(.a-icon, .a-dot) { color: var(--muted-foreground); }
+.mac .a-add, .mac .a-add .a-icon { color: var(--muted-foreground); }
+/* A panel's mark: a small grid, as the phone's Panels tab has. */
+.mac .a-dot::before, .mac .a-nav[aria-current="page"] .a-dot::before {
+  width: 16px; height: 16px; border-radius: 0; opacity: 1; background: currentColor;
+  -webkit-mask: var(--grid) center / contain no-repeat; mask: var(--grid) center / contain no-repeat;
+  --grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75'%3E%3Crect x='4' y='4' width='7' height='7' rx='1.5'/%3E%3Crect x='13' y='4' width='7' height='7' rx='1.5'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1.5'/%3E%3Crect x='13' y='13' width='7' height='7' rx='1.5'/%3E%3C/svg%3E");
+}
+.mac .a-count, .mac .a-nav[aria-current="page"] .a-count { background: none; padding: 0; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
+.mac .a-rail-label { margin: 14px 8px 3px; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.mac .a-add-form { padding: 1px 0; }
+
+/* macOS 26 and later: the sidebar is a pane of Liquid Glass set into the window. The glass
+   is the system's, behind this page (mac.rs, which has the same place and corners): what's
+   around the pane is painted by its shadow, so the glass shows only inside it. */
+.mac.macos-26.in-app .a-app { background: none; overflow: hidden; }
+.mac.macos-26.in-app .a-rail { height: calc(100vh - 16px); margin: 8px 0 8px 8px; top: 8px; border: 0; border-radius: 18px; box-shadow: 0 0 0 40px var(--background); clip-path: inset(-8px 0 -8px -8px); }
+.mac.macos-26.in-app .a-titlebar { height: 36px; margin-bottom: 8px; }
+.mac.macos-26.in-app .a-body { --rail-w: 228px; }
+
+/* The sidebar put away: the toolbar makes room for the window's buttons. */
+.mac .a-tool.a-show-rail { display: none; }
+.mac.no-rail .a-app { grid-template-columns: minmax(0, 1fr); }
+.mac.no-rail .a-rail { display: none; }
+.mac.no-rail .a-tool.a-show-rail { display: inline-flex; margin-right: 4px; }
+.mac.no-rail.in-app .a-head { padding-left: 88px; }
+
+/* The toolbar: a title with a line under it, and its buttons. */
+.mac .a-head { position: sticky; top: 0; z-index: 3; min-height: var(--toolbar); margin: 0 -20px 8px; padding: 0 12px 0 20px; flex: none; align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 8px; }
+/* No bar: what scrolls under the title and the buttons softens and fades out. */
+.mac .a-head::before { content: ""; position: absolute; inset: 0 0 -10px; z-index: -1; pointer-events: none; background: linear-gradient(to bottom, var(--background) 72%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask: linear-gradient(to bottom, #000 78%, transparent); mask: linear-gradient(to bottom, #000 78%, transparent); }
+.mac .a-head > div:first-of-type { min-width: 0; flex: 1; }
+.mac .a-head h1 { font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac .a-sub { margin: 0; font-size: 11px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac .a-sub b { font-weight: 500; }
+.mac.inactive .a-head :is(h1, .a-actions, .a-tool) { opacity: .55; }
+.mac .a-actions { flex: none; align-items: center; gap: 6px; }
+.mac .a-actions .k-button, .mac .a-actions .k-button.outline:hover:not(:disabled) { height: 30px; padding: 0 13px; border-radius: 999px; background: var(--glass); color: var(--foreground); border: 0; font-weight: 500; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); }
+.mac .a-actions .k-button:active { background: var(--press); }
+.mac .a-actions .k-button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.mac .a-actions .k-button:has(> .a-icon) { width: 30px; padding: 0; }
+.mac .a-actions .k-button > .a-icon { display: block; width: 17px; height: 17px; }
+.mac .a-actions .k-button > .a-icon + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mac .a-tool { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted-foreground); }
+.mac .a-tool:hover { background: var(--muted); }
+.mac .a-tool:active { background: var(--press); }
+.mac .a-tool .a-icon { width: 18px; height: 18px; }
+
+/* ---- Controls, at the Mac's sizes. ---- */
+.mac .k-button { min-height: 24px; padding: 3px 12px; gap: 5px; border: 0; border-radius: 6px; font-size: 13px; font-weight: 400; line-height: 18px; box-shadow: 0 .5px 1px rgba(0, 0, 0, .14); }
+.mac .k-button:is(.outline, .secondary) { background: var(--control); color: var(--foreground); box-shadow: var(--control-edge); }
+.mac .k-button.ghost { color: var(--foreground); box-shadow: none; }
+.mac .k-button.destructive, .mac .k-button.a-destroy, .mac .k-button.a-danger-fill { background: var(--destructive); color: #FFFFFF; }
+.mac .k-button:hover:not(:disabled) { filter: none; }
+.mac .k-button:is(.outline, .secondary):hover:not(:disabled) { background: var(--control); }
+.mac .k-button:active:not(:disabled) { filter: brightness(.9); }
+.mac .k-button:disabled { opacity: .4; }
+.mac.inactive .k-button:not(.outline, .secondary, .ghost, .a-chip) { background: var(--muted); color: var(--foreground); box-shadow: none; }
+.mac .k-icon-button { width: 24px; height: 24px; min-height: 0; padding: 0; color: var(--muted-foreground); }
+.mac .k-icon-button svg { width: 13px; height: 13px; }
+
+.mac :is(.k-input, .k-textarea) { min-height: 24px; padding: 3px 8px; border: 0; border-radius: 6px; background: var(--field); box-shadow: inset 0 0 0 .5px var(--input), inset 0 .5px 1px rgba(0, 0, 0, .06); font-family: inherit; font-size: 13px; line-height: 18px; }
+.mac :is(.k-input, .k-textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }
+.mac :is(.k-input, .k-textarea, .k-select):focus { outline: 3px solid var(--ring); outline-offset: -1px; }
+.mac input[type="search"].k-input { border-radius: 999px; padding: 4px 12px; -webkit-appearance: none; appearance: none; }
+.mac .k-select { width: auto; min-height: 24px; padding: 2px 24px 2px 10px; border: 0; border-radius: 6px; font-size: 13px; line-height: 18px; -webkit-appearance: none; appearance: none; background: var(--updown) right 7px center / 9px 14px no-repeat, var(--control); box-shadow: var(--control-edge);
+  --updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 14' fill='none' stroke='%23808080' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 5 4.5 2l3 3M1.5 9l3 3 3-3'/%3E%3C/svg%3E"); }
+.mac .k-label { font-weight: 400; }
+
+/* Segments. */
+.mac :is(.k-tabs-list, .k-theme) { padding: 2px; gap: 0; border-radius: 7px; background: var(--muted); }
+.mac :is(.k-tabs-list, .k-theme) button { padding: 2px 11px; border-radius: 5px; font-size: 12px; font-weight: 400; line-height: 17px; color: var(--foreground); }
+.mac .k-tabs-list button[aria-selected="true"], .mac .k-theme button[aria-pressed="true"] { background: var(--control); font-weight: 500; box-shadow: 0 .5px 2px rgba(0, 0, 0, .2); }
+
+/* ---- Text and data. ---- */
+.mac .k-h1, .mac .k-md h2 { font-size: 17px; } .mac .k-h2 { font-size: 15px; } .mac .k-h3, .mac :is(.k-md h3, .k-md h4) { font-size: 13px; }
+.mac .k-sm { font-size: 12px; } .mac .k-lg { font-size: 15px; }
+.mac .k-meta { font-size: 11px; }
+.mac .k-root { gap: 12px; }
+.mac .k-card { border: 0; border-radius: 10px; padding: 12px 14px; gap: 8px; }
+.mac .k-card :is(.k-card, .k-table-wrap, .k-list, .k-accordion) { background: none; box-shadow: none; }
+.mac .k-card-title { font-size: 13px; } .mac .k-card-desc { font-size: 12px; margin-top: -4px; }
+.mac .k-badge { padding: 2px 7px; font-size: 11px; line-height: 14px; }
+.mac .k-badge.outline { border-color: transparent; background: var(--muted); }
+.mac .k-kbd { font-size: 11px; padding: 1px 5px; border-width: 1px; background: none; font-family: inherit; }
+.mac .k-code { padding: 8px 10px; font-size: 12px; border-radius: 6px; }
+.mac .k-stat { border: 0; border-radius: 10px; padding: 10px 14px; }
+.mac .k-stat-label, .mac .k-chart figcaption { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.mac .k-stat-value { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.mac .k-stat-hint, .mac .k-stat-change { font-size: 11px; }
+.mac .k-progress-bar { height: 6px; }
+.mac .k-chart.rank ul { grid-template-columns: minmax(60px, 1fr) 2fr auto; column-gap: 10px; }
+.mac .k-chart.rank li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.mac .k-chart.rank .value { justify-self: end; }
+.mac .k-chart.rank .track { height: 8px; } .mac .k-chart.rank .track .bar { border-radius: 999px; }
+.mac .k-checklist label { align-items: center; } .mac .k-checklist input { margin: 0; }
+.mac .k-kanban-head { padding-bottom: 6px; font-size: 12px; }
+.mac .k-kanban ul { border: 0; display: grid; gap: 6px; }
+.mac .k-kanban li { padding: 7px 10px; border: 0; border-radius: 8px; background: var(--card); }
+.mac :is(.k-card, .a-widget) .k-kanban li { background: var(--muted); }
+.mac .k-kanban .t { font-size: 13px; font-weight: 500; } .mac .k-kanban .s { font-size: 11px; }
+/* A disclosure triangle is a chevron that turns. */
+.mac summary:not(.w-request) { list-style: none; }
+.mac summary:not(.w-request)::-webkit-details-marker { display: none; }
+.mac summary:not(.w-request)::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 8px 1px 1px; border: solid var(--muted-foreground); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease-out; }
+.mac details[open] > summary:not(.w-request)::before { transform: rotate(45deg) translate(-1px, -1px); }
+.mac :is(.k-table-wrap, .k-list, .k-accordion) { border: 0; border-radius: 10px; }
+.mac .k-accordion { background: var(--card); }
+.mac .k-table, .mac .k-fields { font-size: 13px; }
+.mac .k-table th { font-size: 11px; padding: 5px 10px; } .mac .k-table td { padding: 5px 10px; }
+.mac .k-table tbody tr:hover { background: none; }
+.mac .k-table tbody tr:nth-child(even) { background: var(--accent); }
+.mac .k-list li { padding: 6px 10px; } .mac .k-list .t { font-weight: 500; }
+.mac .k-group { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.mac .k-alert { border: 0; border-radius: 8px; padding: 9px 12px; background: color-mix(in srgb, var(--tone) 11%, var(--background)); }
+.mac .k-alert p:not(.k-alert-title) { color: var(--foreground); }
+.mac .k-ask { background: color-mix(in srgb, var(--warning) 9%, var(--card)); }
+.mac .k-empty { padding: 20px 12px; border-color: var(--border); }
+
+/* ---- A panel of widgets. ---- */
+.mac .a-grid { --a-row: 168px; gap: 12px; }
+.mac .a-grid > .a-widget { grid-column: span var(--c, 3); }
+.mac.mac .a-editing .a-grid > .a-widget { min-height: calc(var(--r, 1) * var(--a-row) + (var(--r, 1) - 1) * 12px); }
+.mac .a-widget { position: relative; border-radius: 14px; padding: 12px 14px 14px; gap: 10px; outline-width: 3px; outline-offset: 0; }
+.mac .a-widget-head { min-height: 24px; align-items: center; padding-right: 108px; }
+.mac .a-widget-title { min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac .a-widget-title a:hover { text-decoration: none; }
+/* Which model answers is in the widget's menu, and in Edit. */
+.mac .a-widget-head .k-badge { display: none; }
+.mac .a-editing .a-widget-head .k-badge { display: inline-flex; margin-left: auto; }
+.mac .a-editing .a-widget-head { padding-right: 0; }
+/* A widget reads as the Mac's own do: its name at the top, the figures large, rounded and
+   along the bottom, and lists that run edge to edge with hairlines, never a box in a box. */
+.mac .a-widget .k-stat { padding: 0; }
+.mac .a-widget .k-stat-label { font-size: 12px; }
+.mac .a-widget .k-stat-value { margin-top: 0; font-family: ui-rounded, system-ui, -apple-system, sans-serif; font-size: clamp(17px, 17cqi, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+.mac .k-stat-value.words, .mac .a-widget .k-stat-value.words { font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.35; margin-top: 3px; }
+.mac .a-widget .k-grid { column-gap: 20px; }
+.mac .a-widget-body > .k-live:last-child > .k-grid:only-child { margin-top: auto; align-items: start; }
+.mac .k-stat-bar { display: block; height: 5px; margin-top: 7px; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.mac .k-stat-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--primary); transition: width .4s cubic-bezier(.16, 1, .3, 1); }
+.mac.inactive .k-stat-bar > span { background: var(--muted-foreground); }
+.mac .a-widget :is(.k-table-wrap, .k-list) { border: 0; border-radius: 0; background: none; }
+.mac .a-widget .k-table-wrap { overflow: visible; }
+.mac .a-widget .k-table :is(th, td):first-child { padding-left: 0; } .mac .a-widget .k-table :is(th, td):last-child { padding-right: 0; }
+.mac .a-widget .k-table th { position: sticky; top: 0; background: var(--card); border-bottom: .5px solid var(--border); font-weight: 400; }
+.mac .a-widget .k-table td { border-top: .5px solid var(--border); }
+.mac .a-widget .k-table tbody tr:nth-child(even) { background: none; }
+.mac .a-widget .k-list li { padding: 6px 0; border-top-width: .5px; }
+.mac .a-widget .k-gauge { max-width: 132px; margin: auto auto 0; }
+.mac .k-gauge-value { font-family: ui-rounded, system-ui, -apple-system, sans-serif; font-weight: 600; }
+.mac .a-widget .k-empty { margin: auto; border: 0; padding: 0; }
+.mac .a-widget .k-empty-title { font-weight: 400; color: var(--muted-foreground); }
+.mac .a-widget .k-chart:not(.spark, .rank, .k-parts, .k-heatmap) { margin-top: auto; }
+.mac .a-widget .k-alert { background: none; padding: 0; }
+/* When it last ran sits in the corner. The pointer or the keyboard brings the buttons in its
+   place. How often it runs again is in Edit. */
+.mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) { position: absolute; top: 12px; right: 14px; min-height: 24px; }
+.mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) > .k-icon-button { position: absolute; right: 26px; }
+.mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-badge { display: none; }
+.mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-meta { transition: opacity .15s ease-out; }
+.mac .a-widget:is(:hover, :focus-within, .a-menu-open) .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-meta { opacity: 0; }
+.mac .a-editing .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) { display: none; }
+.mac .a-widget .a-more-button { position: absolute; top: 12px; right: 10px; }
+.mac .a-widget :is(.a-more-button, .a-widget-body > .k-stack.row:first-child > .k-icon-button) { opacity: 0; transition: opacity .15s ease-out; }
+.mac .a-widget:is(:hover, :focus-within, .a-menu-open) :is(.a-more-button, .a-widget-body > .k-stack.row:first-child > .k-icon-button), .mac .a-widget .k-icon-button:disabled { opacity: 1; }
+.mac .a-widget .k-icon-button:hover { background: var(--muted); }
+/* What happened, floating over the panel rather than moving it. */
+.mac .a-notice { position: fixed; left: calc(50% + var(--rail-w) / 2); bottom: 22px; z-index: 40; max-width: 440px; margin: 0; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 8%, var(--menu)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); }
+.mac .a-tools { gap: 5px; margin: 0; padding-bottom: 10px; }
+.mac .a-tools .k-button { padding: 3px 8px; }
+.mac .a-tools .a-size { margin: 0; padding: 2px 24px 2px 10px; font-size: 13px; }
+.mac .a-title-field { margin: 0; }
+.mac .a-editing .a-widget { cursor: default; }
+/* A tile picked up: a copy under the pointer, and the place it would go. */
+.mac .a-widget :is(.k-stat-value, .a-widget-title) { -webkit-user-select: none; user-select: none; }
+.mac .a-widget.a-slot { background: var(--accent); box-shadow: inset 0 0 0 1px var(--border); }
+.mac .a-widget.a-slot > * { visibility: hidden; }
+.mac .a-ghost.a-widget { position: fixed; z-index: 70; margin: 0; pointer-events: none; cursor: grabbing; background: color-mix(in srgb, var(--card) 88%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), 0 18px 44px rgba(0, 0, 0, .28); transition: opacity .15s ease-out; }
+.mac .a-ghost.a-leaving { opacity: .6; }
+.mac .a-ghost :is(.a-more-button, .a-resize, .k-icon-button) { display: none; }
+.mac .a-moving, .mac .a-moving * { cursor: grabbing !important; }
+.mac .a-nav.a-over { background: var(--primary); color: var(--primary-foreground); outline: 0; }
+.mac .a-nav.a-over :is(.a-dot, .a-count) { color: inherit; }
+.mac .a-resize { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; opacity: 0; transition: opacity .15s ease-out; }
+.mac .a-resize::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border: solid var(--muted-foreground); border-width: 0 2px 2px 0; border-radius: 0 0 7px 0; }
+.mac .a-widget:is(:hover, .a-resizing) > .a-resize { opacity: 1; }
+.mac .a-widget.a-resizing { box-shadow: 0 0 0 2px var(--primary); }
+.mac .a-settings { padding-bottom: 12px; }
+.mac .a-empty { margin: 0 auto; padding: 16vh 0 0; text-align: center; max-width: 460px; }
+.mac .a-empty-title { font-size: 17px; font-weight: 600; }
+.mac .a-empty-text { margin: 0 auto 16px; }
+.mac .a-starts { justify-content: center; }
+.mac .a-start { padding: 3px 12px; font-weight: 400; }
+
+/* ---- The chat. ---- */
+.mac .a-chat:not([hidden]) { height: 100%; overflow: hidden; padding-bottom: 0; }
+/* The messages fill the window, under the toolbar and the box to type in, which float over them. */
+.mac .a-chat:not([hidden]) { position: relative; }
+.mac .a-chat .a-head { width: auto; max-width: none; margin: 0 -20px; }
+.mac .a-log { gap: 16px; margin: calc(-1 * var(--toolbar)) -20px 0; padding: calc(var(--toolbar) + 8px) 20px 96px; scroll-padding-bottom: 96px; }
+.mac .a-welcome { padding-top: 18vh; text-align: center; }
+.mac .a-bubble { padding: 6px 12px; border-radius: 16px; max-width: 70%; line-height: 18px; }
+.mac.inactive .a-bubble { background: var(--muted); color: var(--foreground); }
+.mac .a-msg { gap: 8px; }
+.mac .a-words { line-height: 1.5; }
+.mac .a-small-button { padding: 2px 10px; }
+.mac .a-say { position: absolute; left: 20px; right: 20px; bottom: 0; width: auto; gap: 0; padding: 4px 0 12px; background: none; }
+.mac .a-say::before { content: ""; position: absolute; inset: -14px -20px 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, var(--background) 45%, transparent); }
+.mac .a-say .k-textarea { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); min-height: 36px; padding: 9px 40px 9px 15px; border-radius: 18px; font-size: 13px; }
+.mac .a-say .k-button { position: absolute; right: 5px; bottom: 46px; width: 26px; height: 26px; min-height: 0; padding: 0; gap: 0; border-radius: 50%; box-shadow: none; font-size: 0; }
+.mac .a-say .k-textarea:focus { outline: 0; box-shadow: var(--glass-edge), 0 0 0 1.5px color-mix(in srgb, var(--primary) 60%, transparent); }
+.mac .a-say .k-button::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--up) center / contain no-repeat; mask: var(--up) center / contain no-repeat;
+  --up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12V2M2.5 6.5 7 2l4.5 4.5'/%3E%3C/svg%3E"); }
+.mac .a-say:has(.k-textarea:placeholder-shown) .k-button { opacity: .35; }
+.mac .a-hint { margin-top: 7px; height: 22px; line-height: 22px; text-align: center; }
+
+/* ---- Looking after Whittle, and Settings: groups of rows. ---- */
+.mac .w-view > *:not(.a-head), .mac .i-view > *:not(.a-head) { max-width: 720px; margin-left: auto; margin-right: auto; }
+.mac :is(.w-view, .i-view) > .a-head { max-width: none; }
+.mac .w-tabs.w-by-rail { display: none; }
+.mac .w-stack { gap: 18px; }
+.mac .w-stack > .k-card { padding: 0; gap: 0; background: none; border-radius: 0; }
+.mac .w-stack > .k-card > .k-card-title { margin: 0 0 7px 12px; }
+.mac .w-stack > .k-card > :is(.w-muted, .w-form, details, .w-stack, .k-button) { margin: 0 12px 8px; }
+.mac .w-stack > .k-card > .w-list ~ :is(.w-muted, details, .k-button) { margin: 8px 12px 0; }
+.mac .w-list { border-radius: 10px; background: var(--card); padding: 0 12px; }
+.mac .w-row { padding: 8px 0; align-items: center; border-top-width: .5px; }
+.mac .w-row .w-list { padding: 0; background: none; }
+.mac .w-row strong { font-weight: 500; }
+.mac .w-row p { margin-top: 1px; }
+.mac .w-muted { font-size: 11px; line-height: 1.4; }
+.mac .w-stats { gap: 10px; }
+.mac .w-side { flex: none; max-width: 55%; }
+.mac .w-command { margin-top: 4px; font-size: 11px; padding: 2px 6px; }
+.mac .w-chip { padding: 2px 10px; font-size: 12px; min-height: 22px; }
+.mac .w-note { padding: 8px 12px; border: 0; background: var(--card); margin-bottom: 14px; }
+.mac .i-view > .i-back { display: none; }
+.mac .i-crumb { display: inline-flex; flex: none; margin-left: -8px; }
+.mac .k-gallery-item > h2 { font-size: 13px; }
+.mac .i-view > .k-root { padding-top: 8px; }
+
+/* Settings in a window of its own, with the system's title bar. */
+.s-window .a-app { grid-template-columns: minmax(0, 1fr); }
+.s-window .a-rail, .s-window .a-head { display: none; }
+.mac .s-window .a-view { padding-top: 14px; }
+.mac.in-app .a-body.s-window { background: var(--background); }
+.mac .s-tabs.w-tabs { margin: 0 auto 16px; }
+
+/* An alert, and a question before a change. */
+.mac :is(.a-sure, .w-dialog) { border: 0; border-radius: 14px; padding: 18px; background: var(--background); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .25), 0 20px 50px rgba(0, 0, 0, .3); }
+.mac .a-sure { max-width: 280px; text-align: center; }
+.mac :is(.a-sure, .w-dialog)::backdrop { background: rgba(0, 0, 0, .18); }
+.mac :is(.a-sure-title, .w-dialog-title) { font-size: 13px; font-weight: 600; }
+.mac .a-sure .k-meta, .mac .w-says { font-size: 12px; }
+.mac .a-sure-actions .k-button { flex: 1; }
+.mac :is(.a-sure, .w-dialog) .k-button { min-height: 28px; min-width: 76px; }
+.mac :is(.a-sure, .w-dialog) .k-button.ghost { background: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { .mac .a-widget :is(.a-more-button, .k-icon-button) { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .k-menu, .mac .a-head { -webkit-backdrop-filter: none; backdrop-filter: none; } .k-menu { background: var(--card); } .mac :is(.a-actions .k-button, .a-say .k-textarea) { background: var(--card); } }
+@media (prefers-contrast: more) { .mac { --muted-foreground: var(--foreground); --border: var(--foreground); --input: var(--foreground); } }
+}

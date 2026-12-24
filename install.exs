@@ -30,7 +30,7 @@ defmodule Install do
       System.cmd("open", [link()], stderr_to_stdout: true)
 
       IO.puts("""
-      Raycast will ask to import #{title()}. For the widgets, then run Manage Widgets in Raycast.
+      Raycast will ask to import #{title()}.
       If nothing opens, run Import Extension in Raycast and choose:
       #{@dir}\
       """)

@@ -1,13 +1,10 @@
 // Plain JavaScript that Raycast runs as it is, so installing needs no Node or npm.
 const { execFile, spawn } = require("node:child_process");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { environment } = require("@raycast/api");
 
-const KEEP = 12;
-const SLOTS = ["1", "2", "3", "4"];
 const BINS = [path.join(os.homedir(), ".local/bin"), path.join(os.homedir(), ".local/share/mise/shims"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 const envIn = (folder) => ({ ...process.env, PATH: BINS.join(":"), PWD: folder, LANG: "en_US.UTF-8" });
 
@@ -55,18 +52,20 @@ async function api(method, route, body, { signal, timeout } = {}) {
 }
 
 // Runs whittle-assistant, for when the assistant isn't serving. It may ask a large model, so no time limit.
-function command(args, { json = true, signal } = {}) {
+function command(args, { input, signal } = {}) {
   const folder = os.homedir();
   return new Promise((resolve, reject) => {
-    execFile("whittle-assistant", args, { cwd: folder, env: envIn(folder), signal }, (error, out, why) => {
+    const child = execFile("whittle-assistant", args, { cwd: folder, env: envIn(folder), signal }, (error, out, why) => {
       if (error?.code === "ENOENT") return reject(new Error("whittle-assistant isn't installed. Run the Whittle Assistant installer again."));
       if (error) return reject(new Error(why.trim() || "whittle-assistant stopped without saying why."));
       try {
-        resolve(json ? JSON.parse(out) : out.trim());
+        resolve(JSON.parse(out));
       } catch {
         reject(new Error("whittle-assistant answered in a way this extension doesn't know. Run the installer again."));
       }
     });
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input ?? "");
   });
 }
 
@@ -95,8 +94,6 @@ function launch(args) {
   });
 }
 
-const name = (widget) => encodeURIComponent(widget);
-
 const assistant = {
   // One message in the chat. `history` is [{role: "you" | "whittle", text}]; the command can't take it.
   chat: (text, history = [], { signal } = {}) =>
@@ -105,64 +102,40 @@ const assistant = {
       () => command(["chat", "--json", "--", text], { signal }),
     ),
 
-  // The panel's widgets, in its order, hidden ones last.
-  widgets: () =>
-    either(
-      () => api("GET", "/api/panel", undefined, { timeout: 10_000 }).then((panel) => panel.widgets),
-      () => command(["widget", "list", "--json"]),
-    ),
-
-  // Makes a widget from a description, and gives it back.
-  make: (request) =>
-    either(
-      () => api("POST", "/api/widgets", { request }).then((reply) => reply.widget),
-      () => command(["widget", "make", "--json", "--", request]),
-    ),
-
-  // An answer kept as a widget: the same request, to the model that answered it.
-  pin: ({ request, model }) =>
-    either(
-      () => api("POST", "/api/widgets", { request, model }).then((reply) => reply.widget),
-      () => command(["widget", "make", "--json", "--model", model, "--", request]),
-    ),
-
   // One answer from a widget, as the panel would get it. Nothing that changes anything runs.
   run: (widget) =>
     either(
-      () => api("POST", `/api/widgets/${name(widget)}/run`, {}),
+      () => api("POST", `/api/widgets/${encodeURIComponent(widget)}/run`, {}),
       () => command(["widget", "run", widget, "--json"]),
     ),
 
-  remove: (widget) =>
+  // An answer kept as a widget. `what` is the reply's `pin`: what was asked, the model, and what a large one drew.
+  pin: (what) =>
     either(
-      () => api("DELETE", `/api/widgets/${name(widget)}`),
-      () => command(["widget", "remove", widget], { json: false }),
+      () => api("POST", "/api/widgets", what),
+      () => command(["widget", "pin", "--json"], { input: JSON.stringify(what) }),
     ),
 
   // The app if it's installed, otherwise the browser.
   open: () => launch(["open"]),
-  openWidget: (widget) => launch(["widget", "open", widget]),
 };
 
 // ---- Whittle ----
 
 // Runs whittle without a shell. It can only read files in the folder it starts from.
-function whittle(args, { folder = path.join(os.homedir(), ".whittle"), signal, json = true, input } = {}) {
+function whittle(args, { folder = path.join(os.homedir(), ".whittle"), signal } = {}) {
   const env = envIn(folder);
 
   return new Promise((resolve, reject) => {
-    const child = execFile("whittle", args, { cwd: folder, env, signal, timeout: 120_000 }, (error, out, why) => {
+    execFile("whittle", args, { cwd: folder, env, signal, timeout: 120_000 }, (error, out, why) => {
       if (error?.code === "ENOENT") return reject(new Error("Whittle isn't installed in ~/.local/bin."));
       if (error) return reject(new Error(why.trim() || "Whittle stopped without saying why."));
       try {
-        resolve(json ? JSON.parse(out) : out.trim());
+        resolve(JSON.parse(out));
       } catch {
         reject(new Error("This version of Whittle is too old for the extension."));
       }
     });
-    // Private text goes in this way, as other programs can see a command's arguments.
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(input ?? "");
   });
 }
 
@@ -174,50 +147,8 @@ function ask({ request, model, file, signal }) {
   return whittle([...args, "--", request], { folder: file && path.dirname(file), signal });
 }
 
-// ---- Kept by the extension, in files only this user can read. Raycast doesn't sync them. ----
-
-const kept = (file) => path.join(environment.supportPath, file);
-
-function read(file, empty) {
-  try {
-    const saved = JSON.parse(fs.readFileSync(kept(file), "utf8"));
-    return typeof saved === typeof empty && Array.isArray(saved) === Array.isArray(empty) ? saved : empty;
-  } catch {
-    return empty;
-  }
-}
-
-function write(file, value) {
-  fs.mkdirSync(environment.supportPath, { recursive: true });
-  const draft = `${kept(file)}.${crypto.randomUUID()}`;
-  fs.writeFileSync(draft, JSON.stringify(value), { mode: 0o600 });
-  fs.renameSync(draft, kept(file));
-}
-
-// The last few answers.
-const recent = () => read("recent.json", []);
-const save = (items) => write("recent.json", items.slice(0, KEEP));
-const remember = ({ request, answer, model }) => save([{ id: crypto.randomUUID(), request, answer, model }, ...recent()]);
-const forget = (id) => save(recent().filter((item) => item.id !== id));
-const forgetAll = () => fs.rmSync(kept("recent.json"), { force: true });
-
-// Which of the assistant's widgets each Raycast widget shows: {"1": "containers", ...}.
-const slots = () => read("slots.json", {});
-
-// With no slot, it empties every Raycast widget that showed `widget`, as when it's gone.
-function assign(slot, widget) {
-  const now = slots();
-  // A widget shows in one Raycast widget at a time.
-  for (const n of SLOTS) if (now[n] === widget) delete now[n];
-  if (slot && widget) now[slot] = widget;
-  else if (slot) delete now[slot];
-  write("slots.json", now);
-}
-
-const unassign = (widget) => assign(null, widget);
-
-// The value to keep: the old one when nothing in it changed, so React doesn't draw it again.
-const same = (now, next) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
+// Earlier versions kept answers and which widget went where, for Raycast's own widgets. Those are gone, so their files go too.
+for (const file of ["recent.json", "slots.json"]) fs.rmSync(path.join(environment.supportPath, file), { force: true });
 
 // Text in a code block, its fence longer than any run of backticks in it, so it's shown exactly.
 const fenced = (text) => {
@@ -225,4 +156,4 @@ const fenced = (text) => {
   return `${fence}\n${text}\n${fence}`;
 };
 
-module.exports = { SLOTS, assistant, whittle, ask, recent, remember, forget, forgetAll, slots, assign, unassign, same, fenced };
+module.exports = { assistant, whittle, ask, fenced };

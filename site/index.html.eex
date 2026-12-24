@@ -6,8 +6,8 @@
   <title>Whittle Assistant: panels of widgets and a chat, on Whittle</title>
   <meta name="description" content="Panels of widgets you name and arrange, and a chat that answers with widgets, on Whittle's local models on your Mac. One command, whittle-assistant, a Mac app and a Raycast extension. It uses only Whittle's public interfaces.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ECE9E3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#221B14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://filipecabaco.github.io/whittle-assistant/">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
@@ -20,9 +20,8 @@
   <meta property="og:image" content="https://filipecabaco.github.io/whittle-assistant/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel with two widgets: CPU 16%, memory 26%, swap 2.6 GB, and battery 82%.">
+  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel: CPU 16%, memory 43%, swap 5.2 GB, and the time in Tokyo and Lisbon.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=<%= @v %>">
   <script>
     // Before anything is drawn, so a chosen theme doesn't flash.
@@ -34,13 +33,14 @@
   <a class="skip" href="#main">Skip to the page</a>
   <header class="nav">
     <a class="brand" href="#top" aria-label="Whittle Assistant, back to the top">
-      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
-      <span class="brand-sub" aria-hidden="true">assistant</span>
+      <svg class="logo" viewBox="0 -1.6 18.6 18.6" aria-hidden="true"><path class="logo-mark" d="M1.8 1.8H9.25L15.2 7.75V15.2H1.8Z"/><path class="logo-chip" d="M13.53 -.8H17.8V3.47Z"/></svg>
+      <span class="brand-name" aria-hidden="true">Whittle Assistant</span>
     </a>
     <nav aria-label="Sections">
       <a href="#panels">Panels</a>
       <a href="#chat">Chat</a>
       <a href="#widgets">Widgets</a>
+      <a href="#whittle">Whittle</a>
       <a href="#app">Mac app</a>
       <a href="#raycast">Raycast</a>
       <a href="#interfaces">Interfaces</a>
@@ -58,7 +58,7 @@
     <section class="hero" id="top">
       <div class="hero-copy">
         <h1>Panels and a chat, on Whittle.</h1>
-        <p class="lede">Whittle Assistant keeps what you check often on panels of widgets, such as "My Machine", "Docker" and "Work", with a chat of its own. Both ask <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s models on your Mac. Ask in the chat, pin the answer, and it's a widget. It only uses what Whittle offers every program: the <code>whittle</code> command's JSON, ACP and MCP.</p>
+        <p class="lede">Whittle Assistant keeps what you check often on panels of widgets, such as "My Machine", "Docker" and "Work", with a chat of its own. Both ask <a href="https://filipecabaco.github.io/whittle/">Whittle</a>'s models on your Mac. Ask in the chat, pin the answer, and it's a widget. It only uses what Whittle offers every program: the <code>whittle</code> command and ACP.</p>
         <div class="cta">
           <a class="button" href="#install">Install Whittle Assistant</a>
           <a class="button quiet" href="#panels">How it works</a>
@@ -72,20 +72,21 @@ curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 whittle-assistant open</pre>
     </section>
 
-    <section class="band wood shot-band" aria-label="What it looks like">
+    <section class="band tint shot-band" aria-label="What it looks like">
       <div class="wrap">
         <figure class="shot">
-          <img src="assets/shots/panel.png" width="1440" height="900" alt="Whittle Assistant's My Machine panel: a rail with Chat and four panels, and two widgets, one with CPU, memory and swap, one with the battery.">
-          <figcaption>A panel, as it runs on a Mac: the mac model answers each widget every 30 seconds.</figcaption>
+          <img class="for-light" src="assets/shots/panel-light.webp" width="2000" height="988" alt="Whittle Assistant's My Machine panel: a sidebar with Chat, three panels and Whittle's own parts, and five widgets: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
+          <img class="for-dark" src="assets/shots/panel-dark.webp" width="2000" height="988" alt="The same My Machine panel in dark: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
+          <figcaption>A panel in the Mac app. The mac and timezone models answer its widgets, every 30 seconds.</figcaption>
         </figure>
       </div>
     </section>
 
-    <section id="panels" class="band cut">
+    <section id="panels" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>Panels you name and arrange.</h2>
-          <p>A panel is a set of widgets with a name of its own. The rail lists them, with how many widgets each shows. Press Edit to arrange one, and New panel to start another.</p>
+          <p>A panel is a set of widgets with a name of its own. The sidebar lists them, with how many widgets each shows. Drag a widget to arrange one, and press New panel to start another.</p>
           <pre class="code">whittle-assistant panel add "Docker"
 whittle-assistant widget make --panel docker "which docker containers are running"
 whittle-assistant widget position containers first</pre>
@@ -96,8 +97,8 @@ whittle-assistant widget position containers first</pre>
             <p>"My Machine" for the battery and the disk, "Docker" for containers, "Work" for pull requests. Each keeps its own order and sizes, and has its own address, such as <code>/p/docker</code>.</p>
           </li>
           <li>
-            <h3>Edit in place</h3>
-            <p>Drag a widget, or use Earlier and Later. Set how many of the panel's 6 columns and how many rows it takes, how often it asks again, move it to another panel, hide it, or remove it. Rename the panel at the top.</p>
+            <h3>Drag to arrange</h3>
+            <p>Drag a widget and the others make room. Drop it on a panel in the sidebar to move it there, or drag its corner to resize it. Right-click it to refresh, hide or remove it. Edit has the rest: its exact columns and rows, how often it asks again, and the panel's name.</p>
           </li>
           <li>
             <h3>Removing a panel keeps its widgets</h3>
@@ -111,13 +112,14 @@ whittle-assistant widget position containers first</pre>
       </div>
     </section>
 
-    <section id="chat" class="band wood">
+    <section id="chat" class="band tint">
       <div class="wrap split">
         <div class="head">
           <h2>A chat that answers with widgets.</h2>
           <p>The chat has a space of its own. Each message goes to the model Whittle would send it to, and the answer is drawn with the same components as a widget, so you see what it would look like on a panel before you pin it.</p>
           <figure class="shot small">
-            <img src="assets/shots/chat.png" width="800" height="310" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with two stats and a Pin to My Machine button.">
+            <img class="for-light" src="assets/shots/chat-light.webp" width="2000" height="988" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked how much battery is left, the mac model answers.">
+            <img class="for-dark" src="assets/shots/chat-dark.webp" width="2000" height="988" loading="lazy" alt="The same chat in dark: the timezone model answers with three stats, and the mac model with the battery, each with a Pin to My Machine button.">
           </figure>
         </div>
         <ol class="rules">
@@ -135,13 +137,17 @@ whittle-assistant widget position containers first</pre>
           </li>
           <li>
             <h3>The large model answers the rest</h3>
-            <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It may add a tree of display components, such as a table. It's checked to hold nothing that runs before it's drawn: the idea comes from yaah, an app that renders UI in chat.</p>
+            <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It can use the small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. Its answer may hold a table or stats, checked to hold nothing that runs before it's drawn.</p>
+          </li>
+          <li>
+            <h3>It keeps the last 200 turns</h3>
+            <p>In a file only you can read, on this Mac. Clear history removes them.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section id="widgets" class="band cut">
+    <section id="widgets" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>Widgets.</h2>
@@ -174,13 +180,48 @@ whittle-assistant widget list</pre>
       </div>
     </section>
 
-    <section id="app" class="band wood">
+    <section id="whittle" class="band tint">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Look after Whittle.</h2>
+          <p>The sidebar's Whittle part shows what Whittle has on this Mac and how it's doing. Each change shows what it will do and the command it runs, and waits for your yes. Downloads and teaching stay in the terminal: the page gives you the command.</p>
+        </div>
+        <ol class="rules">
+          <li>
+            <h3>Overview</h3>
+            <p>Whittle's checks and what to run next, the models loaded now, and the latest requests with how each was routed.</p>
+          </li>
+          <li>
+            <h3>Models and large models</h3>
+            <p>Yours, and the shared ones to add. Choose the default large model and its effort, or unload the models to free memory.</p>
+          </li>
+          <li>
+            <h3>Memory and Missed</h3>
+            <p>What agents on this Mac remember, by day, and the requests no model was right for. Forget any of them.</p>
+          </li>
+          <li>
+            <h3>Settings</h3>
+            <p>The theme, Whittle's own settings, and the commands you've always allowed.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="app" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>A Mac app.</h2>
           <p>The same assistant in a window of its own, made with ex_tauri, with its backend packed inside it by Ampoule. <a href="#install">The installer</a> puts it in <code>~/Applications</code>, and <code>whittle-assistant open</code> opens it.</p>
         </div>
         <ol class="rules">
+          <li>
+            <h3>At home on a Mac</h3>
+            <p>The sidebar is Liquid Glass on macOS 26. Controls take your accent colour, it follows light and dark, and Settings has a window of its own.</p>
+          </li>
+          <li>
+            <h3>Works from the keyboard</h3>
+            <p>The menu bar has the commands and their shortcuts: <kbd>⌘N</kbd> for a new widget, <kbd>⌘K</kbd> for the chat, <kbd>⌘E</kbd> to edit the panel, <kbd>⌃⌘S</kbd> to hide the sidebar, and <kbd>⌘1</kbd> to <kbd>⌘9</kbd> for the panels.</p>
+          </li>
           <li>
             <h3>Not notarized yet</h3>
             <p>It's signed for this build only. Installed by the script it opens as it is. The zip from a release page, downloaded in a browser, is stopped the first time: right-click the app and choose Open, once.</p>
@@ -197,42 +238,35 @@ whittle-assistant widget list</pre>
       </div>
     </section>
 
-    <section id="raycast" class="band cut">
+    <section id="raycast" class="band tint">
       <div class="wrap split">
         <div class="head">
           <h2>Raycast.</h2>
-          <p>The extension is a way into the assistant from the launcher: ask, see your widgets, make one, or put one in a Raycast widget. It's plain JavaScript, so it needs no Node or npm, and the installer has Raycast import it.</p>
+          <p>The extension has <%= if length(@commands) == 1, do: "one command", else: "#{length(@commands)} commands" %>, <%= Enum.map_join(@commands, ", ", &Site.h(&1["title"])) %>. It's the chat, from the launcher: ask, and the answer comes back drawn as a widget.</p>
+          <figure class="shot small card">
+            <img class="for-light" src="assets/shots/raycast-light.svg" width="700" height="142" loading="lazy" alt="Three stats: Tokyo 21:36, Lisbon 12:36, and Tokyo is 9 hours ahead of here.">
+            <img class="for-dark" src="assets/shots/raycast-dark.svg" width="700" height="142" loading="lazy" alt="Three stats: Tokyo 21:36, Lisbon 12:36, and Tokyo is 9 hours ahead of here.">
+            <figcaption>What the extension draws for "time in Tokyo and Lisbon".</figcaption>
+          </figure>
         </div>
-        <div class="list">
-          <%= if @commands != [] do %>
-          <article class="item">
-            <div class="item-name"><h3>Commands</h3><p>From Raycast's search</p></div>
-            <div class="item-body">
-              <dl class="tools">
-                <%= for c <- @commands do %>
-                <dt><code><%= Site.h(c["title"]) %></code></dt><dd><%= Site.h(c["description"]) %></dd>
-                <% end %>
-              </dl>
-            </div>
-          </article>
-          <% end %>
-          <%= if @widgets != [] do %>
-          <article class="item">
-            <div class="item-name"><h3>Widgets</h3><p>Added with Manage Widgets</p></div>
-            <div class="item-body">
-              <dl class="tools">
-                <%= for w <- @widgets do %>
-                <dt><code><%= Site.h(w["title"]) %></code></dt><dd><%= Site.h(w["description"]) %></dd>
-                <% end %>
-              </dl>
-            </div>
-          </article>
-          <% end %>
-        </div>
+        <ol class="rules">
+          <li>
+            <h3>Return adds it</h3>
+            <p>The answer becomes a widget on the assistant's first panel, asking the same model the same thing.</p>
+          </li>
+          <li>
+            <h3>Pick a model or a file</h3>
+            <p>The request then goes straight to that model. An answer about a file can't be added, as a widget can't keep the file.</p>
+          </li>
+          <li>
+            <h3>Works with the assistant closed</h3>
+            <p>It runs the <code>whittle-assistant</code> command instead. It's plain JavaScript, so it needs no Node or npm.</p>
+          </li>
+        </ol>
       </div>
     </section>
 
-    <section id="interfaces" class="band wood">
+    <section id="interfaces" class="band">
       <div class="wrap">
         <div class="head">
           <h2>What it uses from Whittle.</h2>
@@ -245,29 +279,18 @@ whittle-assistant widget list</pre>
               <dl class="tools">
                 <dt><code>run --json</code></dt><dd>Answer a request, or run a model's command. <code>--model</code>, <code>--file</code>, <code>--command</code>, <code>--yes</code>.</dd>
                 <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it. Not listed as stable yet.</dd>
-                <dt><code>add</code></dt><dd>Adds <code>models/assistant.json</code>, once, when you agree to it in the terminal. The chat arranges panels with it.</dd>
                 <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
-                <dt><code>clean --json</code></dt><dd>The text on stdin, with private things hidden.</dd>
-                <dt><code>retro --json</code></dt><dd>Requests no model was right for. <code>retro teach</code>, <code>retro new</code> and <code>retro forget</code> act on them.</dd>
+                <dt><code>check</code>, <code>stats</code>, <code>large</code></dt><dd>With <code>--json</code>, for Overview and Large models.</dd>
+                <dt><code>retro</code>, <code>rules</code>, <code>memory</code></dt><dd>With <code>--json</code>, for what Whittle missed, the rules it learned and what agents remember.</dd>
+                <dt><code>search --json</code>, <code>add</code></dt><dd>The shared models, and adding one. You add <code>models/assistant.json</code>, which arranges panels from the chat, in the terminal.</dd>
+                <dt><code>settings --rows --json</code></dt><dd>Whittle's settings, for the Settings window.</dd>
               </dl>
             </div>
           </article>
           <article class="item">
             <div class="item-name"><h3>ACP</h3><p>For the large model</p></div>
             <div class="item-body">
-              <p><code>whittle acp</code>, started for each question and stopped when it's answered. A prompt that starts with <code>/large</code> goes to the large model, which gets the words and nothing else: no files, no terminal, no tools.</p>
-            </div>
-          </article>
-          <article class="item">
-            <div class="item-name"><h3>MCP</h3><p>For agents</p></div>
-            <div class="item-body">
-              <p><code>whittle mcp</code>: <code>small_model</code>, <code>local_agent</code>, <code>pick_model</code> and <code>list_models</code>.</p>
-            </div>
-          </article>
-          <article class="item">
-            <div class="item-name"><h3>serve</h3><p>On this Mac only</p></div>
-            <div class="item-body">
-              <p><code>whittle serve</code> listens at 127.0.0.1:4748, and answers only requests that carry the key in <code>~/.whittle/serve-key</code>. <code>whittle</code> uses it when it's running, so answers come faster.</p>
+              <p><code>whittle acp</code>, started for each question and stopped when it's answered. A prompt that starts with <code>/large</code> goes to the large model. Its session opens in an empty folder, with a terminal lent by the assistant. Whittle asks before a command changes something or goes online, and the assistant puts that to you, or runs it if you've always allowed it.</p>
             </div>
           </article>
         </div>
@@ -302,8 +325,9 @@ whittle-assistant widget list</pre>
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
-      <p>Whittle Assistant. The models run on your Mac, with the network off.</p>
+      <svg class="logo" viewBox="0 -1.6 18.6 18.6" aria-hidden="true"><path class="logo-mark" d="M1.8 1.8H9.25L15.2 7.75V15.2H1.8Z"/><path class="logo-chip" d="M13.53 -.8H17.8V3.47Z"/></svg>
+      <span class="brand-name" aria-hidden="true">Whittle Assistant</span>
+      <p>Whittle Assistant. It uses Whittle's models, on your Mac.</p>
     </div>
   </footer>
   <script src="app.js?v=<%= @v %>"></script>

@@ -51,7 +51,7 @@ defmodule WhittleAssistant.WishesTest do
   @app %{"name" => "w", "model" => "m", "block" => "board", "every" => 30}
   defp done(rows), do: %{"status" => "done", "view" => %{"rows" => rows}}
   defp reading(name, value), do: %{"title" => name, "main" => value, "tag" => value, "fields" => [["Name", name], ["Value", value]]}
-  defp part(answer, look), do: with({[_, tabs], _} <- Design.board(@app, answer, look), do: hd(hd(tabs["children"])["children"]))
+  defp part(answer, look), do: with({[_, %{"children" => [part]}], _} <- Design.board(@app, answer, look), do: part)
 
   test "each look is drawn only from an answer that has what it needs" do
     full = done([reading("Battery", "80%"), reading("Disk", "40%")])

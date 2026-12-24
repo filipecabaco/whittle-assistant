@@ -49,6 +49,20 @@ defmodule WhittleAssistant.ManageTest do
     end
   end
 
+  test "the sidebar's sections fold, and stay folded on the next page" do
+    {:ok, board} = WhittleAssistant.Panel.board()
+    page = Page.assistant(board, "key")
+
+    for id <- ["panels", "whittle"] do
+      assert page =~ ~s(id="#{id}-label" data-section="#{id}" aria-expanded="true")
+      assert page =~ ~s(aria-labelledby="#{id}-label")
+      assert Page.css() =~ ".fold-#{id} .a-rail"
+    end
+
+    assert page =~ "whittle-assistant-fold-"
+    assert Page.js() =~ "whittle-assistant-fold-"
+  end
+
   test "a section reads Whittle's commands, and an older Whittle is said for the parts it lacks" do
     assert {:ok, %{"retro" => %{"missed" => []}, "rules" => %{"rules" => []}}} = Manage.read("missed")
 

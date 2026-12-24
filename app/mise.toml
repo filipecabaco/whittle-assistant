@@ -18,3 +18,21 @@ run = ["mix deps.get", "mix ex_tauri.dev"]
 [tasks.package]
 description = "Build Whittle Assistant.app and a .dmg for this Mac"
 run = ["mix deps.get", "mix ex_tauri.build"]
+
+[tasks.window]
+description = "Build the window releases use, as _build/window.zip (README.md, A new window)"
+# Published, so this Mac's folders are left out of it, and the server is an empty file:
+# scripts/pack-app.exs puts each release's own there.
+run = """
+set -e
+export RUSTFLAGS="--remap-path-prefix=$PWD=/app --remap-path-prefix=$HOME=/home"
+mix deps.get
+mix ex_tauri.build --bundles app
+rm -rf _build/window _build/window.zip
+mkdir -p _build/window
+ditto "src-tauri/target/release/bundle/macos/Whittle Assistant.app" "_build/window/Whittle Assistant.app"
+: > "_build/window/Whittle Assistant.app/Contents/MacOS/whittle_assistant_app"
+ditto -c -k --norsrc --noextattr --keepParent "_build/window/Whittle Assistant.app" _build/window.zip
+shasum -a 256 _build/window.zip
+git rev-parse HEAD:app/src-tauri
+"""

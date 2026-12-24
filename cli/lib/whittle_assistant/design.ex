@@ -44,7 +44,7 @@ defmodule WhittleAssistant.Design do
 
   def board(app, %{"status" => "done", "view" => %{"rows" => [_ | _] = rows}}, look) do
     with %{} = part <- drawn(look, rows) do
-      tree = [header(app), tabs("Now", part)]
+      tree = [header(app), answered([part])]
       if Kit.check(tree) == :ok, do: {tree, "its rows as #{called(look)}"}
     end
   end
@@ -193,7 +193,7 @@ defmodule WhittleAssistant.Design do
   # in a city); a list keeps the command's own columns (Names, Status).
   defp readings?(rows), do: length(rows) <= @few and Enum.all?(rows, &match?([["Name", _], ["Value", _]], &1["fields"]))
 
-  defp readings(app, rows), do: [header(app), tabs("Now", stats(rows))]
+  defp readings(app, rows), do: [header(app), answered([stats(rows)])]
 
   defp stats(rows) do
     %{
@@ -217,29 +217,34 @@ defmodule WhittleAssistant.Design do
   defp table(app, rows) do
     [
       header(app),
-      %{
-        "type" => "grid",
-        "props" => %{"columns" => 2},
-        "children" => [
-          %{"type" => "stat", "props" => %{"label" => "How many", "value" => "{{result.view.rows.length}}", "hint" => "right now"}},
-          %{"type" => "stat", "props" => %{"label" => "Asks", "value" => app["model"], "tone" => "muted"}}
-        ]
-      },
-      tabs("Table", rows_table(rows))
+      answered([
+        %{"type" => "text", "props" => %{"text" => "{{result.view.rows.length}} right now", "tone" => "muted", "size" => "sm"}},
+        rows_table(rows)
+      ])
     ]
   end
 
-  # The designed part first; the answer as Whittle gave it next, which also
-  # shows errors, questions and changes waiting for a yes.
-  defp tabs(label, part) do
-    %{
-      "type" => "tabs",
-      "children" => [
-        %{"type" => "tab", "props" => %{"label" => label}, "children" => [part]},
-        %{"type" => "tab", "props" => %{"label" => "As Whittle said it"}, "children" => [%{"type" => "result"}]}
-      ]
-    }
-  end
+  # The designed part, when there's an answer with rows (or none left) to fill it.
+  # Anything else, such as an error, a question or a change waiting for a yes, is
+  # shown as Whittle gave it, in the same place, so it's never out of sight.
+  defp answered(parts), do: %{"if" => "result.view", "children" => parts, "else" => [%{"type" => "result"}]}
+
+  @doc """
+  A tree without the tabs widgets used to have: the design in one, and the same
+  answer again, "As Whittle said it", in the other, which hid questions and errors.
+  """
+  def untabbed(%{
+        "type" => "tabs",
+        "children" => [
+          %{"type" => "tab", "children" => parts},
+          %{"type" => "tab", "props" => %{"label" => "As Whittle said it"}, "children" => [%{"type" => "result"}]}
+        ]
+      }),
+      do: answered(parts)
+
+  def untabbed(%{} = node), do: Map.new(node, fn {k, v} -> {k, if(k in ~w(children else), do: untabbed(v), else: v)} end)
+  def untabbed(nodes) when is_list(nodes), do: Enum.map(nodes, &untabbed/1)
+  def untabbed(node), do: node
 
   defp header(app) do
     %{

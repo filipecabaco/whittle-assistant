@@ -155,6 +155,16 @@ defmodule WhittleAssistant.Server do
     end
   end
 
+  # In the Mac app these are a window of their own, which asks with ?window.
+  get "/settings" do
+    with true <- WhittleAssistant.manage?(),
+         {:ok, board} <- board(nil) do
+      html(conn, Page.settings(board, key(), window: Map.has_key?(conn.query_params, "window")))
+    else
+      _ -> send_resp(conn, 404, "Not here.")
+    end
+  end
+
   get "/api/whittle/:section" do
     managed(conn, fn -> Manage.read(section, conn.query_params["q"] || "") end)
   end
@@ -335,8 +345,7 @@ defmodule WhittleAssistant.Server do
   post "/api/widgets" do
     keyed(conn, fn ->
       case conn.body_params do
-        %{"model" => "large", "tree" => _} = what -> Chat.pin_answer(what, what["panel"])
-        %{"request" => request, "model" => model} when is_binary(model) -> Chat.pin(request, model, conn.body_params["panel"])
+        %{"request" => _, "model" => model} = what when is_binary(model) -> Chat.keep(what, what["panel"])
         %{"request" => request} -> Chat.say("/widget " <> to_string(request), [], conn.body_params["panel"])
         _ -> {:error, "Say what the widget is for."}
       end

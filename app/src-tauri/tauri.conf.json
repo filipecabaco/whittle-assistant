@@ -1,19 +1,23 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "app": {
+    "macOSPrivateApi": true,
     "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: tauri: ws: wss:; img-src 'self' data: asset: tauri:; font-src 'self' data:" },
     "windows": [
       {
         "fullscreen": false,
         "height": 820,
         "minHeight": 520,
-        "minWidth": 720,
+        "minWidth": 780,
         "resizable": true,
         "title": "Whittle Assistant",
         "titleBarStyle": "Overlay",
+        "transparent": true,
+        "visible": false,
+        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 20, "y": 28 },
-        "url": "data:text/html;base64,PCFkb2N0eXBlIGh0bWw+PG1ldGEgY2hhcnNldD0idXRmLTgiPjx0aXRsZT5XaGl0dGxlIEFzc2lzdGFudDwvdGl0bGU+CjxzdHlsZT4KICA6cm9vdCB7IGNvbG9yLXNjaGVtZTogbGlnaHQgZGFyazsgfQogIGh0bWwsIGJvZHkgeyBtYXJnaW46IDA7IGhlaWdodDogMTAwJTsgfQogIGJvZHkgeyBkaXNwbGF5OiBmbGV4OyBhbGlnbi1pdGVtczogY2VudGVyOyBqdXN0aWZ5LWNvbnRlbnQ6IGNlbnRlcjsKICAgICAgICAgZm9udC1mYW1pbHk6IC1hcHBsZS1zeXN0ZW0sIEJsaW5rTWFjU3lzdGVtRm9udCwgIlNlZ29lIFVJIiwgc2Fucy1zZXJpZjsKICAgICAgICAgYmFja2dyb3VuZDogQ2FudmFzOyBjb2xvcjogQ2FudmFzVGV4dDsgb3BhY2l0eTogMC43OyB9Cjwvc3R5bGU+CjxkaXYgZGF0YS10YXVyaS1kcmFnLXJlZ2lvbj5TdGFydGluZyBXaGl0dGxlIEFzc2lzdGFudOKApjwvZGl2Pgo=",
+        "url": "data:text/html;base64,PCFkb2N0eXBlIGh0bWw+PG1ldGEgY2hhcnNldD0idXRmLTgiPjx0aXRsZT5XaGl0dGxlIEFzc2lzdGFudDwvdGl0bGU+CjxzdHlsZT4KICA6cm9vdCB7IGNvbG9yLXNjaGVtZTogbGlnaHQgZGFyazsgLS1wYWdlOiByZ2IoMjU1LCAyNTUsIDI1NSk7IC0tYmxvY2s6IHJnYigyOSwgMjksIDMxKTsgLS1jaGlwOiByZ2IoMCwgMTIyLCAyNTUpOyB9CiAgQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyA6cm9vdCB7IC0tcGFnZTogcmdiKDMwLCAzMCwgMzApOyAtLWJsb2NrOiByZ2IoMjQ1LCAyNDUsIDI0Nyk7IC0tY2hpcDogcmdiKDEwLCAxMzIsIDI1NSk7IH0gfQogIGJvZHkgeyBtYXJnaW46IDA7IGhlaWdodDogMTAwdmg7IGRpc3BsYXk6IGdyaWQ7IHBsYWNlLWl0ZW1zOiBjZW50ZXI7IGN1cnNvcjogZGVmYXVsdDsgYmFja2dyb3VuZDogdmFyKC0tcGFnZSk7IH0KICBzdmcgeyB3aWR0aDogNzJweDsgaGVpZ2h0OiA3MnB4OyBwb2ludGVyLWV2ZW50czogbm9uZTsgc3Ryb2tlLWxpbmVqb2luOiByb3VuZDsgYW5pbWF0aW9uOiBwdWxzZSAxLjFzIGVhc2UtaW4tb3V0IGluZmluaXRlIGFsdGVybmF0ZTsgfQogIEBrZXlmcmFtZXMgcHVsc2UgeyBmcm9tIHsgb3BhY2l0eTogLjM7IHRyYW5zZm9ybTogc2NhbGUoLjkyKTsgfSB0byB7IG9wYWNpdHk6IDE7IHRyYW5zZm9ybTogbm9uZTsgfSB9CiAgQG1lZGlhIChwcmVmZXJzLXJlZHVjZWQtbW90aW9uOiByZWR1Y2UpIHsgc3ZnIHsgYW5pbWF0aW9uOiBub25lOyB9IH0KPC9zdHlsZT4KPGJvZHkgZGF0YS10YXVyaS1kcmFnLXJlZ2lvbj4KPHN2ZyB2aWV3Qm94PSItMSAtMi42IDIwLjYgMjAuNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJXaGl0dGxlIEFzc2lzdGFudCBpcyBzdGFydGluZyI+PHBhdGggc3R5bGU9ImZpbGw6IHZhcigtLWJsb2NrKTsgc3Ryb2tlOiB2YXIoLS1ibG9jayk7IHN0cm9rZS13aWR0aDogMy42IiBkPSJNMS44IDEuOEg5LjI1TDE1LjIgNy43NVYxNS4ySDEuOFoiLz48cGF0aCBzdHlsZT0iZmlsbDogdmFyKC0tY2hpcCk7IHN0cm9rZTogdmFyKC0tY2hpcCk7IHN0cm9rZS13aWR0aDogMS42IiBkPSJNMTMuNTMgLS44SDE3LjhWMy40N1oiLz48L3N2Zz4K",
         "width": 1280
       }
     ],

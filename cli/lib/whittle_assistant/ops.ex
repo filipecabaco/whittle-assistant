@@ -129,7 +129,7 @@ defmodule WhittleAssistant.Ops do
       {:ok,
        %{
          "kind" => "confirm",
-         "text" => "Remove the widget #{w["title"]}? It goes from every panel and from Raycast.",
+         "text" => "Remove the widget #{w["title"]}? It goes from every panel.",
          "yes" => "Remove #{w["title"]}",
          "action" => Map.put(action, "widget", w["name"])
        }}

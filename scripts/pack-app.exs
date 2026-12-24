@@ -5,16 +5,16 @@
 #
 # The app is a window (Tauri, app/src-tauri), which only a Mac can build, and the
 # server it starts, which Ampoule packs for the Mac from anywhere. The window
-# rarely changes, so it's taken from a release that has it, checked against the
-# SHA-256 below, and given the new server and version.
+# rarely changes, so it's built on one and kept in a release of its own. It's checked
+# against the SHA-256 below, and given the new server and version.
 #
 # When app/src-tauri changes, --check fails until there's a new window: app/README.md.
 
 defmodule PackApp do
-  @window "https://github.com/filipecabaco/whittle-assistant/releases/download/v0.1.31/whittle-assistant-app-aarch64-darwin.zip"
-  @sha256 "06096c9ce6832b8188fa4e19cca03790295ae6247130a40c7d59431a3e6a2779"
+  @window "https://github.com/filipecabaco/whittle-assistant/releases/download/window-1/window.zip"
+  @sha256 "611ea109eefd049471c84a98e6a2cd19fe4a3d5cb6793494f28ff0a5e82f50f1"
   # git rev-parse HEAD:app/src-tauri, for the source that window was built from.
-  @source "8f44596e6c9b0821d173935e855033a2bb6f4140"
+  @source "847e1e47d87576eb8d620d359ca8130f6f20dfd4"
 
   @app "Whittle Assistant.app"
   @root Path.dirname(__DIR__)

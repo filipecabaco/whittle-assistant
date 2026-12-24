@@ -38,7 +38,7 @@ defmodule WhittleAssistant.Page do
   # too, but has a touch screen. In the app (Tauri sets window.isTauri before the page
   # runs) it also marks it "in-app": the window has no title bar, so the page makes room
   # for the window buttons and gives the window somewhere to be dragged from.
-  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}})(document.documentElement.classList)|
+  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}try{["panels","whittle"].forEach(function(s){if(localStorage.getItem("whittle-assistant-fold-"+s))c.add("fold-"+s)})}catch(e){}})(document.documentElement.classList)|
   @early "<script>" <> @early_js <> "</script>"
 
   @doc """
@@ -197,7 +197,7 @@ defmodule WhittleAssistant.Page do
       <div class="a-rail-scroll" data-tauri-drag-region>
         <a class="a-nav" href="/chat"#{view.("chat")}#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
         <a class="a-nav a-phone" href="/"#{view.("panel")} data-tab="panels"#{current(live and not chat)}>#{icon(:panels)}<span>Panels</span></a>
-        <p class="a-rail-label" id="panels-label">Panels</p>
+        #{section("panels", "Panels")}
         <ul class="a-panels#{if !live, do: " w-panels"}"#{if live, do: ~s( id="panels")} aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
         #{if live, do: ~s(<button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>)}
         #{whittle_links(here)}
@@ -210,6 +210,12 @@ defmodule WhittleAssistant.Page do
       </div>
     </nav>
     """
+  end
+
+  # A section's name in the sidebar. Pressing it folds what's under it (kit.js), and the
+  # early script keeps it folded on the next page.
+  defp section(id, name) do
+    ~s(<button type="button" class="a-rail-label" id="#{id}-label" data-section="#{id}" aria-expanded="true"><span>#{name}</span>#{icon(:chevron)}</button>)
   end
 
   # Brings the sidebar back, from the toolbar, once it's hidden.
@@ -226,8 +232,8 @@ defmodule WhittleAssistant.Page do
         end)
 
       """
-      <p class="a-rail-label a-parts-label" id="parts-label">Whittle</p>
-      <ul class="a-panels a-parts" aria-labelledby="parts-label">#{parts}</ul>
+      #{section("whittle", "Whittle")}
+      <ul class="a-panels a-parts" aria-labelledby="whittle-label">#{parts}</ul>
       <a class="a-nav a-phone" href="/whittle"#{current(here == :whittle)}>#{icon(:whittle)}<span>Whittle</span></a>
       """
     else

@@ -218,7 +218,14 @@ html { scrollbar-color: var(--border) transparent; caret-color: var(--primary); 
 .a-count { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--rail-active); color: var(--muted-foreground); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .a-nav[aria-current="page"] .a-count { background: var(--muted); }
 /* Panels, listed under the chat: a square for each, the shown one in the accent. */
-.a-rail-label { margin: 18px 10px 4px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
+.a-rail-label { display: flex; align-items: center; justify-content: space-between; flex: none; margin: 18px 10px 4px; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
+/* Pressing a section's name folds it. The chevron shows on the way there, and stays while it's folded. */
+.a-rail-label .a-icon { width: 12px; height: 12px; opacity: 0; transform: rotate(-90deg); transition: transform .15s, opacity .15s; }
+.a-rail-label:is(:hover, :focus-visible, [aria-expanded="false"]) .a-icon { opacity: 1; }
+.a-rail-label[aria-expanded="false"] .a-icon { transform: rotate(180deg); }
+@media (min-width: 761px) {
+  .fold-panels .a-rail :is(.a-panels:not(.a-parts), #add-panel), .fold-whittle .a-rail .a-parts { display: none; }
+}
 .a-panels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .a-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .a-dot { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
@@ -325,7 +332,7 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-rail { position: fixed; inset: auto 0 0 0; z-index: 5; height: auto; flex-direction: row; justify-content: flex-start; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
   .a-brand, .a-rail-theme, .a-rail-label, .a-add-form, #add-panel { display: none; }
   .a-rail-end, .a-rail-scroll { margin: 0; display: contents; }
-  .a-parts-label, .a-parts { display: none; }
+  .a-parts { display: none; }
   .a-nav { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-width: 68px; min-height: 52px; font-size: 11px; white-space: nowrap; }
   .a-panels { display: contents; }
   .a-panels li { display: flex; flex: 1 0 auto; }

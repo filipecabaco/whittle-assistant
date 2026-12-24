@@ -154,6 +154,7 @@ h1 {
 .rules li::before { content: counter(rule); grid-row: span 2; font: 650 1.2rem/1.25 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .rules p { color: var(--ink-2); margin-top: 4px; }
 .rules p code { color: var(--ink); }
+.rules p kbd { font: inherit; color: var(--ink); white-space: nowrap; }
 .rules pre.code { grid-column: 2; margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Lists: the extension's commands, and the interfaces */
@@ -229,9 +230,18 @@ pre.code:has(.copy) { padding-right: 76px; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* Pictures of the assistant, as it runs: rounded and lifted, as its window is. */
+/* Pictures of the assistant, as it runs: its window, corners and all, one for light and one for
+   dark. The radius is the window's own, so the shadow follows it at any size. */
 .shot-band { padding-block: clamp(32px, 5vw, 64px); }
 .shot { margin: 0; }
-.shot img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: var(--lift); background: var(--raised); }
+.shot img { display: block; width: 100%; height: auto; border-radius: 1.3% / 2.6%; box-shadow: var(--lift); }
+.shot.card img { border-radius: 2% / 9.9%; }
+.shot .for-dark { display: none; }
+:root[data-theme="dark"] .shot .for-light { display: none; }
+:root[data-theme="dark"] .shot .for-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shot .for-light { display: none; }
+  :root:not([data-theme="light"]) .shot .for-dark { display: block; }
+}
 .shot figcaption { margin-top: 12px; color: var(--ink-2); font-size: var(--t-small); }
 .shot.small { margin-top: 24px; }

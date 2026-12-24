@@ -905,6 +905,13 @@
     if (document.activeElement?.closest?.("[data-sidebar]") || document.activeElement === document.body) other?.focus({ focusVisible: false });
   }
 
+  // A section of the sidebar, folded or not. What's chosen is kept, as the sidebar itself is.
+  function foldSection(id, fold = !html.classList.contains(`fold-${id}`)) {
+    html.classList.toggle(`fold-${id}`, fold);
+    document.querySelector(`[data-section="${id}"]`)?.setAttribute("aria-expanded", String(!fold));
+    try { fold ? localStorage.setItem(`whittle-assistant-fold-${id}`, "1") : localStorage.removeItem(`whittle-assistant-fold-${id}`); } catch {}
+  }
+
   // A menu at a point. Items are { label, act, checked, disabled }, "-" for a line, or
   // { heading }. The arrows move in it, Return picks, Escape or a click outside closes it.
   let closeMenu = null;
@@ -978,14 +985,16 @@
       if (!e.target.closest("input, textarea") && !String(getSelection())) e.preventDefault();
     });
   }
+  document.addEventListener("click", (e) => { const s = e.target.closest("[data-section]"); if (s) foldSection(s.dataset.section); });
   // Settings is another window, or another tab: its choice of theme shows here too.
   addEventListener("storage", (e) => { if (e.key === THEME_KEY) theme.apply(); });
 
-  window.WhittleKit = { mount, theme, el, menu, commands, components: C };
+  window.WhittleKit = { mount, theme, el, menu, foldSection, commands, components: C };
 
   // Pages describe themselves in <script type="application/json" id="kit-data">.
   document.addEventListener("DOMContentLoaded", () => {
     theme.apply();
+    document.querySelectorAll("[data-section]").forEach((s) => s.setAttribute("aria-expanded", String(!html.classList.contains(`fold-${s.dataset.section}`))));
     document.querySelectorAll("[data-kit-theme]").forEach((slot) => slot.replaceChildren(C.theme()));
     const data = document.getElementById("kit-data");
     if (!data) return;

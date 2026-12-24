@@ -1,4 +1,4 @@
-<!-- The social card (assets/og.png). It is drawn in the light theme, like Whittle's. The numbers are the ones in assets/shots/panel.png. To make it again: build the site, copy this file into docs/, serve docs/, and take a 1200x630 screenshot of it. Then remove it from docs/. -->
+<!-- The social card (assets/og.png). It is drawn in the light theme, like Whittle's. The numbers are the ones in assets/shots/panel-light.webp. To make it again: build the site, copy this file into docs/, serve docs/, and take a 1200x630 screenshot of it. Then remove it from docs/. -->
 <!doctype html><html data-theme="light"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
 html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:var(--band)}
 .og{box-sizing:border-box;width:1200px;height:630px;padding:64px 72px;display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
@@ -10,7 +10,7 @@ html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:var(--ba
 .panel-note{font-size:16px;color:var(--ink-2);margin-bottom:22px}
 .widget{background:var(--sunk);border-radius:14px;padding:18px 20px;margin-top:14px}
 .widget-head{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:600}
-.tag{font:500 14px/1 var(--mono);color:var(--ink-2);background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:999px;padding:6px 11px}
+.when{font-size:14px;font-weight:400;color:var(--ink-2)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
 .stat-label{font-size:15px;color:var(--ink-2)}
 .stat-value{font-size:34px;font-weight:700;line-height:1.1}
@@ -25,17 +25,18 @@ html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:var(--ba
   <p class="panel-name">My Machine</p>
   <p class="panel-note">Each widget asks one of Whittle's models on this Mac.</p>
   <div class="widget">
-   <div class="widget-head"><span>How fast is this mac</span><span class="tag">mac</span></div>
+   <div class="widget-head"><span>How fast is this Mac</span><span class="when">Updated 12:51 PM</span></div>
    <div class="stats">
-    <div><div class="stat-label">CPU</div><div class="stat-value">11%</div></div>
-    <div><div class="stat-label">Memory</div><div class="stat-value">26%</div></div>
-    <div><div class="stat-label">Swap</div><div class="stat-value">3.1 GB</div></div>
+    <div><div class="stat-label">CPU</div><div class="stat-value">16%</div></div>
+    <div><div class="stat-label">Memory</div><div class="stat-value">43%</div></div>
+    <div><div class="stat-label">Swap</div><div class="stat-value">5.2 GB</div></div>
    </div>
   </div>
   <div class="widget">
-   <div class="widget-head"><span>Battery and disk</span><span class="tag">mac</span></div>
+   <div class="widget-head"><span>Time in Tokyo and Lisbon</span><span class="when">Updated 12:51 PM</span></div>
    <div class="stats">
-    <div><div class="stat-label">Battery</div><div class="stat-value">100%</div></div>
+    <div><div class="stat-label">Tokyo</div><div class="stat-value">21:51</div></div>
+    <div><div class="stat-label">Lisbon</div><div class="stat-value">12:51</div></div>
    </div>
   </div>
  </div>

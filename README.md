@@ -1,6 +1,6 @@
 # Whittle Assistant
 
-A panel of widgets and a chat, on [Whittle](https://github.com/filipecabaco/whittle)'s models on your Mac. Whittle is the harness for small local models; the assistant is one command, `whittle-assistant`, a page at `http://127.0.0.1:4749`, a Mac app, and a Raycast extension. It only talks to Whittle through its public interfaces: the `whittle` command with `--json` output, ACP (`whittle acp`), MCP (`whittle mcp`) and `whittle serve`. It never reaches into Whittle's internals.
+Panels of widgets and a chat, on [Whittle](https://github.com/filipecabaco/whittle)'s models on your Mac. Whittle is the harness for small local models; the assistant is one command, `whittle-assistant`, a page at `http://127.0.0.1:4749`, a Mac app, and a Raycast extension. It only talks to Whittle through its public interfaces: the `whittle` command, mostly with `--json` output, and ACP (`whittle acp`). It never reaches into Whittle's internals.
 
 Website: https://filipecabaco.github.io/whittle-assistant/
 
@@ -49,7 +49,7 @@ Everything is kept in `~/.local/share/whittle-assistant` (`WHITTLE_ASSISTANT_HOM
 
 ## Panels
 
-A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the sidebar lists them all, with New panel at the end.
+A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the sidebar lists them all, with New panel at the end. Press a section's name, Panels or Whittle, to fold it. The button at the top of the sidebar (⌃⌘S in the Mac app) hides the whole of it.
 
 On a Mac, drag a widget to move it, at any time: the others make room as you go, and Escape puts it back. Drop it on a panel in the sidebar to move it there. Drag its bottom right corner to resize it. Right-click it, or press its … button, to refresh it, resize it, change it in the chat, hide it or remove it.
 
@@ -71,7 +71,7 @@ A widget made in the chat lands on the panel you last looked at. One made from R
 
 ## The chat
 
-The chat sits beside the panel. Each message goes where Whittle would send it: the assistant asks `whittle run --why --json` which model takes it, then runs it on that model. Lists and readings come back as tables and stats, drawn with the same components as the widgets. Any of those answers can be pinned to the panel you last looked at, which makes it a widget that asks the same model the same thing.
+The chat has a view of its own, first in the sidebar (⌘K in the Mac app). Each message goes where Whittle would send it: the assistant asks `whittle run --why --json` which model takes it, then runs it on that model. Lists and readings come back as tables and stats, drawn with the same components as the widgets. Any of those answers can be pinned to the panel you last looked at, which makes it a widget that asks the same model the same thing.
 
 - "make a widget that shows which docker containers are running", or `/widget which docker containers are running`, makes a widget, as `whittle-assistant widget make` does.
 - What a request ends with sets the widget up: "my battery as a gauge, every 5 minutes, small". The model is asked only for "my battery". The looks are a table, list, bar, line or area chart, pie (drawn as one bar in parts), gauge, progress bar, stats, timeline, kanban, heatmap and tags. One is used only if the answer has what it needs, such as a percentage in each row for a gauge; if not, the reply says so and the widget gets its usual design.
@@ -230,7 +230,7 @@ The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, 
 
 ## The website
 
-`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast commands it lists are read from `raycast/package.json`. `docs/` isn't committed. The site shares Whittle's design (Whittle's `DESIGN.md`).
+`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast command it describes is read from `raycast/package.json`. `docs/` isn't committed. The pictures in `site/assets/shots/` are the Mac app's own window, in light and dark, and an answer as `raycast/widget.js` draws it. `site/og-card.html` says how to make the social card. The site shares Whittle's design (Whittle's `DESIGN.md`).
 
 ## CI
 

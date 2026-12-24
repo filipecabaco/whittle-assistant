@@ -146,6 +146,7 @@
 
   // A new panel, named in the rail where it will be.
   function addPanel(from) {
+    WhittleKit.foldSection("panels", false);
     const add = from instanceof HTMLElement ? from : $("add-panel");
     const form = el("form", "a-add-form");
     const input = el("input", "k-input");
@@ -156,7 +157,8 @@
     add.hidden = true;
     add.after(form);
     input.focus();
-    const done = () => { form.remove(); add.hidden = false; };
+    // Taking the form away blurs its field, which would ask for this again.
+    const done = () => { input.onblur = null; form.remove(); add.hidden = false; };
     input.onkeydown = (e) => { if (e.key === "Escape") { done(); add.focus(); } };
     input.onblur = () => { if (!input.value.trim() && !input.disabled) done(); };
     form.onsubmit = async (e) => {

@@ -5,7 +5,7 @@
 #
 # It all runs on Linux: macOS runners were queued so long that releases were
 # cancelled. Ampoule packs for the Mac from Linux, and signs ad hoc itself. The
-# Mac app's window needs a Mac, so scripts/pack-app.exs reuses a released one.
+# Mac app's window needs a Mac, so it's built on one by hand (app/README.md).
 name: CI
 
 on:

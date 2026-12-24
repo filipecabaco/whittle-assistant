@@ -43,10 +43,10 @@ The app is signed ad hoc, not with a Developer ID, so a copy downloaded from the
 
 Releases are packed on Linux, which can't build the window, so `scripts/pack-app.exs` takes it from an earlier release and puts the new server in it. After a change in `src-tauri/`, its `--check` fails in CI until there's a new one:
 
-1. Commit the change, and build the app as above.
-2. Zip it: `ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Whittle Assistant.app" window.zip`
-3. Put it in a release of its own that isn't the latest: `gh release create window-N window.zip --prerelease --latest=false`
-4. In `scripts/pack-app.exs`, set `@window` to its address, `@sha256` to `shasum -a 256 window.zip`, and `@source` to `git rev-parse HEAD:app/src-tauri`.
+1. Commit and push the change, then build the window: `mise run window`. It makes `_build/window.zip`, with an empty file where the server goes and none of this Mac's folders in it, and prints its SHA-256 and what it was built from.
+2. Try the app it built, in `src-tauri/target/release/bundle/macos`.
+3. Put the zip in a release of its own that isn't the latest: `gh release create window-N _build/window.zip --prerelease --latest=false --target "$(git rev-parse HEAD)"`
+4. In `scripts/pack-app.exs`, set `@window` to its address, and `@sha256` and `@source` to what step 1 printed.
 
 ## Files
 

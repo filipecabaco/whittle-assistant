@@ -183,5 +183,3 @@ function Rows({ result, again, extra }) {
 }
 
 exports.Result = Result;
-exports.look = look;
-exports.default = ({ arguments: { request } }) => h(Result, { request });

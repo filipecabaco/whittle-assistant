@@ -408,6 +408,18 @@ defmodule WhittleAssistantTest do
       assert [%{"model" => "mac"}] = Widgets.list()
     end
 
+    test "a reply's pin is kept whole: a small model's request, or what a large one drew" do
+      {:ok, %{"pin" => pin}} = Chat.say("battery and disk")
+      assert {:ok, %{"widget" => %{"model" => "mac", "block" => "board"}}} = Chat.keep(pin, nil)
+
+      tree = [%{"type" => "heading", "props" => %{"text" => "PRs"}}]
+      drawn = %{"request" => "my PRs", "model" => "large", "text" => "Here.", "tree" => tree}
+      assert {:ok, %{"widget" => %{"block" => "answer", "answer" => %{"tree" => ^tree}}}} = Chat.keep(drawn, nil)
+
+      assert {:error, _} = Chat.keep(%{}, nil)
+      assert {:error, _} = Chat.keep("x", nil)
+    end
+
     test "with no small model and no large one, it says so" do
       assert {:error, why} = Chat.say("write me a poem")
       assert why =~ "large model"

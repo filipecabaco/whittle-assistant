@@ -345,8 +345,7 @@ defmodule WhittleAssistant.Server do
   post "/api/widgets" do
     keyed(conn, fn ->
       case conn.body_params do
-        %{"model" => "large", "tree" => _} = what -> Chat.pin_answer(what, what["panel"])
-        %{"request" => request, "model" => model} when is_binary(model) -> Chat.pin(request, model, conn.body_params["panel"])
+        %{"request" => _, "model" => model} = what when is_binary(model) -> Chat.keep(what, what["panel"])
         %{"request" => request} -> Chat.say("/widget " <> to_string(request), [], conn.body_params["panel"])
         _ -> {:error, "Say what the widget is for."}
       end

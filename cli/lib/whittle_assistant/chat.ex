@@ -91,6 +91,14 @@ defmodule WhittleAssistant.Chat do
     end)
   end
 
+  @doc """
+  Keeps a reply as a widget, from its `"pin"`: what was asked and the model that
+  answered, with what a large one said and drew.
+  """
+  def keep(%{"model" => "large", "tree" => _} = what, panel), do: pin_answer(what, panel)
+  def keep(%{} = what, panel), do: pin(what["request"], what["model"], panel)
+  def keep(_, _), do: {:error, "Say what to pin: a request and the model that answered it."}
+
   @doc "Pins an answer to a panel (the first, with none): a widget that asks `model` for `request`."
   def pin(request, model, panel \\ nil)
 

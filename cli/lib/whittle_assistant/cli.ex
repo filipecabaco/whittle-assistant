@@ -57,8 +57,10 @@ defmodule WhittleAssistant.CLI do
         --plain                         keep the block's look, rather than design a board's
         --panel ID                      which panel it goes on (the first, without it)
         --json                          print the widget as JSON
+    whittle-assistant widget pin              keep an answer from the chat: the "pin" in what chat --json prints,
+                                        on stdin (--panel ID, --json)
     whittle-assistant widget list [--json]    every widget, panel by panel, in order (--panel ID: one panel)
-    whittle-assistant widget run NAME --json  ask a widget's model once, as the panel would (Raycast uses it)
+    whittle-assistant widget run NAME --json  ask a widget's model once, as the panel would
     whittle-assistant widget open NAME        open a widget on a page of its own
     whittle-assistant widget size NAME SIZE   columns x rows on its panel, such as 3x2 (1-6 by 1-3),
                                         or small (2x1), medium (3x1), wide (6x1), tall (3x2), large (6x2)
@@ -108,7 +110,7 @@ defmodule WhittleAssistant.CLI do
 
         {:ok,
          """
-         Raycast will ask to import Whittle. Then, for the widgets, run Manage Widgets in Raycast.
+         Raycast will ask to import Whittle.
          If nothing opens, run Import Extension in Raycast and choose:
            #{WhittleAssistant.raycast()}
          Raycast keeps its own copy. To update it: #{WhittleAssistant.install()}\
@@ -315,7 +317,7 @@ defmodule WhittleAssistant.CLI do
   defp micro(["check", file]),
     do: with({:ok, view} <- tree(file), :ok <- WhittleAssistant.Kit.check(view), do: {:ok, "It's a view the kit can draw."})
 
-  # Once, as the panel would: what Raycast's widgets show. Nothing that changes anything runs without --yes.
+  # Once, as the panel would. Nothing that changes anything runs without --yes.
   defp micro(["run", name | rest]) do
     case OptionParser.parse(rest, strict: [json: :boolean, input: :string]) do
       {opts, [], []} ->
@@ -325,6 +327,17 @@ defmodule WhittleAssistant.CLI do
 
       _ ->
         {:error, "Try: whittle-assistant widget run NAME --json"}
+    end
+  end
+
+  defp micro(["pin" | rest]) do
+    with {opts, [], []} <- OptionParser.parse(rest, strict: [json: :boolean, panel: :string]),
+         {:ok, what} <- tree("-"),
+         {:ok, reply} <- Chat.keep(what, opts[:panel]) do
+      {:ok, if(opts[:json], do: JSON.encode!(reply), else: reply["text"])}
+    else
+      {:error, why} -> {:error, why}
+      _ -> {:error, "Try: whittle-assistant widget pin --json, with the pin on stdin"}
     end
   end
 

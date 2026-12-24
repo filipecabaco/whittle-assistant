@@ -1,7 +1,7 @@
 defmodule WhittleAssistant.Once do
   @moduledoc """
   Runs the same thing once at a time while the assistant serves. A board can be
-  open in the app, a browser tab and a Raycast widget at once, each asking every
+  open in the app and a browser tab at once, each asking every
   so often: a run that asks exactly what one already running asks waits for that
   one's answer rather than starting `whittle` again.
 

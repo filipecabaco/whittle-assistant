@@ -204,7 +204,7 @@ whittle-assistant widget list</pre>
       <div class="wrap split">
         <div class="head">
           <h2>Raycast.</h2>
-          <p>The extension is a way into the assistant from the launcher: ask, see your widgets, make one, or put one in a Raycast widget. It's plain JavaScript, so it needs no Node or npm, and the installer has Raycast import it.</p>
+          <p>The extension is a way into the assistant from the launcher: ask, see the answer as a widget, and press Return to add it to the assistant. It's plain JavaScript, so it needs no Node or npm, and the installer has Raycast import it.</p>
         </div>
         <div class="list">
           <%= if @commands != [] do %>
@@ -214,18 +214,6 @@ whittle-assistant widget list</pre>
               <dl class="tools">
                 <%= for c <- @commands do %>
                 <dt><code><%= Site.h(c["title"]) %></code></dt><dd><%= Site.h(c["description"]) %></dd>
-                <% end %>
-              </dl>
-            </div>
-          </article>
-          <% end %>
-          <%= if @widgets != [] do %>
-          <article class="item">
-            <div class="item-name"><h3>Widgets</h3><p>Added with Manage Widgets</p></div>
-            <div class="item-body">
-              <dl class="tools">
-                <%= for w <- @widgets do %>
-                <dt><code><%= Site.h(w["title"]) %></code></dt><dd><%= Site.h(w["description"]) %></dd>
                 <% end %>
               </dl>
             </div>
@@ -250,8 +238,7 @@ whittle-assistant widget list</pre>
                 <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it. Not listed as stable yet.</dd>
                 <dt><code>add</code></dt><dd>Adds <code>models/assistant.json</code>, once, when you agree to it in the terminal. The chat arranges panels with it.</dd>
                 <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
-                <dt><code>clean --json</code></dt><dd>The text on stdin, with private things hidden.</dd>
-                <dt><code>retro --json</code></dt><dd>Requests no model was right for. <code>retro teach</code>, <code>retro new</code> and <code>retro forget</code> act on them.</dd>
+                <dt><code>retro --json</code></dt><dd>Requests no model was right for. <code>retro forget</code> drops them.</dd>
               </dl>
             </div>
           </article>

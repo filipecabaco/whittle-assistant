@@ -1,7 +1,7 @@
 {
   "name": "whittle",
   "title": "Whittle Assistant",
-  "description": "Ask Whittle Assistant, make widgets and show them in Raycast. The models run on this Mac.",
+  "description": "Ask Whittle Assistant, and add its answers to it as widgets. The models run on this Mac.",
   "icon": "whittle.png",
   "author": "whittle",
   "platforms": [
@@ -13,15 +13,9 @@
   "license": "MIT",
   "commands": [
     {
-      "name": "open",
-      "title": "Open Assistant",
-      "description": "Open Whittle Assistant: its app if it's installed, otherwise the browser.",
-      "mode": "no-view"
-    },
-    {
       "name": "ask",
       "title": "Ask Whittle",
-      "description": "Ask the assistant. A small model on this Mac answers, or Whittle's large model when none takes it.",
+      "description": "Ask, and get a widget you can add to Whittle Assistant. A small model on this Mac answers, or Whittle's large model when none takes it.",
       "mode": "view",
       "arguments": [
         {
@@ -31,103 +25,6 @@
           "required": false
         }
       ]
-    },
-    {
-      "name": "apps",
-      "title": "Widgets",
-      "description": "The assistant's widgets. Open one, put it in a Raycast widget, or describe a new one.",
-      "mode": "view"
-    },
-    {
-      "name": "make-widget",
-      "title": "Make a Widget",
-      "description": "Describe it, and the assistant makes a widget for its panel. It can show in Raycast too.",
-      "mode": "view",
-      "arguments": [
-        {
-          "name": "request",
-          "type": "text",
-          "placeholder": "battery and disk",
-          "required": false
-        },
-        {
-          "name": "slot",
-          "type": "dropdown",
-          "placeholder": "In Raycast",
-          "required": false,
-          "data": [
-            {
-              "title": "Assistant 1",
-              "value": "1"
-            },
-            {
-              "title": "Assistant 2",
-              "value": "2"
-            },
-            {
-              "title": "Assistant 3",
-              "value": "3"
-            },
-            {
-              "title": "Assistant 4",
-              "value": "4"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "control",
-      "title": "Run a Command",
-      "description": "Ask about or control Docker, Kubernetes, git, GitHub, Linear, Supabase, Bluetooth or this Mac.",
-      "mode": "view",
-      "arguments": [
-        {
-          "name": "request",
-          "type": "text",
-          "placeholder": "which containers are running",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "missed",
-      "title": "Missed Requests",
-      "description": "What no model was right for. Teach one, or start a new one.",
-      "mode": "view"
-    },
-    {
-      "name": "clean",
-      "title": "Clean Clipboard",
-      "description": "Hide names, secrets and numbers in what you copied, before you paste it somewhere else.",
-      "mode": "view"
-    }
-  ],
-  "widgets": [
-    {
-      "name": "recent",
-      "title": "Recent Answers",
-      "description": "Your last answers from Whittle. Click one to copy it."
-    },
-    {
-      "name": "slot-1",
-      "title": "Assistant 1",
-      "description": "Shows one of the assistant's widgets. Fill it with Make a Widget, or from Widgets."
-    },
-    {
-      "name": "slot-2",
-      "title": "Assistant 2",
-      "description": "Shows one of the assistant's widgets. Fill it with Make a Widget, or from Widgets."
-    },
-    {
-      "name": "slot-3",
-      "title": "Assistant 3",
-      "description": "Shows one of the assistant's widgets. Fill it with Make a Widget, or from Widgets."
-    },
-    {
-      "name": "slot-4",
-      "title": "Assistant 4",
-      "description": "Shows one of the assistant's widgets. Fill it with Make a Widget, or from Widgets."
     }
   ]
 }

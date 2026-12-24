@@ -202,17 +202,11 @@ mise run package                 # src-tauri/target/release/bundle/macos/Whittle
 
 `raycast/` is a Raycast extension, and a way into the assistant from the launcher. It's plain JavaScript that Raycast runs as it is, so it needs no Node, npm or compile step.
 
-Its commands:
+It has one command, **Ask Whittle**: the chat, in Raycast. The answer is drawn as the widget the assistant would show, and Return adds it to the first panel of Whittle Assistant. Rows can also be opened one by one (Show Rows), and you can copy the answer, reply, or show the assistant. If you pick a model or a file, the request goes straight to `whittle run`, since the chat takes neither; an answer about a file can't be added, as a widget can't keep the file.
 
-- **Open Assistant** runs `whittle-assistant open`.
-- **Ask Whittle** is the chat, in Raycast. You can pin an answer to the panel, reply, or carry on in the assistant. If you pick a model or a file, the request goes straight to `whittle run`, since the chat takes neither.
-- **Widgets** lists every panel's widgets, with the panel each is on. Show one in the assistant, open it on its own page, put it in a Raycast widget, or remove it. Typing a description and pressing Return makes a new one.
-- **Make a Widget** makes a widget on the panel, and can also put it in one of the four Raycast widgets.
-- **Run a Command**, **Missed Requests** and **Clean Clipboard** still go straight to Whittle.
+Raycast draws no HTML, so `raycast/widget.js` draws the kit's components as an SVG, in the kit's colours. A component added to `cli/priv/kit/kit.js` needs drawing there too; the extension's check says when one is missing. Buttons and fields are left out.
 
-Its widgets are Recent Answers, plus Assistant 1 to 4. Each of the four shows the answer of a panel widget you put there. A board runs again as often as it does on the panel, and a widget in Raycast never agrees to a change.
-
-When the assistant is running, the extension uses its API at 127.0.0.1:4749, with the key from `~/.local/share/whittle-assistant/key`. When it isn't, the extension runs `whittle-assistant chat --json`, `widget make --json` or `widget run NAME --json` instead. The extension keeps the name `whittle`, so Raycast updates it in place. What used to be in Whittle's own widget slots (`whittle widget`) doesn't carry over.
+When the assistant is running, the extension uses its API at 127.0.0.1:4749, with the key from `~/.local/share/whittle-assistant/key`. When it isn't, the extension runs `whittle-assistant chat --json`, `widget run NAME --json` or `widget pin --json` instead. The extension keeps the name `whittle`, so Raycast updates it in place.
 
 To work on it, install it from a clone instead:
 
@@ -222,7 +216,7 @@ elixir install.exs
 
 That checks the extension, checks that Whittle answers, then has Raycast import `raycast/` from the clone through its import-extension link. Run it again after changing anything. `elixir install.exs --dry-run` does the checks and prints the link without opening Raycast.
 
-To check the extension alone (every command and widget has its file, each file parses with `node --check` if Node is installed, and no file names a host other than 127.0.0.1, where `whittle serve` and the assistant listen):
+To check the extension alone (every command has its file, every component the kit shows is drawn, each file parses with `node --check` if Node is installed, and no file names a host other than 127.0.0.1, where the assistant listens):
 
 ```sh
 elixir scripts/check-raycast.exs
@@ -232,11 +226,11 @@ elixir scripts/check-raycast.exs
 
 `whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. Whittle's README doesn't list `--why --json` as stable yet. The Whittle page also uses `check`, `stats`, `retro`, `rules`, `large`, `search`, `memory` and `add` with `--json`, `settings --rows --json`, and the commands its changes show.
 
-The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`), `list --json`, `clean --json` (text on stdin), `retro --json`, `retro teach`, `retro forget`, and `retro new`. Whittle's README documents these as stable for apps. From the assistant it uses `whittle-assistant open`, `chat --json` and `widget list|make|run|remove|open`, and `/health`, `/api/chat`, `/api/panel` (every widget, with its panel), `/api/widgets`, `/api/widgets/NAME/run` and `DELETE /api/widgets/NAME`. `scripts/check-raycast.exs` makes sure it reaches only 127.0.0.1:4748 and 127.0.0.1:4749, and starts only `whittle` and `whittle-assistant`.
+The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`) and `list --json`. Whittle's README documents these as stable for apps. From the assistant it uses `whittle-assistant open`, `chat --json` and `widget run|pin`, and `/health`, `/api/chat`, `/api/widgets` and `/api/widgets/NAME/run`. `scripts/check-raycast.exs` makes sure it reaches only 127.0.0.1:4749, and starts only `whittle` and `whittle-assistant`.
 
 ## The website
 
-`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast commands and widgets it lists are read from `raycast/package.json`. `docs/` isn't committed. The site shares Whittle's design (Whittle's `DESIGN.md`).
+`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast commands it lists are read from `raycast/package.json`. `docs/` isn't committed. The site shares Whittle's design (Whittle's `DESIGN.md`).
 
 ## CI
 

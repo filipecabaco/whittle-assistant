@@ -300,7 +300,7 @@
         // Text that's selected, or being typed, keeps the system's menu, with Copy and Look Up.
         if (e.target.closest("input, textarea") || String(getSelection())) return;
         e.preventDefault();
-        widgetMenu(w, n, e.clientX, e.clientY);
+        widgetMenu(w, n, e.clientX, e.clientY, e.target.closest("a.k-link"));
       });
     }
     return n;
@@ -463,11 +463,12 @@
   }
 
   // Everything a widget can do, without going into edit mode.
-  function widgetMenu(w, n, x, y) {
+  function widgetMenu(w, n, x, y, link) {
     const names = Object.entries(sizes?.named || {});
     const others = panels.filter((p) => p.id !== panel.id);
     n.classList.add("a-menu-open");
     WhittleKit.menu([
+      ...(link ? [...WhittleKit.linkItems(link), "-"] : []),
       { heading: `Answered by ${w.model === "large" ? "the large model" : w.model}` },
       w.block === "board" && { label: "Refresh", act: () => mounted.get(w.name)?.run({ fresh: true }) },
       { label: "Open", act: () => location.assign(`/w/${encodeURIComponent(w.name)}`) },
@@ -1022,7 +1023,7 @@
     if (who === "you") {
       n.append(el("p", "a-bubble", reply));
     } else {
-      if (reply.text) n.append(reply.model === "large" ? words(reply.text) : el("p", "a-words", reply.text));
+      if (reply.text) n.append(reply.model === "large" ? words(reply.text) : WhittleKit.linked(el("p", "a-words"), reply.text));
       if (Array.isArray(reply.view) && reply.view.length) {
         const body = el("div", "k-root");
         n.append(body);

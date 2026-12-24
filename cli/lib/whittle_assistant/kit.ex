@@ -406,7 +406,7 @@ defmodule WhittleAssistant.Kit do
       example: %{"type" => "accordion", "props" => %{"title" => "Details"}, "children" => ["Hidden until opened."]}
     },
     "markdown" => %{
-      about: "Markdown: headings, lists, bold, italic, code. Links are shown as text.",
+      about: "Markdown: headings, lists, bold, italic, code and links, which open in the browser.",
       props: %{"text" => :string},
       children: false,
       example: %{"type" => "markdown", "props" => %{"text" => "## Today\n- **Two** pull requests\n- `mix test` passes"}}
@@ -490,6 +490,7 @@ defmodule WhittleAssistant.Kit do
     - numbers over time: chart line or area. Comparing things: chart rank. Parts of a whole: parts. Something per day: heatmap.
     - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
     - prose: text or markdown. A time somewhere: clock. Time left: countdown.
+    A row with a `url` is opened from its title, in a table, list, kanban or timeline: keep `url` in the row, and give it no column. An address in text is a link too.
     Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
     """
   end

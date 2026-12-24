@@ -456,7 +456,7 @@ defmodule WhittleAssistant.Widgets do
     with {:ok, body} <- File.read(file), {:ok, %{"name" => _, "block" => block} = app} when block in @blocks <- JSON.decode(body) do
       # An app made before views, or one whose view was edited by hand into something the kit can't draw, gets its block's.
       case app["view"] && Kit.check(app["view"]) do
-        :ok -> {:ok, Map.update!(app, "view", &readings/1)}
+        :ok -> {:ok, Map.update!(app, "view", &(&1 |> readings() |> Design.untabbed()))}
         _ -> {:ok, Map.put(app, "view", Kit.view(block, app))}
       end
     else

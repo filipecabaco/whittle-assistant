@@ -49,7 +49,11 @@ Everything is kept in `~/.local/share/whittle-assistant` (`WHITTLE_ASSISTANT_HOM
 
 ## Panels
 
-A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the rail lists them all, with New panel at the end. Press Edit to rename a panel or remove it, and to arrange its widgets: drag one, or use Earlier and Later. Set how many of the panel's 6 columns and up to 3 rows it takes and how often it asks again, move it to another panel, hide it, remove it, or press Change in chat to change how it looks. Removing a panel doesn't remove its widgets: they move to the first panel. From a terminal:
+A panel is a named set of widgets, such as "My Machine", "Docker" or "Work", each asking one of Whittle's models. `whittle-assistant open` shows the first, and the sidebar lists them all, with New panel at the end.
+
+On a Mac, drag a widget to move it, at any time: the others make room as you go, and Escape puts it back. Drop it on a panel in the sidebar to move it there. Drag its bottom right corner to resize it. Right-click it, or press its … button, to refresh it, resize it, change it in the chat, hide it or remove it.
+
+Press Edit to rename a panel or remove it, and to set the rest: how many of the panel's 6 columns and up to 3 rows it takes and how often it asks again. Earlier and Later move a widget without dragging, and Change in chat changes how it looks. Removing a panel doesn't remove its widgets: they move to the first panel. From a terminal:
 
 ```sh
 whittle-assistant panel                         # every panel
@@ -93,11 +97,11 @@ The assistant asks it only when a message says panel, dashboard or widget, or na
 
 ## Looking after Whittle
 
-**Whittle**, at the foot of the rail (or http://127.0.0.1:4749/whittle), shows what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, every setting, what it missed, its learned rules and what agents remember.
+The sidebar's **Whittle** part (or http://127.0.0.1:4749/whittle) shows what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. **Settings** (⌘, in the Mac app, or http://127.0.0.1:4749/settings) has the theme, every Whittle setting, and the commands that are always allowed.
 
 From there you can change the settings the TUI changes, add and remove shared models, choose the default large model and its effort, unload the models, and forget missed requests, rules and memories. Each change shows what it will do and the command first, and runs only when you say yes. The server has a fixed list of these actions and checks their arguments; the chat and the models can't run them. Downloads and teaching aren't run from the page: it shows the command. A model with a lab is only added in a terminal.
 
-It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory` and `add`). With an older one, each part says to update. The iPhone app doesn't show the page.
+It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory` and `add`). With an older one, each part says to update. The iPhone app doesn't show these pages.
 
 ## Widgets
 
@@ -148,11 +152,11 @@ The chat is kept in `chat.json` in the assistant's folder, readable only by you.
 
 A widget shows only what was drawn. If the large model answers in words alone, or with a part the widget can't draw, it's asked once more. If it still draws nothing, the table is built from the JSON its last command printed.
 
-The Memory tab of the Whittle page shows what agents on this Mac remember, by day, with filters for effort and kind and what each follows on from.
+Memory, in the sidebar, shows what agents on this Mac remember, by day, with filters for effort and kind and what each follows on from.
 
 ### Tools in the chat
 
-The large model can use Whittle's small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. What is always allowed is listed on the Whittle page under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
+The large model can use Whittle's small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. What is always allowed is listed in Settings under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
 
 ### Components and themes
 
@@ -167,7 +171,7 @@ whittle-assistant widget check tree.json                 # check a tree without 
 
 A tree is data, never code: the assistant checks every type, prop and path before keeping it, and the page draws text as text. Every widget's tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
 
-Pages follow the Mac's light or dark setting. The `theme` component switches between System, Light and Dark, and the browser keeps the choice.
+Pages follow the Mac's light or dark setting. Settings, or the `theme` component, switches between System, Light and Dark, and the browser keeps the choice. On a Mac the pages use the system's type, colours and controls (`cli/priv/kit/mac.css`); in the iPhone app, and in a narrow window, they keep Whittle's own (`kit.css`).
 
 ### The server
 
@@ -178,6 +182,8 @@ When a command would change something, the widget shows what would run, and runs
 ## The Mac app
 
 `app/` is Whittle Assistant as a Mac app. It's a window made with [ex_tauri](https://github.com/filipecabaco/ex_tauri), and behind it runs the same server as `whittle-assistant serve`, packed by Ampoule. The window has a port of its own, and the server also listens on 4749 so Raycast and the command find it. If `whittle-assistant serve` already has 4749, the app keeps to its own port and leaves serve's key alone. Closing the window stops the server.
+
+The sidebar is Liquid Glass on macOS 26 and the usual sidebar material before that, and controls take the accent colour picked in System Settings. The menu bar has the commands and their shortcuts, such as ⌘N for a new widget, ⌘K for the chat, ⌘E to edit the panel, ⌘R to refresh it and ⌘1 to ⌘9 for the panels.
 
 When the app is installed, `whittle-assistant open` opens it. Otherwise, and with `--browser`, it opens the browser.
 

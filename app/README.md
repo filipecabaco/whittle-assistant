@@ -55,6 +55,13 @@ Releases are packed on Linux, which can't build the window, so `scripts/pack-app
 - `ampoule.toml`: what the packed backend may do: use your home, run `whittle` and `/usr/bin/open`.
 - `src-tauri/`: the window. `src/main.rs` came from ex_tauri's template, trimmed to what this app uses: no Windows, Burrito, tray, notifications or launch token. It adds `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to the backend's PATH, since an app opened from the Finder gets only the system's.
 
+- `src-tauri/src/mac.rs`: what makes it a Mac window: the menu bar, the Settings window, the glass behind the sidebar, the accent colour, and remembering where the window was. The glass is AppKit's `NSGlassEffectView`, since Tauri has only the older materials; before macOS 26 the window uses the sidebar material from `tauri.conf.json`. The web view is see-through so that shows, which needs `macOSPrivateApi`, so this app couldn't go in the App Store.
+- `src-tauri/capabilities/theme.json`: the one thing the pages may ask of the window, to be light or dark.
+
+While the backend starts, the window shows Whittle's mark, pulsing. That page is the `data:` address in `tauri.conf.json`, as base64. Tauri doesn't escape it, so it can't have a `#`, `%` or `?` in it: colours are `rgb()` and heights `vh`. The window stays hidden until that page is drawn, and the glass until the sidebar comes.
+
+A menu item calls `WhittleMenu(name)` in the page, and `cli/priv/kit/kit.js` runs the command registered under that name. The look is in `cli/priv/kit/mac.css`.
+
 The icons in `src-tauri/icons` come from Whittle's `site/assets/brand/app-icon.svg`, drawn at 824 pixels with rounded corners on a 1024 pixel canvas, as macOS icons are:
 
 ```sh

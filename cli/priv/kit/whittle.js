@@ -7,7 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const { el } = WhittleKit;
   const { key } = JSON.parse($("kit-data").textContent).whittle;
-  const TABS = ["overview", "models", "large", "settings", "missed", "memory", "commands"];
+  // The parts this page has: Whittle's, or the settings.
+  const TABS = [...document.querySelectorAll(".w-tabs [data-tab]")].map((b) => b.dataset.tab);
   let tab = TABS[0];
   let turn = 0;
   // What's typed stays while a section is read again.
@@ -262,16 +263,36 @@
   function settings({ settings }) {
     if (settings.error) return [bad(settings)];
     if (!settings.rows) return [bad({ error: "This needs a newer Whittle. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh" })];
-    const rows = settings.rows.map((s) => row(
-      node("div", "", text("strong", "", s.name), text("p", "w-value", s.value), text("p", "w-muted", s.about), command(s.command)),
-      control(s, settings)));
-    return [card(null, list(rows, "No settings."))];
+    // A control says what's set. Without one, the value and the command that changes it do.
+    const rows = settings.rows.map((s) => {
+      const fixed = !ACTIONS[s.key] || s.kind === "fixed";
+      return row(
+        node("div", "", text("strong", "", s.name), (fixed || s.key === "websearch") && text("p", "w-value", s.value), text("p", "w-muted", s.about), fixed && command(s.command)),
+        control(s, settings));
+    });
+    return [card("Appearance", list([appearance()], "")), card("Whittle", list(rows, "No settings."))];
+  }
+
+  // How the assistant looks. It's this page's own, so nothing is asked first.
+  function appearance() {
+    const pick = select("Theme", [["System", "system"], ["Light", "light"], ["Dark", "dark"]], WhittleKit.theme.get(), (value, s) => {
+      WhittleKit.theme.set(value);
+      s.value = value;
+    });
+    return row(node("div", "", text("strong", "", "Theme"), text("p", "w-muted", "System follows the Mac's light or dark appearance.")), pick);
   }
 
   function control(s, settings) {
     const action = ACTIONS[s.key];
     if (!action || s.kind === "fixed") return badge("in a terminal", "outline");
-    if (s.kind === "toggle") return button(s.on ? "Turn off" : "Turn on", "outline", (e) => ask({ do: action, on: !s.on }, e.target), `Turn ${s.name} ${s.on ? "off" : "on"}`);
+    if (s.kind === "toggle") {
+      // It moves once the change is agreed to and made: the section is drawn again then.
+      const sw = button("", "k-switch", (e) => ask({ do: action, on: !s.on }, e.currentTarget), s.name);
+      sw.className = "k-switch";
+      sw.setAttribute("role", "switch");
+      sw.setAttribute("aria-checked", String(!!s.on));
+      return sw;
+    }
     const extra = s.key === "large_effort" ? { name: settings.large.default } : {};
     const send = (value) => ask({ do: action, value, ...extra });
     if (s.key === "websearch") {
@@ -414,6 +435,11 @@
     document.querySelectorAll("[data-tab]").forEach((b) => {
       if (b.closest(".w-tabs")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
     });
+    // On a Mac each of Whittle's parts is in the sidebar, and the title says which one this is.
+    document.querySelectorAll(".a-rail [data-part]").forEach((a) => {
+      if (a.dataset.part === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    if (byRail) { $("w-title").textContent = $(`tab-${tab}`).textContent; $("w-sub").textContent = "Whittle"; }
     const body = $("w-body");
     body.setAttribute("aria-labelledby", `tab-${tab}`);
     body.replaceChildren(node("div", "k-skeleton", el("span"), el("span"), el("span")));
@@ -428,6 +454,9 @@
     if (mine === turn) body.replaceChildren(node("div", "w-stack", ...drawn));
   }
 
+  const byRail = document.documentElement.classList.contains("mac") && !!document.querySelector(".w-by-rail");
+  // Settings and Commands were parts of this page once; links to them still work.
+  if (location.pathname === "/whittle" && ["#settings", "#commands"].includes(location.hash)) location.replace(`/settings${location.hash}`);
   const from = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : TABS[0]);
   document.querySelectorAll(".w-tabs [data-tab]").forEach((b) => (b.onclick = () => { location.hash = b.dataset.tab; }));
   window.addEventListener("hashchange", () => { note(""); show(from()); });

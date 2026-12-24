@@ -1,45 +1,45 @@
 /* whittle-assistant's kit: shadcn/ui-style tokens on Whittle's palette (DESIGN.md).
-   Light is ash, dark is walnut. data-theme on <html> picks one;
+   data-theme on <html> picks one;
    without it, the system's setting does. */
 :root {
-  --background: #F7F6F3; --foreground: #1E1B16;
-  --card: #FFFFFF; --card-foreground: #1E1B16;
-  --muted: #EFEDE8; --muted-foreground: #5F5B53;
-  --accent: #ECE9E3; --accent-foreground: #1E1B16;
-  --border: #DEDAD1; --input: #D5D0C6; --ring: #1F45E0;
-  --primary: #1F45E0; --primary-foreground: #FFFFFF;
-  --secondary: #EFEDE8; --secondary-foreground: #1E1B16;
+  --background: #F5F5F7; --foreground: #1D1D1F;
+  --card: #FFFFFF; --card-foreground: #1D1D1F;
+  --muted: #EDEDF0; --muted-foreground: #63636A;
+  --accent: #E8E8ED; --accent-foreground: #1D1D1F;
+  --border: #D9D9DE; --input: #CFCFD5; --ring: #0071E3;
+  --primary: #0071E3; --primary-foreground: #FFFFFF;
+  --secondary: #EDEDF0; --secondary-foreground: #1D1D1F;
   --destructive: #B42318; --destructive-foreground: #FFFFFF;
-  --success: #1F7A3A; --warning: #9A6700; --danger: #B42318; --info: #1F45E0;
+  --success: #1F7A3A; --warning: #9A6700; --danger: #B42318; --info: #0066CC;
   /* Parts of a whole, in this order; checked for colour blindness on each card. */
   --s1: #1F45E0; --s2: #F47230; --s3: #00B894; --s4: #F2A600; --s5: #EE7FAC;
   --radius: 8px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --background: #17130F; --foreground: #F1E8D6;
-  --card: #221B14; --card-foreground: #F1E8D6;
-  --muted: #2E251B; --muted-foreground: #B9AA90;
-  --accent: #382E22; --accent-foreground: #F1E8D6;
-  --border: #3A3024; --input: #4A3E2F; --ring: #7D97FF;
-  --primary: #7D97FF; --primary-foreground: #17130F;
-  --secondary: #2E251B; --secondary-foreground: #F1E8D6;
-  --destructive: #FF8A80; --destructive-foreground: #17130F;
-  --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #7D97FF;
+  --background: #161617; --foreground: #F5F5F7;
+  --card: #232326; --card-foreground: #F5F5F7;
+  --muted: #2E2E32; --muted-foreground: #A1A1A8;
+  --accent: #38383C; --accent-foreground: #F5F5F7;
+  --border: #3A3A3E; --input: #4A4A50; --ring: #5AA9FF;
+  --primary: #5AA9FF; --primary-foreground: #161617;
+  --secondary: #2E2E32; --secondary-foreground: #F5F5F7;
+  --destructive: #FF8A80; --destructive-foreground: #161617;
+  --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #5AA9FF;
   --s1: #338CED; --s2: #E76624; --s3: #00A888; --s4: #D28E05; --s5: #E24D8B;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --background: #17130F; --foreground: #F1E8D6;
-    --card: #221B14; --card-foreground: #F1E8D6;
-    --muted: #2E251B; --muted-foreground: #B9AA90;
-    --accent: #382E22; --accent-foreground: #F1E8D6;
-    --border: #3A3024; --input: #4A3E2F; --ring: #7D97FF;
-    --primary: #7D97FF; --primary-foreground: #17130F;
-    --secondary: #2E251B; --secondary-foreground: #F1E8D6;
-    --destructive: #FF8A80; --destructive-foreground: #17130F;
-    --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #7D97FF;
+    --background: #161617; --foreground: #F5F5F7;
+    --card: #232326; --card-foreground: #F5F5F7;
+    --muted: #2E2E32; --muted-foreground: #A1A1A8;
+    --accent: #38383C; --accent-foreground: #F5F5F7;
+    --border: #3A3A3E; --input: #4A4A50; --ring: #5AA9FF;
+    --primary: #5AA9FF; --primary-foreground: #161617;
+    --secondary: #2E2E32; --secondary-foreground: #F5F5F7;
+    --destructive: #FF8A80; --destructive-foreground: #161617;
+    --success: #7BD88F; --warning: #F2C14E; --danger: #FF8A80; --info: #5AA9FF;
   --s1: #338CED; --s2: #E76624; --s3: #00A888; --s4: #D28E05; --s5: #E24D8B;
     color-scheme: dark;
   }
@@ -156,6 +156,13 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-button:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: no-preference) { .k-button { transition: filter .15s, background .15s; } .k-button:hover:not(:disabled) { filter: brightness(1.07); } .k-button.ghost:hover:not(:disabled), .k-button.outline:hover:not(:disabled) { background: var(--muted); filter: none; } }
 
+/* On or off, now. */
+.k-switch { position: relative; flex: none; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 45%, transparent); cursor: pointer; }
+.k-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.k-switch[aria-checked="true"] { background: var(--primary); }
+.k-switch[aria-checked="true"]::after { left: 18px; }
+.k-switch:disabled { opacity: .5; }
+
 /* The theme switch */
 .k-theme { display: inline-flex; padding: 3px; gap: 2px; background: var(--muted); border-radius: 999px; }
 .k-theme button { border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
@@ -225,6 +232,11 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-rename { font-family: inherit; font-size: 14px; }
 .a-title-field { flex: 1 1 100%; margin: 0 6px 6px; font-family: inherit; font-size: 14px; }
 .a-rail-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.a-titlebar { display: contents; }
+.a-tool, .a-mac-icon { display: none; }
+/* Room for everything on a short screen: the middle of the rail scrolls. */
+.a-rail-scroll { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.a-rail-scroll .a-panels { flex: none; overflow: visible; }
 .a-rail-theme .k-theme { width: 100%; justify-content: space-between; background: color-mix(in srgb, var(--rail-active) 70%, transparent); }
 .a-rail-theme .k-theme button { flex: 1; }
 
@@ -254,6 +266,8 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-widget .k-stat { padding: 0; border: 0; background: transparent; container-type: inline-size; }
 /* A value stays on one line, and gets smaller in a narrow widget rather than wrapping. */
 .a-widget .k-stat-value { font-size: clamp(15px, 10cqi, 26px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+/* An answer in words, not a figure: smaller, and it wraps. */
+.k-stat-value.words, .a-widget .k-stat-value.words { font-size: 16px; line-height: 1.3; letter-spacing: 0; white-space: normal; }
 .a-new { outline-color: var(--primary); }
 .a-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: -4px -6px 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .a-tools .k-button { padding: 5px 8px; font-size: 13px; font-weight: 500; }
@@ -310,7 +324,8 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-app { grid-template-columns: 1fr; }
   .a-rail { position: fixed; inset: auto 0 0 0; z-index: 5; height: auto; flex-direction: row; justify-content: flex-start; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
   .a-brand, .a-rail-theme, .a-rail-label, .a-add-form, #add-panel { display: none; }
-  .a-rail-end { margin: 0; display: contents; }
+  .a-rail-end, .a-rail-scroll { margin: 0; display: contents; }
+  .a-parts-label, .a-parts { display: none; }
   .a-nav { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-width: 68px; min-height: 52px; font-size: 11px; white-space: nowrap; }
   .a-panels { display: contents; }
   .a-panels li { display: flex; flex: 1 0 auto; }

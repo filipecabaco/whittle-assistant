@@ -1,7 +1,7 @@
 // The Mac app's window. It came from ex_tauri's template; the parts this app
 // doesn't use (Windows, Burrito, the tray, notifications, desktop commands from
 // the backend, the launch token) are left out.
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::webview::PageLoadEvent;
 use tauri::Manager;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -11,6 +11,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+mod mac;
 
 const APP_NAME: &str = "Whittle Assistant";
 const SIDECAR: &str = "whittle_assistant_app";
@@ -36,6 +38,9 @@ static RESTARTS: AtomicU32 = AtomicU32::new(0);
 // The quit sequence runs once, and the exit it ends with is let through.
 static QUIT_STARTED: AtomicBool = AtomicBool::new(false);
 static EXIT_READY: AtomicBool = AtomicBool::new(false);
+
+// Set once the window's first page is drawn and the window shown.
+static WINDOW_SHOWN: AtomicBool = AtomicBool::new(false);
 
 static SIDECAR_PROCESS: Mutex<Option<SidecarProcess>> = Mutex::new(None);
 
@@ -96,32 +101,13 @@ fn main() {
                 .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
                 .build(),
         )
-        // Tauri v2 installs no default macOS menu, so Cmd+Q is unbound. A *custom*
-        // Quit item (not the predefined one, which terminates natively and bypasses
-        // on_menu_event) routes Cmd+Q through quit() so the backend is stopped
-        // before exit. The Edit submenu keeps copy/paste working.
-        .menu(|handle| {
-            let quit = MenuItem::with_id(handle, QUIT_ID, format!("Quit {}", APP_NAME), true, Some("CmdOrCtrl+Q"))?;
-            let app_menu = Submenu::with_items(handle, APP_NAME, true, &[&quit])?;
-            let edit_menu = Submenu::with_items(
-                handle,
-                "Edit",
-                true,
-                &[
-                    &PredefinedMenuItem::undo(handle, None)?,
-                    &PredefinedMenuItem::redo(handle, None)?,
-                    &PredefinedMenuItem::separator(handle)?,
-                    &PredefinedMenuItem::cut(handle, None)?,
-                    &PredefinedMenuItem::copy(handle, None)?,
-                    &PredefinedMenuItem::paste(handle, None)?,
-                    &PredefinedMenuItem::select_all(handle, None)?,
-                ],
-            )?;
-            Menu::with_items(handle, &[&app_menu, &edit_menu])
-        })
+        // Tauri v2 installs no default macOS menu, so Cmd+Q and copy and paste would be unbound.
+        .menu(mac::menu)
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("mac").js_init_script(mac::init_script()).build())
         .setup(|app| {
             let port = resolve_port();
             let handle = app.handle().clone();
+            mac::dress(&handle);
             // Everything after this runs on a worker thread. `setup` runs on the
             // main thread inside applicationDidFinishLaunching, so waiting for
             // the backend here froze the event loop until it bound its port — a
@@ -138,18 +124,35 @@ fn main() {
             });
             Ok(())
         })
+        // The window stays hidden until its first page is drawn, or it shows as a bare pane.
+        .on_page_load(|webview, payload| {
+            if webview.label() != "main" {
+                return;
+            }
+            match payload.event() {
+                // The page being left still covers the glass, so nothing flashes.
+                PageLoadEvent::Started if payload.url().scheme() == "http" => mac::show_glass(webview.app_handle()),
+                PageLoadEvent::Finished if !WINDOW_SHOWN.swap(true, Ordering::SeqCst) => show_main_window(webview.app_handle()),
+                _ => {}
+            }
+        })
         .on_menu_event(|app, event| {
-            if event.id().as_ref() == QUIT_ID {
+            let id = event.id().as_ref();
+            if id == QUIT_ID {
                 quit(app);
+            } else {
+                mac::chosen(app, id);
             }
         })
         .on_window_event(|window, event| {
-            // Closing the window quits the app.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+            match event {
+                // Closing the main window quits the app. Settings only closes.
+                tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                     api.prevent_close();
                     quit(window.app_handle());
                 }
+                tauri::WindowEvent::Focused(true) => mac::refresh_accent(window),
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
@@ -196,7 +199,7 @@ fn quit(app: &tauri::AppHandle) {
         return;
     }
 
-    if let Some(window) = app.get_webview_window("main") {
+    for window in app.webview_windows().values() {
         let _ = window.hide();
     }
 
@@ -618,6 +621,7 @@ fn navigate_main_window(app: &tauri::AppHandle, port: u16) {
     if let Some(window) = app.get_webview_window("main") {
         if let Ok(url) = format!("http://127.0.0.1:{}/", port).parse() {
             let _ = window.navigate(url);
+            mac::serving_on(port);
         }
     }
 }

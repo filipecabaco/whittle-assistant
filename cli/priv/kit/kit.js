@@ -4,6 +4,9 @@
   "use strict";
 
   // ---- Theme: system, light or dark, kept in this browser. ----
+  const html = document.documentElement;
+  const onMac = html.classList.contains("mac");
+  const inMacApp = onMac && html.classList.contains("in-app");
   const THEME_KEY = "whittle-assistant-theme";
   const theme = {
     get: () => localStorage.getItem(THEME_KEY) || "system",
@@ -16,6 +19,8 @@
       const choice = theme.get();
       if (choice === "system") document.documentElement.removeAttribute("data-theme");
       else document.documentElement.setAttribute("data-theme", choice);
+      // The Mac app's window follows: its sidebar and its own menus are the system's.
+      if (inMacApp) window.__TAURI_INTERNALS__?.invoke("plugin:window|set_theme", { value: choice === "system" ? null : choice })?.catch(() => {});
       document.querySelectorAll(".k-theme button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === choice)));
     },
   };
@@ -156,7 +161,15 @@
     kbd: (p) => el("kbd", "k-kbd", shown(p.text)),
     stat(p) {
       const n = el("div", "k-stat");
-      n.append(el("p", "k-stat-label", shown(p.label)), el("p", `k-stat-value ${p.tone && p.tone !== "default" ? "k-tone-" + p.tone : ""}`, shown(p.value ?? "–")));
+      n.append(el("p", "k-stat-label", shown(p.label)), el("p", `k-stat-value ${p.tone && p.tone !== "default" ? "k-tone-" + p.tone : ""}${shown(p.value ?? "").length > 16 ? " words" : ""}`, shown(p.value ?? "–")));
+      // A percentage is a part of a whole, so on a Mac a bar under it says how much.
+      if (onMac && /^\d+(\.\d+)?\s*%$/.test(shown(p.value))) {
+        const bar = el("span", "k-stat-bar");
+        const fill = el("span");
+        fill.style.width = `${fraction(p.value) * 100}%`;
+        bar.append(fill);
+        n.append(bar);
+      }
       if (p.change != null && shown(p.change) !== "") n.append(changed(p));
       if (Array.isArray(p.trend) && p.trend.length > 1) n.append(chart({ kind: "spark", data: p.trend, plain: true }));
       if (p.hint) n.append(el("p", "k-stat-hint", shown(p.hint)));
@@ -861,7 +874,7 @@
       }
       busy = false;
       if (reply.view && Array.isArray(reply.view.rows)) reply.view.rows = rowsOf(reply.view.rows);
-      set({ busy: false, result: reply, updated: new Date().toLocaleTimeString() });
+      set({ busy: false, result: reply, updated: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) });
       options.done?.(reply, state.updated);
     }
 
@@ -882,7 +895,93 @@
     return { run, set, stop: () => clearInterval(timer), state };
   }
 
-  window.WhittleKit = { mount, theme, el, components: C };
+  // ---- On a Mac: the sidebar, menus, and what the app's menu bar does. ----
+
+  function toggleSidebar() {
+    const hidden = html.classList.toggle("no-rail");
+    try { hidden ? localStorage.setItem("whittle-assistant-sidebar", "hidden") : localStorage.removeItem("whittle-assistant-sidebar"); } catch {}
+    // The button pressed is gone now: the keyboard goes to the one in its place.
+    const other = document.querySelector(hidden ? ".a-show-rail" : ".a-hide-rail");
+    if (document.activeElement?.closest?.("[data-sidebar]") || document.activeElement === document.body) other?.focus({ focusVisible: false });
+  }
+
+  // A menu at a point. Items are { label, act, checked, disabled }, "-" for a line, or
+  // { heading }. The arrows move in it, Return picks, Escape or a click outside closes it.
+  let closeMenu = null;
+  function menu(items, { x, y, closed }) {
+    closeMenu?.();
+    const back = document.activeElement;
+    const n = el("div", "k-menu");
+    n.setAttribute("role", "menu");
+    for (const item of items) {
+      if (!item) continue;
+      if (item === "-") { n.append(el("hr")); continue; }
+      if (item.heading) { n.append(el("p", null, item.heading)); continue; }
+      const b = el("button", null, item.label);
+      b.type = "button";
+      b.disabled = !!item.disabled;
+      b.setAttribute("role", item.checked == null ? "menuitem" : "menuitemradio");
+      if (item.checked != null) b.setAttribute("aria-checked", String(item.checked));
+      b.onpointermove = () => b.focus();
+      b.onclick = () => { close(); item.act(); };
+      n.append(b);
+    }
+    const rows = () => [...n.querySelectorAll("button:not(:disabled)")];
+    const outside = (e) => { if (!n.contains(e.target)) close(false); };
+    function close(refocus = true) {
+      closeMenu = null;
+      n.remove();
+      document.removeEventListener("pointerdown", outside, true);
+      removeEventListener("blur", close);
+      if (refocus) back?.focus?.({ focusVisible: false });
+      closed?.();
+    }
+    n.onkeydown = (e) => {
+      const all = rows(), i = all.indexOf(document.activeElement);
+      const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to != null) { e.preventDefault(); all[(to + all.length) % all.length]?.focus(); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+    n.oncontextmenu = (e) => e.preventDefault();
+    n.tabIndex = -1;
+    document.body.append(n);
+    const box = n.getBoundingClientRect();
+    n.style.left = `${Math.max(6, Math.min(x, innerWidth - box.width - 6))}px`;
+    n.style.top = `${Math.max(6, y + box.height > innerHeight - 6 ? Math.min(y, innerHeight - 6) - box.height : y)}px`;
+    n.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", outside, true);
+    addEventListener("blur", close);
+    closeMenu = close;
+  }
+
+  // What the app's menu bar asks for, by name (main.rs calls WhittleMenu). The
+  // assistant's own page replaces the ones it does without loading a page.
+  const commands = {
+    chat: () => location.assign("/chat"),
+    "new-widget": () => location.assign("/chat#new-widget"),
+    "new-panel": () => location.assign("/#new-panel"),
+    components: () => location.assign("/kit"),
+    refresh: () => { const b = document.getElementById("w-refresh"); b ? b.click() : location.reload(); },
+    sidebar: toggleSidebar,
+  };
+  window.WhittleMenu = (name) => commands[name]?.();
+
+  if (onMac) {
+    // A window that isn't in front goes quiet, as every Mac window does.
+    const front = () => html.classList.toggle("inactive", !document.hasFocus());
+    addEventListener("focus", front);
+    addEventListener("blur", front);
+    document.addEventListener("DOMContentLoaded", front);
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-sidebar]")) toggleSidebar(); });
+    // In the app there's no page to reload or inspect: the web view's own menu only shows for text.
+    if (inMacApp) document.addEventListener("contextmenu", (e) => {
+      if (!e.target.closest("input, textarea") && !String(getSelection())) e.preventDefault();
+    });
+  }
+  // Settings is another window, or another tab: its choice of theme shows here too.
+  addEventListener("storage", (e) => { if (e.key === THEME_KEY) theme.apply(); });
+
+  window.WhittleKit = { mount, theme, el, menu, commands, components: C };
 
   // Pages describe themselves in <script type="application/json" id="kit-data">.
   document.addEventListener("DOMContentLoaded", () => {

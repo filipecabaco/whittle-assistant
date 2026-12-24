@@ -9,10 +9,12 @@ defmodule WhittleAssistant.Page do
   alias WhittleAssistant.Kit
 
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
+  @external_resource Path.expand("../../priv/kit/mac.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/kit.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/assistant.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/whittle.js", __DIR__)
-  @css File.read!(Path.expand("../../priv/kit/kit.css", __DIR__))
+  # One file on the page: the kit, then what a Mac changes.
+  @css Enum.map_join(["kit.css", "mac.css"], "\n", &File.read!(Path.expand("../../priv/kit/" <> &1, __DIR__)))
   @js File.read!(Path.expand("../../priv/kit/kit.js", __DIR__))
   @assistant_js File.read!(Path.expand("../../priv/kit/assistant.js", __DIR__))
 
@@ -32,10 +34,11 @@ defmodule WhittleAssistant.Page do
   def version(file), do: Map.fetch!(@versions, file)
 
   # Sets the theme before anything is drawn, so a dark page never flashes light.
-  # In the Mac app (Tauri sets window.isTauri before the page runs) it also marks
-  # the page "in-app": the window has no title bar, so the page makes room for
-  # the window buttons and gives the window somewhere to be dragged from.
-  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}if(window.isTauri)document.documentElement.classList.add("in-app")|
+  # On a Mac it marks the page "mac", which mac.css styles; an iPad says it's a Mac
+  # too, but has a touch screen. In the app (Tauri sets window.isTauri before the page
+  # runs) it also marks it "in-app": the window has no title bar, so the page makes room
+  # for the window buttons and gives the window somewhere to be dragged from.
+  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}})(document.documentElement.classList)|
   @early "<script>" <> @early_js <> "</script>"
 
   @doc """
@@ -57,42 +60,31 @@ defmodule WhittleAssistant.Page do
 
     shell("Whittle Assistant", """
     <div class="a-app">
-      <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
-        <a class="a-brand" href="/" data-view="panel" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
-        <a class="a-nav" href="/chat" data-view="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
-        <a class="a-nav a-phone" href="/" data-view="panel" data-tab="panels"#{current(!chat)}>#{icon(:panels)}<span>Panels</span></a>
-        <p class="a-rail-label" id="panels-label">Panels</p>
-        <ul class="a-panels" id="panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, !chat and &1["id"] == this["id"]))}</ul>
-        <button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>
-        <div class="a-rail-end">
-          #{whittle_link(false)}
-          #{Enum.map_join(WhittleAssistant.links(), &link/1)}
-          #{kit_link(false)}
-          <div class="a-rail-theme" data-kit-theme></div>
-        </div>
-      </nav>
+      #{rail(board, if(chat, do: :chat, else: this["id"]), true)}
 
       <main class="a-main">
         <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
         <section id="view-panel" class="a-view" aria-labelledby="panel-title"#{if chat, do: " hidden"}>
           <nav class="a-switch" id="switch" aria-label="Panels"></nav>
-          <header class="a-head">
-            <div>
-              <h1 id="panel-title">#{h(this["name"])}</h1>
-              <p class="a-sub" id="panel-sub">Widgets that each ask one of Whittle's models on #{h(WhittleAssistant.place())}.</p>
+          <header class="a-head" data-tauri-drag-region>
+            #{show_rail()}
+            <div data-tauri-drag-region>
+              <h1 id="panel-title" data-tauri-drag-region>#{h(this["name"])}</h1>
+              <p class="a-sub" id="panel-sub" data-tauri-drag-region>Widgets that each ask one of Whittle's models on #{h(WhittleAssistant.place())}.</p>
             </div>
             <div class="a-actions">
               <button type="button" class="k-button outline" id="edit" aria-pressed="false">Edit</button>
-              <button type="button" class="k-button" id="new">New widget</button>
+              <button type="button" class="k-button" id="new" title="New widget">#{icon(:plus, "a-mac-icon")}<span>New widget</span></button>
             </div>
           </header>
           <div id="panel" class="a-grid"></div>
         </section>
 
         <section id="view-chat" class="a-view a-chat" aria-labelledby="chat-title"#{if !chat, do: " hidden"}>
-          <header class="a-head">
-            <div>
-              <h1 id="chat-title">Chat</h1>
+          <header class="a-head" data-tauri-drag-region>
+            #{show_rail()}
+            <div data-tauri-drag-region>
+              <h1 id="chat-title" data-tauri-drag-region>Chat</h1>
             </div>
             <div class="a-actions">
               <button type="button" class="k-button ghost" id="clear" hidden>Clear history</button>
@@ -113,74 +105,145 @@ defmodule WhittleAssistant.Page do
     """)
   end
 
-  @tabs [
-    overview: "Overview",
-    models: "Models",
-    large: "Large models",
-    settings: "Settings",
-    missed: "Missed",
-    memory: "Memory",
-    commands: "Commands"
+  # The parts of looking after Whittle, each with its icon in the sidebar.
+  @parts [
+    overview: {"Overview", :gauge},
+    models: {"Models", :models},
+    large: {"Large models", :large},
+    memory: {"Memory", :memory},
+    missed: {"Missed", :missed}
   ]
 
-  @doc "Looking after Whittle: its health, models, settings and what it missed, beside the same rail."
+  @settings [settings: "General", commands: "Commands"]
+
+  @doc "Looking after Whittle: its health, models, memory and what it missed, beside the same rail."
   def whittle(board, key) do
-    tabs =
-      Enum.map_join(@tabs, fn {id, name} ->
+    tabs = for {id, {name, _}} <- @parts, do: {id, name}
+
+    managing(
+      board,
+      key,
+      tabs,
+      :whittle,
+      "Whittle",
+      "What answers on this Mac, and how it's doing. Nothing changes until you say yes.",
+      "w-tabs w-by-rail",
+      ""
+    )
+  end
+
+  @doc """
+  Settings: how it looks, Whittle's own, and what the large model may run without
+  asking. In the Mac app it's a window of its own (`window: true`), without the rail.
+  """
+  def settings(board, key, opts \\ []) do
+    body = if opts[:window], do: "s-window", else: ""
+    managing(board, key, @settings, :settings, "Settings", "Nothing changes until you say yes.", "w-tabs s-tabs", body)
+  end
+
+  defp managing(board, key, tabs, here, title, sub, tabs_class, body_class) do
+    buttons =
+      Enum.map_join(tabs, fn {id, name} ->
         ~s(<button type="button" role="tab" id="tab-#{id}" data-tab="#{id}" aria-controls="w-body">#{name}</button>)
       end)
 
-    shell("Whittle · Whittle Assistant", """
-    <div class="a-app">
-      #{rail(board, :whittle)}
+    shell(
+      "#{title} · Whittle Assistant",
+      """
+      <div class="a-app">
+        #{rail(board, here)}
 
-      <main class="a-main">
-        <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
-        <section class="a-view w-view" aria-labelledby="w-title">
-          <header class="a-head">
-            <div>
-              <h1 id="w-title">Whittle</h1>
-              <p class="a-sub">What answers on this Mac, how it's doing, and its settings. Nothing changes until you say yes.</p>
-            </div>
-            <div class="a-actions">
-              <button type="button" class="k-button outline" id="w-refresh">Refresh</button>
-            </div>
-          </header>
-          <div class="k-tabs-list w-tabs" role="tablist" aria-label="Whittle">#{tabs}</div>
-          <p id="w-note" class="w-note" role="status" aria-live="polite" hidden></p>
-          <div id="w-body" role="tabpanel"></div>
-        </section>
-      </main>
-    </div>
-    <dialog id="w-ask" class="w-dialog" aria-labelledby="w-ask-title"></dialog>
-    #{data(%{whittle: %{"key" => key}})}
-    <script src="/whittle.js?v=#{@versions.whittle_js}" defer></script>
-    """)
+        <main class="a-main">
+          <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
+          <section class="a-view w-view" aria-labelledby="w-title">
+            <header class="a-head" data-tauri-drag-region>
+              #{show_rail()}
+              <div data-tauri-drag-region>
+                <h1 id="w-title" data-tauri-drag-region>#{title}</h1>
+                <p class="a-sub" id="w-sub" data-tauri-drag-region>#{sub}</p>
+              </div>
+              <div class="a-actions">
+                <button type="button" class="k-button outline" id="w-refresh" title="Refresh">#{icon(:refresh, "a-mac-icon")}<span>Refresh</span></button>
+              </div>
+            </header>
+            <div class="k-tabs-list #{tabs_class}" role="tablist" aria-label="#{title}">#{buttons}</div>
+            <p id="w-note" class="w-note" role="status" aria-live="polite" hidden></p>
+            <div id="w-body" role="tabpanel"></div>
+          </section>
+        </main>
+      </div>
+      <dialog id="w-ask" class="w-dialog" aria-labelledby="w-ask-title"></dialog>
+      #{data(%{whittle: %{"key" => key}})}
+      <script src="/whittle.js?v=#{@versions.whittle_js}" defer></script>
+      """,
+      body_class
+    )
   end
 
-  # The rail of the pages that aren't the assistant's two spaces: every link loads a page.
-  # `here` is :whittle, :kit, or the id of the panel the page belongs to.
-  defp rail(board, here) do
+  # The rail: the chat, the panels, Whittle's parts, and at its end what's looked at least.
+  # `here` is :chat, :whittle, :settings, :kit, or the id of the panel the page belongs to.
+  # On the assistant's own page (`live`) the chat and the panels change without a load, and
+  # panels can be added; anywhere else every link loads a page.
+  defp rail(board, here, live \\ false) do
+    chat = here == :chat
+    view = fn name -> if live, do: ~s( data-view="#{name}"), else: "" end
+
     """
     <nav class="a-rail" aria-label="Assistant" data-tauri-drag-region>
-      <a class="a-brand" href="/" aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
-      <a class="a-nav" href="/chat">#{icon(:chat)}<span>Chat</span></a>
-      <a class="a-nav a-phone" href="/">#{icon(:panels)}<span>Panels</span></a>
-      <p class="a-rail-label" id="panels-label">Panels</p>
-      <ul class="a-panels w-panels" aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
+      <div class="a-titlebar" data-tauri-drag-region>
+        <a class="a-brand" href="/"#{view.("panel")} aria-label="Whittle Assistant, the first panel"><b>Whittle</b></a>
+        <button type="button" class="a-tool a-hide-rail" data-sidebar title="Hide sidebar" aria-label="Hide sidebar">#{icon(:sidebar)}</button>
+      </div>
+      <div class="a-rail-scroll" data-tauri-drag-region>
+        <a class="a-nav" href="/chat"#{view.("chat")}#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
+        <a class="a-nav a-phone" href="/"#{view.("panel")} data-tab="panels"#{current(live and not chat)}>#{icon(:panels)}<span>Panels</span></a>
+        <p class="a-rail-label" id="panels-label">Panels</p>
+        <ul class="a-panels#{if !live, do: " w-panels"}"#{if live, do: ~s( id="panels")} aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
+        #{if live, do: ~s(<button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>)}
+        #{whittle_links(here)}
+      </div>
       <div class="a-rail-end">
-        #{whittle_link(here == :whittle)}
         #{Enum.map_join(WhittleAssistant.links(), &link/1)}
         #{kit_link(here == :kit)}
+        #{settings_link(here == :settings)}
         <div class="a-rail-theme" data-kit-theme></div>
       </div>
     </nav>
     """
   end
 
+  # Brings the sidebar back, from the toolbar, once it's hidden.
+  defp show_rail,
+    do:
+      ~s(<button type="button" class="a-tool a-show-rail" data-sidebar title="Show sidebar" aria-label="Show sidebar">#{icon(:sidebar)}</button>)
+
+  # Each part of Whittle in the sidebar. The bar at the bottom of a phone has room for one link.
+  defp whittle_links(here) do
+    if WhittleAssistant.manage?() do
+      parts =
+        Enum.map_join(@parts, fn {id, {name, icon}} ->
+          ~s(<li><a class="a-nav" href="/whittle##{id}" data-part="#{id}">#{icon(icon)}<span>#{name}</span></a></li>)
+        end)
+
+      """
+      <p class="a-rail-label a-parts-label" id="parts-label">Whittle</p>
+      <ul class="a-panels a-parts" aria-labelledby="parts-label">#{parts}</ul>
+      <a class="a-nav a-phone" href="/whittle"#{current(here == :whittle)}>#{icon(:whittle)}<span>Whittle</span></a>
+      """
+    else
+      ""
+    end
+  end
+
+  defp settings_link(here) do
+    if WhittleAssistant.manage?(),
+      do: ~s(<a class="a-nav a-to-window" href="/settings"#{current(here)}>#{icon(:whittle)}<span>Settings</span></a>),
+      else: ""
+  end
+
   defp kit_link(here) do
     if WhittleAssistant.components?(),
-      do: ~s(<a class="a-nav" href="/kit"#{current(here)}>#{icon(:kit)}<span>Components</span></a>),
+      do: ~s(<a class="a-nav a-to-window" href="/kit"#{current(here)}>#{icon(:kit)}<span>Components</span></a>),
       else: ""
   end
 
@@ -195,10 +258,12 @@ defmodule WhittleAssistant.Page do
         <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
         <section class="a-view i-view" aria-labelledby="i-title">
           <a class="k-button ghost i-back" href="#{h(href)}">#{icon(:back)}<span>#{h(label)}</span></a>
-          <header class="a-head">
-            <div>
-              <h1 id="i-title">#{h(heading)}</h1>
-              <p class="a-sub">#{sub}</p>
+          <header class="a-head" data-tauri-drag-region>
+            #{show_rail()}
+            <a class="a-tool i-crumb" href="#{h(href)}" title="Back to #{h(label)}" aria-label="Back to #{h(label)}">#{icon(:chevron)}</a>
+            <div data-tauri-drag-region>
+              <h1 id="i-title" data-tauri-drag-region>#{h(heading)}</h1>
+              <p class="a-sub" data-tauri-drag-region>#{sub}</p>
             </div>
           </header>
           #{body}
@@ -206,12 +271,6 @@ defmodule WhittleAssistant.Page do
       </main>
     </div>
     """)
-  end
-
-  defp whittle_link(here) do
-    if WhittleAssistant.manage?(),
-      do: ~s(<a class="a-nav" href="/whittle"#{current(here)}>#{icon(:whittle)}<span>Whittle</span></a>),
-      else: ""
   end
 
   # A page the app that holds the assistant adds to the rail, such as the iPhone app's Models.
@@ -234,18 +293,26 @@ defmodule WhittleAssistant.Page do
     panels:
       ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
+    chevron: ~s(<path d="m14.5 5-7 7 7 7"/>),
+    sidebar: ~s(<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>),
+    refresh: ~s(<path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5v4.5h-4.5"/>),
+    gauge: ~s(<path d="M4 17a8.5 8.5 0 1 1 16 0"/><path d="m12 14 4-5"/>),
+    models: ~s(<path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8z"/><path d="M4.5 8 12 12.5 19.5 8M12 12.5v8"/>),
+    large: ~s(<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/>),
+    memory: ~s(<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>),
+    missed: ~s(<path d="M4 13.5 6.5 5h11L20 13.5V19H4z"/><path d="M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20"/>),
     back: ~s(<path d="M19 12H5M11 6l-6 6 6 6"/>),
     whittle:
       ~s(<path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>),
     kit: ~s(<path d="M12 3.5 20.5 8 12 12.5 3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>)
   }
 
-  defp icon(name),
+  defp icon(name, class \\ ""),
     do:
-      ~s(<svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{@icons[name]}</svg>)
+      ~s(<svg class="#{String.trim("a-icon " <> class)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{@icons[name]}</svg>)
 
   # A page with no crumb or column of its own: the assistant lays itself out.
-  defp shell(title, body) do
+  defp shell(title, body, class \\ "") do
     """
     <!doctype html>
     <html lang="en">
@@ -258,7 +325,7 @@ defmodule WhittleAssistant.Page do
     <link rel="stylesheet" href="/kit.css?v=#{@versions.css}">
     <script src="/kit.js?v=#{@versions.js}" defer></script>
     </head>
-    <body class="a-body">
+    <body class="#{String.trim("a-body " <> class)}">
     #{body}
     </body>
     </html>

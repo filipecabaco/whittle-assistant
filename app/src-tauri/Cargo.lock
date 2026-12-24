@@ -4038,6 +4038,9 @@ name = "whittle_assistant"
 version = "0.1.0"
 dependencies = [
  "log",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",

@@ -155,6 +155,16 @@ defmodule WhittleAssistant.Server do
     end
   end
 
+  # In the Mac app these are a window of their own, which asks with ?window.
+  get "/settings" do
+    with true <- WhittleAssistant.manage?(),
+         {:ok, board} <- board(nil) do
+      html(conn, Page.settings(board, key(), window: Map.has_key?(conn.query_params, "window")))
+    else
+      _ -> send_resp(conn, 404, "Not here.")
+    end
+  end
+
   get "/api/whittle/:section" do
     managed(conn, fn -> Manage.read(section, conn.query_params["q"] || "") end)
   end

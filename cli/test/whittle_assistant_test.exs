@@ -614,7 +614,7 @@ defmodule WhittleAssistantTest do
       assert %{"widgets" => [%{"name" => ^name}]} = JSON.decode!(moved.resp_body)
 
       assert api(:put, "/api/panels/my-machine", key, %{name: "Mac"}).status == 200
-      assert api(:get, "/p/my-machine", nil).resp_body =~ "<h1 id=\"panel-title\">Mac</h1>"
+      assert api(:get, "/p/my-machine", nil).resp_body =~ ~r{<h1 id="panel-title"[^>]*>Mac</h1>}
       assert api(:delete, "/api/panels/my-machine", key).status == 200
       assert api(:get, "/p/my-machine", nil).status == 404
       assert api(:delete, "/api/panels/main", key).status == 422

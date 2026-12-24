@@ -48,7 +48,7 @@ defmodule WhittleAssistant.DesignTest do
     {tree, about} = Design.board(@app, @containers)
 
     assert Kit.check(tree) == :ok
-    assert "table" in types(tree) and "stat" in types(tree) and "result" in types(tree)
+    assert "table" in types(tree) and "text" in types(tree)
 
     table = find(tree, "table")
     assert table["props"]["rows"] == "{{result.view.rows}}"
@@ -70,6 +70,38 @@ defmodule WhittleAssistant.DesignTest do
     refute "table" in types(tree)
     assert "stat" in types(tree)
     assert about == "Battery as a stat"
+  end
+
+  test "what isn't an answer to draw, such as a question, takes the design's place" do
+    {tree, _} = Design.board(@app, @containers)
+
+    assert [_header, %{"if" => "result.view", "children" => designed, "else" => [%{"type" => "result"}]}] = tree
+    assert "table" in types(designed)
+    refute "tabs" in types(tree)
+  end
+
+  test "a widget from when the answer was also in a tab of its own loses the tabs, and keeps its design" do
+    stats = %{"type" => "stat", "props" => %{"label" => "Battery", "value" => "40%"}}
+
+    old = [
+      %{"type" => "updated"},
+      %{
+        "type" => "tabs",
+        "children" => [
+          %{"type" => "tab", "props" => %{"label" => "Now"}, "children" => [stats]},
+          %{"type" => "tab", "props" => %{"label" => "As Whittle said it"}, "children" => [%{"type" => "result"}]}
+        ]
+      }
+    ]
+
+    assert [%{"type" => "updated"}, %{"if" => "result.view", "children" => [^stats], "else" => [%{"type" => "result"}]}] =
+             new = Design.untabbed(old)
+
+    assert Kit.check(new) == :ok
+
+    # Tabs someone made are theirs.
+    mine = [%{"type" => "tabs", "children" => [%{"type" => "tab", "props" => %{"label" => "A"}, "children" => [%{"type" => "result"}]}]}]
+    assert Design.untabbed(mine) == mine
   end
 
   test "a short list of things with a state is still a table, not stats" do

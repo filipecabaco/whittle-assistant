@@ -6,8 +6,8 @@
   <title>Whittle Assistant: panels of widgets and a chat, on Whittle</title>
   <meta name="description" content="Panels of widgets you name and arrange, and a chat that answers with widgets, on Whittle's local models on your Mac. One command, whittle-assistant, a Mac app and a Raycast extension. It uses only Whittle's public interfaces.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ECE9E3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#221B14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://filipecabaco.github.io/whittle-assistant/">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
@@ -20,9 +20,8 @@
   <meta property="og:image" content="https://filipecabaco.github.io/whittle-assistant/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel with two widgets: CPU 16%, memory 26%, swap 2.6 GB, and battery 82%.">
+  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel: CPU 11%, memory 26%, swap 3.1 GB, and battery 100%.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=<%= @v %>">
   <script>
     // Before anything is drawn, so a chosen theme doesn't flash.
@@ -34,8 +33,8 @@
   <a class="skip" href="#main">Skip to the page</a>
   <header class="nav">
     <a class="brand" href="#top" aria-label="Whittle Assistant, back to the top">
-      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
-      <span class="brand-sub" aria-hidden="true">assistant</span>
+      <svg class="logo" viewBox="0 -1.6 18.6 18.6" aria-hidden="true"><path class="logo-mark" d="M1.8 1.8H9.25L15.2 7.75V15.2H1.8Z"/><path class="logo-chip" d="M13.53 -.8H17.8V3.47Z"/></svg>
+      <span class="brand-name" aria-hidden="true">Whittle Assistant</span>
     </a>
     <nav aria-label="Sections">
       <a href="#panels">Panels</a>
@@ -72,20 +71,20 @@ curl -fsSL https://filipecabaco.github.io/whittle-assistant/install.sh | sh
 whittle-assistant open</pre>
     </section>
 
-    <section class="band wood shot-band" aria-label="What it looks like">
+    <section class="band tint shot-band" aria-label="What it looks like">
       <div class="wrap">
         <figure class="shot">
-          <img src="assets/shots/panel.png" width="1440" height="900" alt="Whittle Assistant's My Machine panel: a rail with Chat and four panels, and two widgets, one with CPU, memory and swap, one with the battery.">
-          <figcaption>A panel, as it runs on a Mac: the mac model answers each widget every 30 seconds.</figcaption>
+          <img src="assets/shots/panel.png" width="2000" height="1250" alt="Whittle Assistant's My Machine panel: a sidebar with Chat, three panels and Whittle's own parts, and three widgets: CPU, memory and swap; battery and disk; and the time in Tokyo and Lisbon.">
+          <figcaption>A panel, as it runs on a Mac: the mac and timezone models answer its widgets, every 30 seconds.</figcaption>
         </figure>
       </div>
     </section>
 
-    <section id="panels" class="band cut">
+    <section id="panels" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>Panels you name and arrange.</h2>
-          <p>A panel is a set of widgets with a name of its own. The rail lists them, with how many widgets each shows. Press Edit to arrange one, and New panel to start another.</p>
+          <p>A panel is a set of widgets with a name of its own. The sidebar lists them, with how many widgets each shows. Drag a widget to arrange one, and press New panel to start another.</p>
           <pre class="code">whittle-assistant panel add "Docker"
 whittle-assistant widget make --panel docker "which docker containers are running"
 whittle-assistant widget position containers first</pre>
@@ -96,8 +95,8 @@ whittle-assistant widget position containers first</pre>
             <p>"My Machine" for the battery and the disk, "Docker" for containers, "Work" for pull requests. Each keeps its own order and sizes, and has its own address, such as <code>/p/docker</code>.</p>
           </li>
           <li>
-            <h3>Edit in place</h3>
-            <p>Drag a widget, or use Earlier and Later. Set how many of the panel's 6 columns and how many rows it takes, how often it asks again, move it to another panel, hide it, or remove it. Rename the panel at the top.</p>
+            <h3>Drag to arrange</h3>
+            <p>Drag a widget and the others make room. Drop it on a panel in the sidebar to move it there, or drag its corner to resize it. Right-click it to refresh, hide or remove it. Edit has the rest: its exact columns and rows, how often it asks again, and the panel's name.</p>
           </li>
           <li>
             <h3>Removing a panel keeps its widgets</h3>
@@ -111,13 +110,13 @@ whittle-assistant widget position containers first</pre>
       </div>
     </section>
 
-    <section id="chat" class="band wood">
+    <section id="chat" class="band tint">
       <div class="wrap split">
         <div class="head">
           <h2>A chat that answers with widgets.</h2>
           <p>The chat has a space of its own. Each message goes to the model Whittle would send it to, and the answer is drawn with the same components as a widget, so you see what it would look like on a panel before you pin it.</p>
           <figure class="shot small">
-            <img src="assets/shots/chat.png" width="800" height="310" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with two stats and a Pin to My Machine button.">
+            <img src="assets/shots/chat.png" width="1580" height="740" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked for the battery, the mac model answers.">
           </figure>
         </div>
         <ol class="rules">
@@ -141,7 +140,7 @@ whittle-assistant widget position containers first</pre>
       </div>
     </section>
 
-    <section id="widgets" class="band cut">
+    <section id="widgets" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>Widgets.</h2>
@@ -174,13 +173,17 @@ whittle-assistant widget list</pre>
       </div>
     </section>
 
-    <section id="app" class="band wood">
+    <section id="app" class="band tint">
       <div class="wrap split">
         <div class="head">
           <h2>A Mac app.</h2>
           <p>The same assistant in a window of its own, made with ex_tauri, with its backend packed inside it by Ampoule. <a href="#install">The installer</a> puts it in <code>~/Applications</code>, and <code>whittle-assistant open</code> opens it.</p>
         </div>
         <ol class="rules">
+          <li>
+            <h3>At home on a Mac</h3>
+            <p>The sidebar is Liquid Glass on macOS 26. Controls take your accent colour, it follows light and dark, and the menu bar has every command and its shortcut.</p>
+          </li>
           <li>
             <h3>Not notarized yet</h3>
             <p>It's signed for this build only. Installed by the script it opens as it is. The zip from a release page, downloaded in a browser, is stopped the first time: right-click the app and choose Open, once.</p>
@@ -197,7 +200,7 @@ whittle-assistant widget list</pre>
       </div>
     </section>
 
-    <section id="raycast" class="band cut">
+    <section id="raycast" class="band">
       <div class="wrap split">
         <div class="head">
           <h2>Raycast.</h2>
@@ -232,7 +235,7 @@ whittle-assistant widget list</pre>
       </div>
     </section>
 
-    <section id="interfaces" class="band wood">
+    <section id="interfaces" class="band tint">
       <div class="wrap">
         <div class="head">
           <h2>What it uses from Whittle.</h2>
@@ -302,7 +305,8 @@ whittle-assistant widget list</pre>
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <svg class="logo" viewBox="0 -2 81 19" aria-hidden="true"><path class="logo-mark" d="M0 0H10L17 7V17H0Z"/><path class="logo-chip" d="M11.6 -1.6H18.6V5.4Z"/><g transform="translate(24 0)"><path d="M0 5H2.6V14.4H4.6V8H7.2V14.4H9.2V5H11.8V14.4L9.2 17H2.6L0 14.4Z"/><path d="M13.3 2.6L15.9 0V17H13.3Z"/><path d="M15.9 5H19.3L21.9 7.6V17H19.3V7.6H15.9Z"/><path d="M23.4 5H26V17H23.4Z"/><path d="M24.7 0.2L26.3 1.8L24.7 3.4L23.1 1.8Z"/><path d="M28.7 2.6L31.3 0V14.4H33.9V17H31.3L28.7 14.4Z"/><path d="M36.6 2.6L39.2 0V14.4H41.8V17H39.2L36.6 14.4Z"/><path d="M27.5 5H41.8V7.6H27.5Z"/><path d="M43.3 2.6L45.9 0V17H43.3Z"/><path fill-rule="evenodd" d="M47.4 7.6L50 5H53.4L56 7.6V12H50V14.4H56V17H50L47.4 14.4Z M50 7.6H53.4V9.6H50Z"/></g></svg>
+      <svg class="logo" viewBox="0 -1.6 18.6 18.6" aria-hidden="true"><path class="logo-mark" d="M1.8 1.8H9.25L15.2 7.75V15.2H1.8Z"/><path class="logo-chip" d="M13.53 -.8H17.8V3.47Z"/></svg>
+      <span class="brand-name" aria-hidden="true">Whittle Assistant</span>
       <p>Whittle Assistant. The models run on your Mac, with the network off.</p>
     </div>
   </footer>

@@ -72,7 +72,7 @@
     document.title = view === "chat" ? "Chat · Whittle Assistant" : `${panel.name} · Whittle Assistant`;
     const path = view === "chat" ? "/chat" : at(panel.id);
     if (push && location.pathname !== path) history.pushState(null, "", path);
-    if (view === "chat") { $("log").scrollTop = $("log").scrollHeight; if (!touch) $("text").focus(); }
+    if (view === "chat") { toEnd(); if (!touch) $("text").focus(); }
   }
 
   // Shows a panel, fetched again, in place of the one shown.
@@ -1016,6 +1016,32 @@
 
   // ---- The chat ----
 
+  // The chat stays at its end as answers, questions and the window change size,
+  // until someone scrolls up to read, and again once they're back at the end.
+  let following = true;
+
+  function toEnd() {
+    following = true;
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function follow() {
+    const log = $("log");
+    const sizes = new ResizeObserver(() => { if (following) toEnd(); });
+    const watch = () => { for (const n of log.children) sizes.observe(n); if (following) toEnd(); };
+    sizes.observe(log);
+    new MutationObserver(watch).observe(log, { childList: true });
+    let last = 0;
+    log.addEventListener("scroll", () => {
+      const end = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+      // Only going up stops it: what grew below hasn't been scrolled to yet.
+      if (end) following = true;
+      else if (log.scrollTop < last) following = false;
+      last = log.scrollTop;
+    }, { passive: true });
+    watch();
+  }
+
   function say(who, reply, { keep = true, before = null } = {}) {
     $("log").querySelector(".a-welcome")?.remove();
     const n = el("div", `a-msg a-${who}`);
@@ -1051,7 +1077,7 @@
 
     if (keep) n.classList.add("a-arrive");
     $("log").insertBefore(n, before);
-    if (!before) $("log").scrollTop = $("log").scrollHeight;
+    if (!before) toEnd();
     if (keep) $("clear").hidden = false;
     return n;
   }
@@ -1087,7 +1113,7 @@
     if (page.more) earlier();
     if (thread) threadBar();
     else if (!page.turns.length) welcome();
-    $("log").scrollTop = $("log").scrollHeight;
+    toEnd();
   }
 
   function earlier() {
@@ -1225,7 +1251,7 @@
     const waiting = el("div", "a-msg a-whittle");
     waiting.append(el("p", "k-meta", "Whittle is working on it…"), WhittleKit.components.skeleton({ lines: 2 }));
     $("log").append(waiting);
-    $("log").scrollTop = $("log").scrollHeight;
+    toEnd();
 
     let reply;
     const stop = watchAsks(waiting);
@@ -1261,7 +1287,8 @@
         const card = askCard(ask);
         shown.set(ask.id, card);
         waiting.before(card);
-        card.scrollIntoView({ block: "nearest" });
+        if (following) toEnd();
+        else card.scrollIntoView({ block: "nearest" });
       }
       for (const [id, card] of shown) if (!asks.some((a) => a.id === id) && !card.dataset.answered) { card.remove(); shown.delete(id); }
       timer = setTimeout(look, 700);
@@ -1317,6 +1344,7 @@
     if (Array.isArray(page.starts) && page.starts.length >= 3) starts = page.starts;
     view = $("view-chat").hidden ? "panel" : "chat";
     show(page);
+    follow();
     const loaded = load();
 
     // Opened on the chat, it pins to the panel last looked at.

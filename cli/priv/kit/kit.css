@@ -200,7 +200,8 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-icon-button { padding: 6px; width: 32px; height: 32px; color: var(--muted-foreground); }
 .k-icon-button:hover:not(:disabled) { color: var(--foreground); }
 .k-icon-button:disabled { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) { .k-icon-button:disabled svg { animation: k-turn 0.9s linear infinite; } @keyframes k-turn { to { transform: rotate(360deg); } } }
+/* While it runs only the ring turns: its arrowhead sticks out on one side, and turning it wobbles. */
+@media (prefers-reduced-motion: no-preference) { .k-icon-button:disabled svg { animation: k-turn 0.9s linear infinite; } .k-icon-button:disabled svg path + path { visibility: hidden; } @keyframes k-turn { to { transform: rotate(360deg); } } }
 
 /* Browser surfaces carry the palette too. */
 ::selection { background: var(--primary); color: var(--primary-foreground); }

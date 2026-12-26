@@ -75,7 +75,7 @@ whittle-assistant open</pre>
     <section class="band tint shot-band" aria-label="What it looks like">
       <div class="wrap">
         <figure class="shot">
-          <img class="for-light" src="assets/shots/panel-light.webp" width="2000" height="988" alt="Whittle Assistant's My Machine panel: a sidebar with Chat, three panels and Whittle's own parts, and five widgets: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
+          <img class="for-light" src="assets/shots/panel-light.webp" width="2000" height="988" alt="Whittle Assistant's My Machine panel: a sidebar with three chats, three panels and Whittle's own parts, and five widgets: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
           <img class="for-dark" src="assets/shots/panel-dark.webp" width="2000" height="988" alt="The same My Machine panel in dark: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
           <figcaption>A panel in the Mac app. The mac and timezone models answer its widgets, every 30 seconds.</figcaption>
         </figure>
@@ -116,10 +116,10 @@ whittle-assistant widget position containers first</pre>
       <div class="wrap split">
         <div class="head">
           <h2>A chat that answers with widgets.</h2>
-          <p>The chat has a space of its own. Each message goes to the model Whittle would send it to, and the answer is drawn with the same components as a widget, so you see what it would look like on a panel before you pin it.</p>
+          <p>Each chat is in the sidebar, the last used first. Each message goes to the model Whittle would send it to, and the answer is drawn with the same components as a widget, so you see what it would look like on a panel before you pin it.</p>
           <figure class="shot small">
-            <img class="for-light" src="assets/shots/chat-light.webp" width="2000" height="988" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked how much battery is left, the mac model answers.">
-            <img class="for-dark" src="assets/shots/chat-dark.webp" width="2000" height="988" loading="lazy" alt="The same chat in dark: the timezone model answers with three stats, and the mac model with the battery, each with a Pin to My Machine button.">
+            <img class="for-light" src="assets/shots/chat-light.webp" width="2000" height="988" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked what an attached picture is for, the large model answers.">
+            <img class="for-dark" src="assets/shots/chat-dark.webp" width="2000" height="988" loading="lazy" alt="The same chat in dark: the timezone model answers with three stats, and the large model says what an attached picture is for.">
           </figure>
         </div>
         <ol class="rules">
@@ -278,7 +278,7 @@ whittle-assistant widget list</pre>
             <div class="item-body">
               <dl class="tools">
                 <dt><code>run --json</code></dt><dd>Answer a request, or run a model's command. <code>--model</code>, <code>--file</code>, <code>--command</code>, <code>--yes</code>.</dd>
-                <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it. Not listed as stable yet.</dd>
+                <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it.</dd>
                 <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
                 <dt><code>check</code>, <code>stats</code>, <code>large</code></dt><dd>With <code>--json</code>, for Overview and Large models.</dd>
                 <dt><code>retro</code>, <code>rules</code>, <code>memory</code></dt><dd>With <code>--json</code>, for what Whittle missed, the rules it learned and what agents remember.</dd>

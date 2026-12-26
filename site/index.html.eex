@@ -205,6 +205,13 @@ whittle-assistant widget list</pre>
           </li>
         </ol>
       </div>
+      <div class="wrap">
+        <figure class="shot wide">
+          <img class="for-light" src="assets/shots/time-light.webp" width="2000" height="988" loading="lazy" alt="Where the time went, for one session of 2 minutes: 11 model calls, 6 tool calls and 3 agents, each a bar against time. The agents take 30, 34 and 49 seconds one after another, then Glimmer puts their answers together in 16.">
+          <img class="for-dark" src="assets/shots/time-dark.webp" width="2000" height="988" loading="lazy" alt="The same session in dark: three agents, one after another, take most of its 2 minutes.">
+          <figcaption>Where one session's time went. The three agents took most of its 2 minutes. Open one to see its own model calls and tools.</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="app" class="band">

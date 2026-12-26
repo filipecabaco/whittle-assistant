@@ -2,7 +2,7 @@ defmodule WhittleAssistant.Asks do
   @moduledoc """
   What's waiting for the person's yes or no. The process doing the work waits
   here; the page lists what's waiting and answers it. Unanswered for five
-  minutes, it's a no.
+  minutes, it's a no. What's asked from a chat says which (`"chat"`).
   """
 
   @wait 300_000

@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, History, Kit, Links, Manage, Page, Panel, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Kit, Links, Look, Manage, Page, Panel, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -27,7 +27,7 @@ defmodule WhittleAssistant.Server do
 
   plug(:guard)
   plug(:match)
-  plug(Plug.Parsers, parsers: [:json], json_decoder: JSON, length: 300_000)
+  plug(:parse)
   plug(:dispatch)
 
   @doc """
@@ -145,6 +145,13 @@ defmodule WhittleAssistant.Server do
     end
   end
 
+  # The same page, open on one chat, or on a new one (/chat/new).
+  get "/chat/:id" do
+    if id == "new" or History.get(id),
+      do: assistant(conn, nil, "chat", id),
+      else: conn |> put_resp_header("location", "/chat") |> send_resp(303, "")
+  end
+
   # Looking after Whittle: see `WhittleAssistant.Manage`. Not where Whittle isn't a program here.
   get "/whittle" do
     with true <- WhittleAssistant.manage?(),
@@ -258,27 +265,106 @@ defmodule WhittleAssistant.Server do
 
   post "/api/chat" do
     keyed(conn, fn ->
-      text = conn.body_params["text"]
+      p = conn.body_params
+      text = to_string(p["text"])
+      files = Files.get(p["files"])
 
-      case Chat.say(text, conn.body_params["history"], conn.body_params["panel"], approve: &Asks.wait/1) do
-        {:ok, reply} ->
-          History.add(text, reply)
-          {:ok, reply}
-
-        {:error, why} ->
-          History.add(to_string(text), %{"kind" => "answer", "text" => why})
-          {:error, why}
+      cond do
+        p["chat"] && History.get(p["chat"]) == nil -> {:error, "That chat is gone."}
+        length(List.wrap(p["files"])) > length(files) -> {:error, "A file you attached is no longer kept. Attach it again."}
+        length(files) > 6 -> {:error, "Attach up to 6 files at a time."}
+        p["chat"] -> History.working(p["chat"], fn -> chat(p, text, files) end)
+        true -> chat(p, text, files)
       end
     end)
   end
 
-  # What the large model is waiting for a yes or no on, and the answer.
+  # Asks, and keeps both what was asked, at once, and what was answered.
+  defp chat(p, text, files) do
+    recent = if p["chat"], do: Files.get(Enum.map(History.recent_files(p["chat"]), & &1["id"])), else: []
+    id = if String.trim(text) == "" and files == [], do: p["chat"], else: History.ask(p["chat"], text, files)
+    approve = fn ask -> ask |> Map.put("chat", id) |> Asks.wait() end
+    said = Chat.say(text, p["history"], p["panel"], approve: approve, draws: p["draws"] == true, files: files, recent: recent)
+
+    case said do
+      {:ok, reply} -> History.answer(id, reply)
+      {:error, why} -> if id, do: History.answer(id, %{"kind" => "answer", "text" => why})
+    end
+
+    said
+  end
+
+  # ---- The chats, and what's attached in them ----
+
+  get "/api/chats" do
+    keyed(conn, fn -> {:ok, %{"chats" => History.list()}} end)
+  end
+
+  # A new one, named after what's asked first: {"text"}.
+  post "/api/chats" do
+    keyed(conn, fn -> {:ok, History.create(conn.body_params["text"])} end)
+  end
+
+  put "/api/chats/:id" do
+    keyed(conn, fn -> History.rename(id, conn.body_params["title"]) end)
+  end
+
+  delete "/api/chats/:id" do
+    keyed(conn, fn -> History.remove(id) end)
+  end
+
+  # A file's own bytes, with its name as ?name=. They're read only with the key.
+  post "/api/files" do
+    with true <- key?(conn), {:ok, bytes, conn} <- whole(conn) do
+      keyed(conn, fn -> Files.add(fetch_query_params(conn).query_params["name"], bytes) end)
+    else
+      false -> keyed(conn, fn -> {:error, "Not allowed."} end)
+      {:large, conn} -> json(conn, 422, %{"status" => "error", "why" => "That's over #{div(Files.most(), 1_000_000)} MB."})
+      _ -> json(conn, 422, %{"status" => "error", "why" => "The file didn't arrive. Try again."})
+    end
+  end
+
+  # A preview of one, or with ?size=whole the picture itself. An <img> can't send the key, so the page fetches it.
+  get "/api/files/:id" do
+    size = if conn.query_params["size"] == "whole", do: :whole, else: :small
+
+    with true <- key?(conn), {:ok, type, bytes} <- Files.show(id, size) do
+      conn
+      |> put_resp_content_type(type, nil)
+      |> put_resp_header("x-content-type-options", "nosniff")
+      |> put_resp_header("cache-control", "private, max-age=86400")
+      |> send_resp(200, bytes)
+    else
+      false -> keyed(conn, fn -> {:error, "Not allowed."} end)
+      {:error, why} -> json(conn, 404, %{"status" => "error", "why" => why})
+    end
+  end
+
+  delete "/api/files/:id" do
+    keyed(conn, fn -> Files.remove([id]) end)
+  end
+
+  defp whole(conn, got \\ [], size \\ 0) do
+    case read_body(conn, length: 4_000_000) do
+      {:more, _, conn} when size > 25_000_000 -> {:large, conn}
+      {:more, data, conn} -> whole(conn, [got, data], size + byte_size(data))
+      {:ok, data, conn} -> {:ok, IO.iodata_to_binary([got, data]), conn}
+      error -> error
+    end
+  end
+
+  # What the large model is waiting for a yes or no on, and the answer. And, for a page, the widgets it's to see.
   get "/api/asks" do
-    keyed(conn, fn -> {:ok, %{"asks" => Asks.list()}} end)
+    keyed(conn, fn -> {:ok, %{"asks" => Asks.list(), "draw" => Look.list()}} end)
   end
 
   post "/api/asks/:id" do
     keyed(conn, fn -> Asks.answer(id, conn.body_params["choice"]) end)
+  end
+
+  # A widget as the page drew it: {"png": "data:image/png;base64,…", "tall", "fits"}, or no png if it couldn't.
+  post "/api/pictures/:id" do
+    keyed(conn, fn -> Look.bring(id, conn.body_params) end)
   end
 
   # What it may do without asking.
@@ -294,7 +380,7 @@ defmodule WhittleAssistant.Server do
     keyed(conn, fn -> Allow.remove(conn.body_params["entry"]) end)
   end
 
-  # The chat so far, the latest first asked for: ?limit=10&before=ID&widget=NAME.
+  # A chat so far, the latest first asked for: ?chat=ID&limit=10&before=ID&widget=NAME.
   get "/api/chat" do
     keyed(conn, fn ->
       q = fetch_query_params(conn).query_params
@@ -306,7 +392,7 @@ defmodule WhittleAssistant.Server do
         end
       end
 
-      {:ok, History.page(limit: number.("limit") || 10, before: number.("before"), widget: q["widget"])}
+      {:ok, History.page(limit: number.("limit") || 10, before: number.("before"), chat: q["chat"], widget: q["widget"])}
     end)
   end
 
@@ -386,6 +472,14 @@ defmodule WhittleAssistant.Server do
     send_resp(conn, 404, "Not here.")
   end
 
+  # A picture of a widget is bigger than anything else a page sends.
+  @parse Plug.Parsers.init(parsers: [:json], json_decoder: JSON, length: 300_000)
+  @parse_picture Plug.Parsers.init(parsers: [:json], json_decoder: JSON, length: 3_000_000)
+  defp parse(%{path_info: ["api", "pictures", _]} = conn, _), do: Plug.Parsers.call(conn, @parse_picture)
+  # A file is read once the key is seen (`whole/3`).
+  defp parse(%{method: "POST", path_info: ["api", "files"]} = conn, _), do: conn
+  defp parse(conn, _), do: Plug.Parsers.call(conn, @parse)
+
   # Before anything else: only this Mac's own pages, at this address.
   defp guard(conn, _) do
     touch()
@@ -405,16 +499,14 @@ defmodule WhittleAssistant.Server do
         |> put_resp_header("referrer-policy", "no-referrer")
         |> put_resp_header(
           "content-security-policy",
-          "default-src 'self'; script-src 'self' #{Page.early_hash()}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+          "default-src 'self'; script-src 'self' #{Page.early_hash()}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'"
         )
     end
   end
 
   # Runs `fun` only with the key, and sends what it gives as JSON.
   defp keyed(conn, fun) do
-    given = conn |> get_req_header(@header) |> List.first()
-
-    if is_binary(given) and Plug.Crypto.secure_compare(given, key()) do
+    if key?(conn) do
       # A crash is caught there and raised here, so it's a 500, as it would be without a task.
       task =
         Task.async(fn ->
@@ -434,6 +526,11 @@ defmodule WhittleAssistant.Server do
     else
       json(conn, 403, %{"status" => "error", "why" => "This page is from an older whittle-assistant. Reload it."})
     end
+  end
+
+  defp key?(conn) do
+    given = conn |> get_req_header(@header) |> List.first()
+    is_binary(given) and Plug.Crypto.secure_compare(given, key())
   end
 
   # A large model can take many minutes, and browsers and Node drop a reply that
@@ -486,9 +583,9 @@ defmodule WhittleAssistant.Server do
   defp panel_of(widget),
     do: {:ok, Enum.find_value(Panel.placed(), &(&1["name"] == widget["name"] && &1["panel"]))}
 
-  defp assistant(conn, id, view) do
+  defp assistant(conn, id, view, chat \\ nil) do
     case board(id) do
-      {:ok, board} -> html(conn, Page.assistant(board, key(), view))
+      {:ok, board} -> html(conn, Page.assistant(board, key(), view, chat))
       {:error, why} -> html(conn, 404, Page.missing(why))
     end
   end

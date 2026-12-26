@@ -16,7 +16,7 @@ defmodule WhittleAssistant.Widgets do
   (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Kit, Large, Once, Route, Whittle}
+  alias WhittleAssistant.{Design, Drawn, Kit, Large, Look, Once, Route, Whittle}
 
   @blocks ~w(board ask paste answer)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -175,7 +175,7 @@ defmodule WhittleAssistant.Widgets do
   def ask_again(name, wanted, opts \\ []) do
     with {:ok, app} <- get(name),
          wishes = asked(app["name"]) ++ List.wrap(wanted),
-         {:ok, words, tree} <- answered(app, wishes, opts) do
+         {:ok, words, tree} <- answered(app, wishes, [change: wanted != nil] ++ opts) do
       if tree == [] do
         {:kept, app, words}
       else
@@ -198,11 +198,24 @@ defmodule WhittleAssistant.Widgets do
     couldn't get the data, say why in words and give no kit block.\
     """
 
-    prompt = WhittleAssistant.Chat.large_prompt(app["request"] <> also <> shows(app["answer"]) <> "\n\n" <> note, opts[:history] || [])
+    # Asked for a change, one that sees is shown it before and after. A refresh is only new data.
+    camera = if opts[:change], do: Look.camera(app, opts)
+    photo = camera && fn tree -> camera.(app["view"], answer("", tree)) end
+    picture = if photo && app["answer"]["tree"] not in [nil, []], do: photo.(app["answer"]["tree"])
+    said = app["request"] <> also <> shows(app["answer"]) <> Look.before(picture) <> "\n\n" <> note
+    prompt = WhittleAssistant.Chat.large_prompt(said, opts[:history] || [])
+    follow = Look.follow(Drawn.follow(widget: true), photo, &tree/1)
 
-    with {:ok, said} <- Large.ask(prompt, [follow: Drawn.follow(widget: true)] ++ opts) do
+    with {:ok, said} <- Large.ask(prompt, [picture: picture[:png], again: if(camera, do: 2, else: 1), follow: follow] ++ opts) do
       {words, tree} = WhittleAssistant.Chat.split(said)
       {:ok, words, List.wrap(tree)}
+    end
+  end
+
+  defp tree(said) do
+    case WhittleAssistant.Chat.split(said) do
+      {_, [_ | _] = tree} -> {:ok, tree}
+      _ -> {:error, "Nothing was drawn."}
     end
   end
 

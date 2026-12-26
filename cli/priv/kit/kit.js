@@ -1061,7 +1061,8 @@
   // assistant's own page replaces the ones it does without loading a page.
   const commands = {
     chat: () => location.assign("/chat"),
-    "new-widget": () => location.assign("/chat#new-widget"),
+    "new-chat": () => location.assign("/chat/new"),
+    "new-widget": () => location.assign("/chat/new#new-widget"),
     "new-panel": () => location.assign("/#new-panel"),
     components: () => location.assign("/kit"),
     refresh: () => { const b = document.getElementById("w-refresh"); b ? b.click() : location.reload(); },

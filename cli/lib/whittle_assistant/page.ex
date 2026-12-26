@@ -6,7 +6,10 @@ defmodule WhittleAssistant.Page do
   at the top.
   """
 
-  alias WhittleAssistant.Kit
+  alias WhittleAssistant.{History, Kit}
+
+  # How many chats the sidebar lists before "Show all", as in assistant.js.
+  @chats 8
 
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/mac.css", __DIR__)
@@ -38,7 +41,7 @@ defmodule WhittleAssistant.Page do
   # too, but has a touch screen. In the app (Tauri sets window.isTauri before the page
   # runs) it also marks it "in-app": the window has no title bar, so the page makes room
   # for the window buttons and gives the window somewhere to be dragged from.
-  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}try{["panels","whittle"].forEach(function(s){if(localStorage.getItem("whittle-assistant-fold-"+s))c.add("fold-"+s)})}catch(e){}})(document.documentElement.classList)|
+  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}try{["chats","panels","whittle"].forEach(function(s){if(localStorage.getItem("whittle-assistant-fold-"+s))c.add("fold-"+s)})}catch(e){}})(document.documentElement.classList)|
   @early "<script>" <> @early_js <> "</script>"
 
   @doc """
@@ -53,8 +56,9 @@ defmodule WhittleAssistant.Page do
   `board` is the panel it shows, with its widgets and the list of panels, as the
   API gives it. `view` is the space it opens on, "panel" or "chat"; the page
   switches between them without loading again, so the chat keeps its place.
+  `open` is the chat it opens, "new" for a new one, or nil for the last used.
   """
-  def assistant(board, key, view \\ "panel") do
+  def assistant(board, key, view \\ "panel", open \\ nil) do
     chat = view == "chat"
     this = board["panel"]
 
@@ -81,26 +85,39 @@ defmodule WhittleAssistant.Page do
         </section>
 
         <section id="view-chat" class="a-view a-chat" aria-labelledby="chat-title"#{if !chat, do: " hidden"}>
+          <nav class="a-switch" id="chat-switch" aria-label="Chats"></nav>
           <header class="a-head" data-tauri-drag-region>
             #{show_rail()}
             <div data-tauri-drag-region>
-              <h1 id="chat-title" data-tauri-drag-region>Chat</h1>
+              <h1 id="chat-title" data-tauri-drag-region>New chat</h1>
             </div>
             <div class="a-actions">
-              <button type="button" class="k-button ghost" id="clear" hidden>Clear history</button>
+              <button type="button" class="a-tool a-always" id="chat-more" title="Rename or delete this chat" aria-label="Rename or delete this chat" aria-haspopup="menu" hidden>#{icon(:more)}</button>
             </div>
           </header>
           <div id="log" class="a-log" role="log" aria-live="polite"></div>
+          <div id="drop" class="a-drop" role="status" hidden>
+            #{icon(:clip)}
+            <p><b>Drop to attach</b><span>Pictures, PDFs and text files</span></p>
+          </div>
           <form id="say" class="a-say">
-            <label for="text" class="a-hidden">Ask Whittle, or describe a widget</label>
-            <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or make a widget" autocomplete="off"></textarea>
-            <button class="k-button" type="submit">Send</button>
-            <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a new line, <kbd class="k-kbd">@name</kbd> changes a widget.</p>
+            <div class="a-attached" id="attached" hidden>
+              <ul id="files" class="a-files" aria-label="Attached"></ul>
+              <p id="refused" class="a-refused" role="alert" hidden></p>
+            </div>
+            <div class="a-box">
+              <button type="button" class="a-tool a-always a-attach" id="attach" title="Attach files" aria-label="Attach files">#{icon(:clip)}</button>
+              <input type="file" id="pick" accept="image/*,application/pdf,text/*,.md,.json,.csv,.log,.yml,.yaml,.toml" multiple hidden>
+              <label for="text" class="a-hidden">Ask Whittle, or describe a widget</label>
+              <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or make a widget" autocomplete="off"></textarea>
+              <button class="k-button" type="submit">Send</button>
+            </div>
+            <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a new line, <kbd class="k-kbd">@name</kbd> changes a widget. Drop files here to ask about them.</p>
           </form>
         </section>
       </main>
     </div>
-    #{data(%{assistant: Map.merge(board, %{"key" => key, "place" => WhittleAssistant.place(), "starts" => WhittleAssistant.starts()})})}
+    #{data(%{assistant: Map.merge(board, %{"key" => key, "place" => WhittleAssistant.place(), "starts" => WhittleAssistant.starts(), "chats" => History.list(), "chat" => open})})}
     <script src="/assistant.js?v=#{@versions.assistant_js}" defer></script>
     """)
   end
@@ -195,7 +212,10 @@ defmodule WhittleAssistant.Page do
         <button type="button" class="a-tool a-hide-rail" data-sidebar title="Hide sidebar" aria-label="Hide sidebar">#{icon(:sidebar)}</button>
       </div>
       <div class="a-rail-scroll" data-tauri-drag-region>
-        <a class="a-nav" href="/chat"#{view.("chat")}#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
+        <a class="a-nav a-phone" href="/chat"#{view.("chat")} data-tab="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
+        <a class="a-nav a-new-chat" href="/chat/new"#{view.("chat")} data-chat="new">#{icon(:write)}<span>New chat</span></a>
+        #{section("chats", "Chats")}
+        <ul class="a-panels a-chats"#{if live, do: ~s( id="chats")} aria-labelledby="chats-label">#{History.list() |> Enum.take(@chats) |> Enum.map_join(&chat_link/1)}</ul>
         <a class="a-nav a-phone" href="/"#{view.("panel")} data-tab="panels"#{current(live and not chat)}>#{icon(:panels)}<span>Panels</span></a>
         #{section("panels", "Panels")}
         <ul class="a-panels#{if !live, do: " w-panels"}"#{if live, do: ~s( id="panels")} aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
@@ -284,6 +304,11 @@ defmodule WhittleAssistant.Page do
     do:
       ~s(<a class="a-nav" href="#{h(href)}"><svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{l[:icon] || ""}</svg><span>#{h(label)}</span></a>)
 
+  # As assistant.js draws it on its own page, which adds what each chat is doing.
+  defp chat_link(c),
+    do:
+      ~s(<li><a class="a-nav" href="/chat/#{URI.encode(c["id"])}" title="#{h(c["title"])}">#{icon(:chat)}<span class="a-name">#{h(c["title"])}</span></a></li>)
+
   defp panel_link(p, here) do
     count = if p["count"] > 0, do: ~s(<span class="a-count">#{p["count"]}</span>), else: ""
 
@@ -299,6 +324,10 @@ defmodule WhittleAssistant.Page do
     panels:
       ~s(<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>),
     plus: ~s(<path d="M12 5v14M5 12h14"/>),
+    write:
+      ~s(<path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12"/><path d="m9.5 14.5.6-3L17.7 4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.5z"/>),
+    clip: ~s(<path d="m19.5 11.5-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5l7.9-7.9a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.9a1.6 1.6 0 0 1-2.2-2.2l7.2-7.2"/>),
+    more: ~s(<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/>),
     chevron: ~s(<path d="m14.5 5-7 7 7 7"/>),
     sidebar: ~s(<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>),
     refresh: ~s(<path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5v4.5h-4.5"/>),

@@ -76,7 +76,7 @@ The chat has a view of its own, first in the sidebar (⌘K in the Mac app). Each
 - "make a widget that shows which docker containers are running", or `/widget which docker containers are running`, makes a widget, as `whittle-assistant widget make` does.
 - What a request ends with sets the widget up: "my battery as a gauge, every 5 minutes, small". The model is asked only for "my battery". The looks are a table, list, bar, line or area chart, pie (drawn as one bar in parts), gauge, progress bar, stats, timeline, kanban, heatmap and tags. One is used only if the answer has what it needs, such as a percentage in each row for a gauge; if not, the reply says so and the widget gets its usual design.
 - "@battery as a progress bar", "@battery every 2 minutes" and "@battery wider" change it at once, with no model.
-- "@containers only show the names" asks the large model to rewrite that widget's tree of components. It's given the tree and what the widget gets now. The new tree is checked like any other before it's kept, and one that can't be drawn goes back to the model once, with what's wrong.
+- "@containers only show the names" asks the large model to rewrite that widget's tree of components. It's given the tree and what the widget gets now. The new tree is checked like any other before it's kept, and one that can't be drawn goes back to the model once, with what's wrong. If the large model sees images, it's also shown the widget: a picture of it as it is, then one of what it just drew, at its real size, so it can put right what's cut off or squashed. The page takes the pictures, and they go only to the large model. A change then takes one more answer from it.
 - When no small model takes a message, Whittle's large model answers, through `whittle acp`.
 
 The large model may add a `kit` block after its words: a tree of the kit's components, such as a table or a few stats. The assistant checks that it holds only display components (no fields, buttons or anything that runs a model) before it draws it, and draws text as text. So the reply is data and the page draws it, the idea borrowed from yaah, an app that renders UI in chat: a reply can show a table, but it can't run anything.
@@ -144,9 +144,15 @@ whittle-assistant widget make "Linear counter with all the tasks assigned to me 
 
 Each call opens a session in an empty folder, and the large model is lent a terminal (see Tools in the chat). Each call starts `whittle acp` and stops it when it's answered, so nothing is left running. It needs a large model added with `whittle large add`; without one, `make` says so. Whittle starts its engine when it's wanted, so the first answer can take a while. An answer has no time limit, as a large model on your Mac can take many minutes.
 
-### Changing a widget, and the chat's history
+### Chats
 
-The chat is kept in `chat.json` in the assistant's folder, readable only by you. It shows the last 10 turns, with Show earlier for the rest of the 200 it keeps. Clear history removes it.
+Each chat is listed in the sidebar, the last used first, named after what you asked first. New chat (⌥⌘N in the app) starts another. You can leave one while it's being answered and ask in another: a dot in the sidebar says which is being answered, which has a new answer, and, in orange, which is asking you something. Rename and delete them from the … button, or with a right click in the sidebar.
+
+They're kept in `chats/` in the assistant's folder, readable only by you: the last 200 turns of each, and the last 200 chats. A chat shows its last 10 turns, with Show earlier for the rest. The single chat of earlier versions becomes the first one. What you ask from Raycast goes to a chat called From Raycast.
+
+Drop files on the chat, paste them, or pick them with the paperclip: pictures, PDFs and text files, up to 6 at a time and 25 MB each. Each shows as a small preview, and a picture you've sent opens large when you click it. They go to Whittle's large model with your question, and again with the next questions in that chat, so you can keep asking about them. From Whittle 0.1.130, macOS reads the words in a PDF or a picture, and asking only what a picture says needs no model at all. What a picture looks like takes a large model that sees images; `whittle large` says if yours does. Files are copied to `files/` in the assistant's folder and deleted with their chat. Sound and video can't be attached.
+
+### Changing a widget
 
 "Change in chat" on a widget opens that widget's own thread. Each change is told to the large model with every one asked before it, so you take one back by saying so. A title changes in the field above the widget while editing, or with `@name rename to …`.
 
@@ -185,7 +191,7 @@ When a command would change something, the widget shows what would run, and runs
 
 `app/` is Whittle Assistant as a Mac app. It's a window made with [ex_tauri](https://github.com/filipecabaco/ex_tauri), and behind it runs the same server as `whittle-assistant serve`, packed by Ampoule. The window has a port of its own, and the server also listens on 4749 so Raycast and the command find it. If `whittle-assistant serve` already has 4749, the app keeps to its own port and leaves serve's key alone. Closing the window stops the server.
 
-The sidebar is Liquid Glass on macOS 26 and the usual sidebar material before that, and controls take the accent colour picked in System Settings. The menu bar has the commands and their shortcuts, such as ⌘N for a new widget, ⌘K for the chat, ⌘E to edit the panel, ⌘R to refresh it and ⌘1 to ⌘9 for the panels.
+The sidebar is Liquid Glass on macOS 26 and the usual sidebar material before that, and controls take the accent colour picked in System Settings. The menu bar has the commands and their shortcuts, such as ⌘N for a new widget, ⌥⌘N for a new chat, ⌘K for the chat, ⌘E to edit the panel, ⌘R to refresh it and ⌘1 to ⌘9 for the panels.
 
 When the app is installed, `whittle-assistant open` opens it. Otherwise, and with `--browser`, it opens the browser.
 

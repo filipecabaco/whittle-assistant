@@ -84,6 +84,9 @@ defmodule WhittleAssistant.LargeTest do
     end)
 
     assert Large.ask("hi") == {:ok, "late"}
+
+    # Whittle has gone by the time the answer has been looked at, and the answer is still given.
+    assert Large.ask("hi", follow: fn text, _, _ -> Process.sleep(300) && {:done, text <> "r"} end) == {:ok, "later"}
   end
 
   test "a slow reply is started before it's ready, and says so if it fails" do

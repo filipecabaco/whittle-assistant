@@ -116,7 +116,7 @@ defmodule WhittleAssistant.Large do
           _ -> {:error, "Whittle's ACP didn't open a session."}
         end
       after
-        Port.close(port)
+        shut(port)
       end
     end
   end
@@ -168,8 +168,22 @@ defmodule WhittleAssistant.Large do
   end
 
   defp send_msg(port, id, method, params) do
-    Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "method" => method, "params" => params}) <> "\n")
+    write(port, %{"id" => id, "method" => method, "params" => params})
+  end
+
+  # Whittle may be gone by the time it's written to or closed, and a port that is raises.
+  # What it had said still counts, and `await/4` finds that it ended.
+  defp write(port, message) do
+    Port.command(port, JSON.encode!(Map.put(message, "jsonrpc", "2.0")) <> "\n")
     :ok
+  rescue
+    ArgumentError -> :ok
+  end
+
+  defp shut(port) do
+    Port.close(port)
+  rescue
+    ArgumentError -> true
   end
 
   # Reads messages until the reply to `id`, keeping what the session says on the way.
@@ -240,13 +254,13 @@ defmodule WhittleAssistant.Large do
   end
 
   defp handle(port, %{"id" => id, "method" => _}, state) do
-    Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "error" => %{"code" => -32601, "message" => "Not offered."}}) <> "\n")
+    write(port, %{"id" => id, "error" => %{"code" => -32601, "message" => "Not offered."}})
     state
   end
 
   defp handle(_, _, state), do: state
 
-  defp reply(port, id, result), do: Port.command(port, JSON.encode!(%{"jsonrpc" => "2.0", "id" => id, "result" => result}) <> "\n")
+  defp reply(port, id, result), do: write(port, %{"id" => id, "result" => result})
 
   @doc false
   # The answer to a permission request. Whittle is only ever told "once": what's

@@ -83,7 +83,9 @@ defmodule WhittleAssistant.LargeTest do
       if large, do: Application.put_env(:whittle_assistant, :large, large)
     end)
 
-    assert Large.ask("hi") == {:ok, "late"}
+    me = self()
+    assert Large.ask("hi", opened: &send(me, {:opened, &1})) == {:ok, "late"}
+    assert_received {:opened, "s"}
 
     # Whittle has gone by the time the answer has been looked at, and the answer is still given.
     assert Large.ask("hi", follow: fn text, _, _ -> Process.sleep(300) && {:done, text <> "r"} end) == {:ok, "later"}

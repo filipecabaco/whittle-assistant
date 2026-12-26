@@ -38,6 +38,8 @@ defmodule WhittleAssistant.Large do
   `words:` is then what the person said of them, on its own after the prompt,
   so Whittle can tell what's asked: a picture whose words are all that's wanted
   is read with no model.
+  `opened:` is given the session's id once it's open, which `whittle stats
+  session` knows it by.
   """
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
@@ -107,9 +109,13 @@ defmodule WhittleAssistant.Large do
              :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           case what do
-            {prompt, opts} -> turn(port, id, 3, prompt, opts, state)
+            {prompt, opts} ->
+              if opts[:opened], do: opts[:opened].(id)
+              turn(port, id, 3, prompt, opts, state)
+
             # The models are listed right after the session opens.
-            :models -> {:ok, wait_models(port, state, deadline)}
+            :models ->
+              {:ok, wait_models(port, state, deadline)}
           end
         else
           {:error, _} = error -> error

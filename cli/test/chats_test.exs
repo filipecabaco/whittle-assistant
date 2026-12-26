@@ -19,6 +19,7 @@ defmodule WhittleAssistant.ChatsTest do
     Application.put_env(:whittle_assistant, :large, fn
       :ask, {prompt, opts} ->
         send(me, {:large, prompt, opts})
+        opts[:opened] && opts[:opened].("whittle-0a")
         {:ok, "An answer."}
 
       :sees, nil ->
@@ -132,6 +133,14 @@ defmodule WhittleAssistant.ChatsTest do
       Process.sleep(50)
       refute History.working?(id)
       assert History.working(id, fn -> :now end) == :now
+    end
+
+    test "an answer keeps which of Whittle's sessions it was, even when it's too long to keep", %{key: key} do
+      %{"id" => id} = json(api(:post, "/api/chats", key, %{text: "why"}))
+      assert %{"session" => "whittle-0a"} = json(api(:post, "/api/chat", key, %{text: "why", chat: id}))
+      assert History.sessions() == %{"whittle-0a" => "why"}
+      History.answer(id, %{"kind" => "answer", "session" => "whittle-0b", "view" => String.duplicate("x", 100_001)})
+      assert [_, %{"session" => "whittle-0a"}, %{"session" => "whittle-0b"}] = said(json(api(:get, "/api/chat?chat=#{id}", key))["turns"])
     end
 
     test "over the API, asked and answered in one, and Raycast's in one of their own", %{key: key} do

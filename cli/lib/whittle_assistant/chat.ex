@@ -27,7 +27,9 @@ defmodule WhittleAssistant.Chat do
   takes, has them again (`recent:`), as each question is a session of its own.
 
   A reply: `%{"kind" => "answer" | "widget" | "edited", "text", "model",
-  "request", "result", "view", "widget", "pin"}`, the keys that apply.
+  "request", "result", "view", "widget", "pin", "session"}`, the keys that
+  apply. `session` is Whittle's id for the large model's session, to see where
+  its time went.
   """
 
   alias WhittleAssistant.{Design, Drawn, Files, Kit, Large, Look, Ops, Panel, Whittle, Widgets, Wishes}
@@ -358,7 +360,12 @@ defmodule WhittleAssistant.Chat do
     files = opts[:files] || []
     pins? = files == [] or opts[:attached] == false
     given = if files == [], do: [], else: [files: Files.blocks(files), words: text]
-    opts = [follow: Drawn.follow()] ++ given ++ Keyword.drop(opts, [:files, :recent, :attached])
+    # Told in this process, as the answer is.
+    me = self()
+    ref = make_ref()
+
+    opts =
+      [follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++ given ++ Keyword.drop(opts, [:files, :recent, :attached])
 
     with {:ok, said} <- Large.ask(large_prompt(text, history, files), opts) do
       {words, view} = split(said)
@@ -371,10 +378,19 @@ defmodule WhittleAssistant.Chat do
          "text" => words,
          "view" => view
        }
+       |> Map.merge(session(ref))
        |> Map.merge(if Enum.any?(files, &(&1["kind"] == "image")), do: %{"by" => "Whittle"}, else: %{})
        |> Map.merge(
          if pins?, do: %{"pin" => %{"request" => asked(text, history), "model" => "large", "text" => words, "tree" => view}}, else: %{}
        )}
+    end
+  end
+
+  defp session(ref) do
+    receive do
+      {^ref, id} -> %{"session" => id}
+    after
+      0 -> %{}
     end
   end
 

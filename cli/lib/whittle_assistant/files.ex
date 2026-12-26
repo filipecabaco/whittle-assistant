@@ -188,14 +188,21 @@ defmodule WhittleAssistant.Files do
   end
 
   # What it printed, or nil if it isn't here, failed or took over 20 seconds.
+  # It's tried rather than looked for: packed, the assistant can run these but doesn't see them in /usr/bin.
   defp tool(program, args) do
-    if File.exists?(program) do
-      task = Task.async(fn -> System.cmd(program, args, stderr_to_stdout: true) end)
-
-      case Task.yield(task, 20_000) || Task.shutdown(task, :brutal_kill) do
-        {:ok, {out, 0}} -> out
-        _ -> nil
+    run = fn ->
+      try do
+        System.cmd(program, args, stderr_to_stdout: true)
+      rescue
+        ErlangError -> nil
       end
+    end
+
+    task = Task.async(run)
+
+    case Task.yield(task, 20_000) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {out, 0}} -> out
+      _ -> nil
     end
   end
 

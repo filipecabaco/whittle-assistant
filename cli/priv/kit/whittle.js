@@ -147,7 +147,7 @@
 
   // ---- A session: each request's steps, drawn against its time ----
 
-  const did = (s) => [when(s.last_at), s.client || s.via, plural(s.asked, "request"), s.calls && plural(s.calls, "model call"), s.tools && plural(s.tools, "tool call"),
+  const did = (s) => [when(s.last_at), s.client || s.via, s.times > 1 ? `asked ${s.times} times, this is the latest` : plural(s.asked, "request"), s.calls && plural(s.calls, "model call"), s.tools && plural(s.tools, "tool call"),
     s.agents && plural(s.agents, "agent"), s.failed && `${s.failed} failed or missed`].filter(Boolean).join(" · ");
 
   // One session in a list. Its steps are read when it's opened.

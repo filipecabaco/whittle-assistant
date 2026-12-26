@@ -193,7 +193,7 @@ defmodule WhittleAssistant.Widgets do
           "\n\nAsked since, oldest first. A later one wins, and may take an earlier one back:\n" <> Enum.map_join(wanted, "\n", &"- #{&1}")
 
     note = """
-    Answer this again with what's true now. This is a widget, and the kit block is all it shows, so end with one. Put \
+    Answer what they say again, with what's true now. This is a widget, and the kit block is all it shows, so end with one. Put \
     every item you found in it, such as a table with a row for each, not a count or what you did to get it. Only if you \
     couldn't get the data, say why in words and give no kit block.\
     """
@@ -202,11 +202,12 @@ defmodule WhittleAssistant.Widgets do
     camera = if opts[:change], do: Look.camera(app, opts)
     photo = camera && fn tree -> camera.(app["view"], answer("", tree)) end
     picture = if photo && app["answer"]["tree"] not in [nil, []], do: photo.(app["answer"]["tree"])
-    said = app["request"] <> also <> shows(app["answer"]) <> Look.before(picture) <> "\n\n" <> note
-    prompt = WhittleAssistant.Chat.large_prompt(said, opts[:history] || [])
+    about = also <> shows(app["answer"]) <> Look.before(picture) <> "\n\n" <> note
+    prompt = WhittleAssistant.Chat.large_prompt(opts[:history] || []) <> about
     follow = Look.follow(Drawn.follow(widget: true), photo, &tree/1)
 
-    with {:ok, said} <- Large.ask(prompt, [picture: picture[:png], again: if(camera, do: 2, else: 1), follow: follow] ++ opts) do
+    with {:ok, said} <-
+           Large.ask(prompt, [words: app["request"], picture: picture[:png], again: if(camera, do: 2, else: 1), follow: follow] ++ opts) do
       {words, tree} = WhittleAssistant.Chat.split(said)
       {:ok, words, List.wrap(tree)}
     end

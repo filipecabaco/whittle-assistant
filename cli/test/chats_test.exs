@@ -138,6 +138,9 @@ defmodule WhittleAssistant.ChatsTest do
     test "an answer keeps which of Whittle's sessions it was, even when it's too long to keep", %{key: key} do
       %{"id" => id} = json(api(:post, "/api/chats", key, %{text: "why"}))
       assert %{"session" => "whittle-0a"} = json(api(:post, "/api/chat", key, %{text: "why", chat: id}))
+      assert_receive {:large, "You are Whittle Assistant" <> prompt, opts}
+      assert opts[:words] == "why"
+      refute prompt =~ "They say: why"
       assert History.sessions() == %{"whittle-0a" => "why"}
       History.answer(id, %{"kind" => "answer", "session" => "whittle-0b", "view" => String.duplicate("x", 100_001)})
       assert [_, %{"session" => "whittle-0a"}, %{"session" => "whittle-0b"}] = said(json(api(:get, "/api/chat?chat=#{id}", key))["turns"])
@@ -273,6 +276,11 @@ defmodule WhittleAssistant.ChatsTest do
         assert %{"params" => %{"prompt" => [%{"text" => "how to answer"}, %{"text" => ^words}, %{"type" => _}]}} =
                  JSON.decode!(File.read!(Path.join(home, "said")))
       end
+
+      assert {:ok, "ok"} = Large.ask("how to answer", words: "why?")
+
+      assert %{"params" => %{"prompt" => [%{"text" => "how to answer"}, %{"text" => "/large why?"}]}} =
+               JSON.decode!(File.read!(Path.join(home, "said")))
     end
   end
 end

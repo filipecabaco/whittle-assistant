@@ -271,8 +271,8 @@ defmodule WhittleAssistant.History do
   # The same process may take it again, from inside it.
   defp locked(fun), do: :global.trans({__MODULE__, self()}, fun, [node()])
 
-  # To the millisecond, so two chats used in the same second keep their order.
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:millisecond) |> DateTime.to_iso8601()
+  # To the microsecond, so two chats used right after each other keep their order.
+  defp now, do: DateTime.utc_now() |> DateTime.to_iso8601()
 
   defp about(_, %{"widget" => %{"name" => name}}), do: name
 

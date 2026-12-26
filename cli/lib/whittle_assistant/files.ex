@@ -142,13 +142,14 @@ defmodule WhittleAssistant.Files do
   defp shown(%{"kind" => "image"} = f, :whole), do: usable(f)
   defp shown(_, _), do: :none
 
-  # Quick Look names what it makes after the file, so it works in a folder of its own.
+  # Quick Look names what it makes after the file, so it works in a folder of its own. env starts it, as
+  # qlmanage is a link, and packed, the assistant can't start a link itself.
   defp preview(f, small) do
     dir = small <> ".dir"
     File.mkdir_p!(dir)
 
     try do
-      tool("/usr/bin/qlmanage", ["-t", "-s", "320", "-o", dir, path(f)]) &&
+      tool("/usr/bin/env", ["/usr/bin/qlmanage", "-t", "-s", "320", "-o", dir, path(f)]) &&
         case Path.wildcard(Path.join(dir, "*.png")) do
           [made | _] -> File.chmod(made, 0o600) == :ok and File.rename(made, small) == :ok
           _ -> false

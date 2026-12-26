@@ -140,8 +140,8 @@ whittle-assistant widget position containers first</pre>
             <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It can use the small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. Its answer may hold a table or stats, checked to hold nothing that runs before it's drawn.</p>
           </li>
           <li>
-            <h3>It keeps the last 200 turns</h3>
-            <p>In a file only you can read, on this Mac. Clear history removes them.</p>
+            <h3>Many chats, and files in them</h3>
+            <p>Ask in one while another is still being answered. Drop a picture, a PDF or a text file on a chat to ask about it. Chats and files stay on this Mac, readable only by you, until you delete them.</p>
           </li>
         </ol>
       </div>
@@ -220,7 +220,7 @@ whittle-assistant widget list</pre>
           </li>
           <li>
             <h3>Works from the keyboard</h3>
-            <p>The menu bar has the commands and their shortcuts: <kbd>⌘N</kbd> for a new widget, <kbd>⌘K</kbd> for the chat, <kbd>⌘E</kbd> to edit the panel, <kbd>⌃⌘S</kbd> to hide the sidebar, and <kbd>⌘1</kbd> to <kbd>⌘9</kbd> for the panels.</p>
+            <p>The menu bar has the commands and their shortcuts: <kbd>⌘N</kbd> for a new widget, <kbd>⌥⌘N</kbd> for a new chat, <kbd>⌘K</kbd> for the chat, <kbd>⌘E</kbd> to edit the panel, <kbd>⌃⌘S</kbd> to hide the sidebar, and <kbd>⌘1</kbd> to <kbd>⌘9</kbd> for the panels.</p>
           </li>
           <li>
             <h3>Not notarized yet</h3>

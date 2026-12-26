@@ -43,13 +43,31 @@
   let thread = null;
   let oldest = null;
 
+  // There are many chats. `chat` is the one open, or null for a new one, which is made when
+  // its first message is sent. Any number can be being answered: `busy` has the ones this page
+  // asked in, each with the lines that show while it waits.
+  const CHATS = 8;
+  let chats = [];
+  let chat = null;
+  let every = false;
+  let making = false;
+  const busy = new Map();
+  const unread = new Set();
+  // Chats whose last reply still waits for a yes or no here.
+  const unanswered = new Set();
+  // What's typed and attached but not sent, for each chat, so moving between them loses nothing.
+  const drafts = new Map();
+  let files = [];
+  // Goes up each time what the chat shows changes, so a slow answer about another isn't drawn.
+  let visit = 0;
+
   async function api(method, path, body) {
     let res;
     try {
       res = await fetch(path, {
         method,
-        headers: { "content-type": "application/json", "x-assistant-key": key },
-        body: body == null ? undefined : JSON.stringify(body),
+        headers: { "content-type": body instanceof Blob ? "application/octet-stream" : "application/json", "x-assistant-key": key },
+        body: body == null ? undefined : body instanceof Blob ? body : JSON.stringify(body),
       });
     } catch {
       throw new Error("The assistant isn't running. Start it again: whittle-assistant open");
@@ -68,9 +86,10 @@
     $("view-chat").hidden = view !== "chat";
     const pane = $(view === "chat" ? "view-chat" : "view-panel");
     if (!mac && !still()) pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    if (view === "chat" && chat && !thread) unread.delete(chat);
     drawRail();
-    document.title = view === "chat" ? "Chat · Whittle Assistant" : `${panel.name} · Whittle Assistant`;
-    const path = view === "chat" ? "/chat" : at(panel.id);
+    titles();
+    const path = view === "chat" ? chatPath() : at(panel.id);
     if (push && location.pathname !== path) history.pushState(null, "", path);
     if (view === "chat") { toEnd(); if (!touch) $("text").focus(); }
   }
@@ -107,8 +126,9 @@
   // Takes a panel from the API and draws it, with the rail.
   function show(board) { take(board); drawPanel(); drawRail(); }
 
-  // The rail: the chat, then every panel, the one shown marked.
+  // The rail: the chats, then every panel, the one shown marked.
   function drawRail() {
+    drawChats();
     $("panels").replaceChildren(...panels.map((p) => {
       const li = el("li");
       const a = el("a", "a-nav");
@@ -124,9 +144,9 @@
       li.append(a);
       return li;
     }));
-    const chat = document.querySelector('.a-rail [data-view="chat"]');
-    if (view === "chat") chat.setAttribute("aria-current", "page");
-    else chat.removeAttribute("aria-current");
+    const tabs = document.querySelector('.a-rail [data-tab="chat"]');
+    if (view === "chat") tabs.setAttribute("aria-current", "page");
+    else tabs.removeAttribute("aria-current");
     // On a phone the tab bar has one Panels tab, and the panels are chosen at the top of it.
     const tab = document.querySelector('.a-rail [data-tab="panels"]');
     if (tab) { if (view === "panel") tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current"); }
@@ -178,9 +198,10 @@
     };
   }
 
-  // Opens the chat with something to finish typing.
-  function compose(text) {
-    go("chat");
+  // Opens the chat with something to finish typing: a new one when it starts something (`fresh`).
+  function compose(text, { fresh = false } = {}) {
+    if (fresh && (chat || thread)) openChat(null);
+    else go("chat");
     const t = $("text");
     t.value = text;
     grow();
@@ -214,7 +235,7 @@
       const b = button(s, "outline a-start", () => make(s, b));
       row.append(b);
     });
-    row.append(button("Describe one in the chat", "ghost", () => compose("make a widget that shows ")));
+    row.append(button("Describe one in the chat", "ghost", () => compose("make a widget that shows ", { fresh: true })));
     n.append(row);
     return n;
   }
@@ -985,7 +1006,8 @@
   // Something to say about the panel, said where the panel is.
   // A question drawn in the page: an app's web view (Tauri on iOS) may show no
   // confirm() at all, and then it answers no. Resolves true for yes.
-  function sure(title, text, yes) {
+  // With a `value` it asks for a name, starting from that, and resolves to what was typed, or false.
+  function sure(title, text, yes, value) {
     return new Promise((resolve) => {
       const d = el("dialog", "k-card a-sure");
       d.setAttribute("aria-labelledby", "sure-title");
@@ -996,22 +1018,168 @@
       const row = el("div", "a-sure-actions");
       const done = (answer) => { d.close(); d.remove(); resolve(answer); };
       const no = button("Cancel", "ghost", () => done(false));
-      row.append(no, button(yes, "a-danger-fill", () => done(true)));
+      const input = value == null ? null : el("input", "k-input a-rename");
+      if (input) {
+        input.value = value;
+        input.maxLength = 60;
+        input.setAttribute("aria-labelledby", "sure-title");
+        input.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); done(input.value.trim()); } };
+        d.append(input);
+      }
+      row.append(no, button(yes, input ? "" : "a-danger-fill", () => done(input ? input.value.trim() : true)));
       d.append(row);
       d.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
       document.body.append(d);
       d.showModal();
-      no.focus();
+      if (input) input.select();
+      else no.focus();
     });
   }
 
   function notice(text, tone = "danger") {
-    $("view-panel").querySelector(".a-notice")?.remove();
+    document.querySelector(".a-notice")?.remove();
     const n = el("div", `k-alert ${tone} a-notice`);
     n.setAttribute("role", tone === "danger" ? "alert" : "status");
     n.append(el("p", null, text));
-    $("panel").before(n);
+    (view === "chat" ? $("log") : $("panel")).before(n);
     setTimeout(() => n.remove(), 6000);
+  }
+
+  // ---- The chats ----
+
+  const chatPath = () => `/chat/${chat ? encodeURIComponent(chat) : "new"}`;
+  const draftName = () => thread ? `@${thread}` : chat || "new";
+
+  function keepDraft() {
+    const text = $("text").value;
+    if (text.trim() || files.length) drafts.set(draftName(), { text, files });
+    else drafts.delete(draftName());
+  }
+
+  function takeDraft() {
+    const d = drafts.get(draftName()) || { text: "", files: [] };
+    $("text").value = d.text;
+    $("text").placeholder = thread ? `Change ${thread}` : "Ask anything, or make a widget";
+    files = d.files;
+    refuse("");
+    drawFiles();
+    grow();
+  }
+
+  // Shows a chat, or a new one with no id.
+  function openChat(id, { push = true } = {}) {
+    keepDraft();
+    thread = null;
+    chat = id;
+    takeDraft();
+    go("chat", { push });
+    return load();
+  }
+
+  // The title over the chat, and the window's.
+  function titles() {
+    const c = chats.find((x) => x.id === chat);
+    const title = thread ? widgets.find((w) => w.name === thread)?.title || thread : c ? c.title : "New chat";
+    $("chat-title").textContent = title;
+    $("chat-more").hidden = !c || !!thread;
+    document.title = `${view === "chat" ? title : panel.name} · Whittle Assistant`;
+  }
+
+  // What a chat is doing, for the sidebar.
+  function doing(id) {
+    if ([...asking.values()].some((a) => a.chat === id && !a.card.dataset.answered)) return ["asks", "asks you something"];
+    if (isBusy(id)) return ["works", "being answered"];
+    if (unread.has(id)) return ["new", "has a new answer"];
+    return null;
+  }
+
+  // The chats in the sidebar, the last used first, and in a row at the top of the chat on a phone.
+  function drawChats() {
+    const fresh = document.querySelector('.a-rail [data-chat="new"]');
+    if (view === "chat" && !chat && !thread) fresh.setAttribute("aria-current", "page");
+    else fresh.removeAttribute("aria-current");
+    const shown = every ? chats : chats.filter((c, i) => i < CHATS || c.id === chat || doing(c.id));
+    const rows = shown.map((c) => {
+      const li = el("li"), a = el("a", "a-nav");
+      a.href = `/chat/${encodeURIComponent(c.id)}`;
+      a.dataset.view = "chat";
+      a.dataset.chat = c.id;
+      a.title = c.title;
+      a.innerHTML = fresh.previousElementSibling.querySelector("svg").outerHTML;
+      a.append(el("span", "a-name", c.title));
+      const now = doing(c.id);
+      if (now) a.append(badge(now));
+      if (view === "chat" && c.id === chat && !thread) a.setAttribute("aria-current", "page");
+      if (mac) a.oncontextmenu = (e) => { e.preventDefault(); chatMenu(c, e.clientX, e.clientY); };
+      li.append(a);
+      return li;
+    });
+    if (chats.length > shown.length || (every && chats.length > CHATS)) {
+      const li = el("li");
+      const b = el("button", "a-nav a-add", every ? "Show fewer" : `Show all ${chats.length}`);
+      b.type = "button";
+      b.onclick = () => { every = !every; drawChats(); };
+      li.append(b);
+      rows.push(li);
+    }
+    $("chats").replaceChildren(...rows);
+    $("chats-label").hidden = !chats.length;
+
+    const add = button("New chat", "ghost a-chip", () => openChat(null));
+    if (!chat && !thread) add.setAttribute("aria-current", "true");
+    $("chat-switch").replaceChildren(add, ...shown.map((c) => {
+      const b = button("", "outline a-chip", () => openChat(c.id));
+      b.append(el("span", "a-name", c.title));
+      const now = doing(c.id);
+      if (now) b.append(badge(now));
+      if (c.id === chat && !thread) b.setAttribute("aria-current", "true");
+      return b;
+    }));
+  }
+
+  function badge([kind, says]) {
+    const n = el("span", `a-doing a-${kind}`);
+    n.append(el("span", "a-hidden", says));
+    n.title = says[0].toUpperCase() + says.slice(1);
+    return n;
+  }
+
+  function chatMenu(c, x, y) {
+    if (!c) return;
+    WhittleKit.menu([
+      { label: "Rename…", act: () => renameChat(c) },
+      { label: "Delete…", disabled: isBusy(c.id), act: () => deleteChat(c) },
+    ], { x, y });
+  }
+
+  async function renameChat(c) {
+    const title = await sure("Rename this chat", "", "Rename", c.title);
+    if (!title || title === c.title) return;
+    try { await api("PUT", `/api/chats/${encodeURIComponent(c.id)}`, { title }); } catch (error) { return notice(error.message); }
+    await listChats();
+    drawChats();
+    titles();
+  }
+
+  async function deleteChat(c) {
+    if (!(await sure(`Delete “${c.title}”?`, "What was said in it, and any files attached to it, are gone for good.", "Delete"))) return;
+    try { ({ chats } = await api("DELETE", `/api/chats/${encodeURIComponent(c.id)}`)); } catch (error) { return notice(error.message); }
+    drafts.delete(c.id);
+    unread.delete(c.id);
+    if (c.id !== chat) return drawChats();
+    // Its draft goes with it.
+    $("text").value = "";
+    files = [];
+    if (view === "chat") {
+      openChat(chats[0]?.id ?? null);
+      history.replaceState(null, "", chatPath());
+    } else {
+      chat = chats[0]?.id ?? null;
+      thread = null;
+      takeDraft();
+      drawChats();
+      load();
+    }
   }
 
   // ---- The chat ----
@@ -1042,12 +1210,13 @@
     watch();
   }
 
-  function say(who, reply, { keep = true, before = null } = {}) {
+  function say(who, reply, { keep = true, before = null, attached = [], waits = keep } = {}) {
     $("log").querySelector(".a-welcome")?.remove();
     const n = el("div", `a-msg a-${who}`);
 
     if (who === "you") {
-      n.append(el("p", "a-bubble", reply));
+      if (attached?.length) n.append(sentFiles(attached));
+      if (reply) n.append(el("p", "a-bubble", reply));
     } else {
       if (reply.text) n.append(reply.model === "large" ? words(reply.text) : WhittleKit.linked(el("p", "a-words"), reply.text));
       if (Array.isArray(reply.view) && reply.view.length) {
@@ -1062,14 +1231,15 @@
         });
       }
       const foot = el("div", "a-foot");
-      if (reply.model) foot.append(el("span", "k-meta", reply.model === "large" ? "Answered by the large model." : `Answered by ${reply.model}.`));
+      if (reply.by) foot.append(el("span", "k-meta", `Answered by ${reply.by}.`));
+      else if (reply.model) foot.append(el("span", "k-meta", reply.model === "large" ? "Answered by the large model." : `Answered by ${reply.model}.`));
       if (reply.pin) foot.append(button(`Pin to ${panel.name}`, "outline a-small-button a-pin", (e) => pin(reply.pin, e.currentTarget)));
       if (reply.widget) foot.append(button("See it", "outline a-small-button", () => toPanel(reply.widget.name, reply.panel)));
       if (reply.kind === "confirm") {
         // Removing waits for the person. A chat brought back from before can't agree again.
         const yes = button(reply.yes || "Remove", "a-small-button a-destroy", () => agree(reply, foot));
-        const no = button("Keep it", "ghost a-small-button", () => foot.replaceChildren(el("span", "k-meta", "Kept.")));
-        yes.disabled = no.disabled = !keep;
+        const no = button("Keep it", "ghost a-small-button", () => { unanswered.delete(chat); foot.replaceChildren(el("span", "k-meta", "Kept.")); });
+        yes.disabled = no.disabled = !waits;
         foot.append(yes, no);
       }
       if (foot.childNodes.length) n.append(foot);
@@ -1078,7 +1248,6 @@
     if (keep) n.classList.add("a-arrive");
     $("log").insertBefore(n, before);
     if (!before) toEnd();
-    if (keep) $("clear").hidden = false;
     return n;
   }
 
@@ -1089,34 +1258,49 @@
   }
 
   // What the large model is told was said, from a turn.
-  const told = ({ who, reply }) => ({ role: who, text: who === "you" ? reply : reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
+  const told = ({ who, reply, files: attached }) => ({ role: who, text: who === "you" ? [reply, attached?.length && `[Attached: ${attached.map((f) => f.name).join(", ")}]`].filter(Boolean).join("\n") : reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
 
   const history_url = (before) =>
-    `/api/chat?limit=${LAST_TURNS}${before ? `&before=${before}` : ""}${thread ? `&widget=${encodeURIComponent(thread)}` : ""}`;
+    `/api/chat?limit=${LAST_TURNS}${before ? `&before=${before}` : ""}${thread ? `&widget=${encodeURIComponent(thread)}` : `&chat=${encodeURIComponent(chat)}`}`;
 
-  // The last turns of the chat, or of one widget's thread.
+  // The last turns of the chat, or of one widget's thread, and what's being answered in it.
   async function load() {
-    const name = thread;
-    let page;
-    try {
-      page = await api("GET", history_url());
-    } catch (error) {
-      notice(error.message);
-      page = { turns: [], more: false };
+    const at = ++visit;
+    let page = { turns: [], more: false };
+    if (thread || chat) {
+      try {
+        page = await api("GET", history_url());
+      } catch (error) {
+        notice(error.message);
+      }
     }
-    if (name !== thread) return;
+    if (at !== visit) return;
     $("log").replaceChildren();
     turns = page.turns.map(told);
     oldest = page.turns[0]?.id ?? null;
-    page.turns.forEach(({ who, reply }) => say(who, reply, { keep: false }));
-    $("clear").hidden = !page.turns.length || !!thread;
+    page.turns.forEach(({ who, reply, files: attached }, i) =>
+      say(who, reply, { keep: false, attached, waits: i === page.turns.length - 1 && !thread && unanswered.has(chat) }));
     if (page.more) earlier();
     if (thread) threadBar();
     else if (!page.turns.length) welcome();
+    const asked = here();
+    if (asked) {
+      // Its reply is kept already, so it's drawn, and only its arrival is still to come.
+      if (page.turns.at(-1)?.who === "whittle") asked.drawn = true;
+      else wait(asked.waiting);
+    } else if (page.working) {
+      // Asked before this page was loaded: `watch` draws it once it's done.
+      const c = chats.find((x) => x.id === chat);
+      if (c) c.working = true;
+      wait(waitingLines());
+      watch();
+    }
+    ready();
     toEnd();
   }
 
   function earlier() {
+    const at = visit;
     const b = button("Show earlier", "ghost a-small-button a-earlier", async () => {
       b.disabled = true;
       let page;
@@ -1129,7 +1313,8 @@
       }
       const next = b.nextSibling;
       const height = $("log").scrollHeight;
-      page.turns.forEach(({ who, reply }) => say(who, reply, { keep: false, before: next }));
+      if (at !== visit) return;
+      page.turns.forEach(({ who, reply, files: attached }) => say(who, reply, { keep: false, before: next, attached }));
       oldest = page.turns[0]?.id ?? oldest;
       if (page.more) b.disabled = false;
       else b.remove();
@@ -1143,24 +1328,21 @@
   function threadBar() {
     const n = el("div", "a-thread");
     const bar = el("div", "k-stack row k-gap-sm");
-    bar.append(button("Whole chat", "ghost a-small-button", () => leave()));
+    bar.append(button("Back to the chat", "ghost a-small-button", () => leave()));
     n.append(el("p", null, `Changing ${thread}. Say what should be different.`), bar);
     $("log").prepend(n);
   }
 
-  function leave() {
-    thread = null;
-    $("text").placeholder = "Ask anything, or make a widget";
-    load();
-  }
+  function leave() { openChat(chat); }
 
   // Opens a widget's own thread, to change it a step at a time.
   function change(name) {
+    keepDraft();
+    // What's said in it is kept in the chat that's open, or a new one if that's still being answered.
+    if (chat && isBusy(chat)) chat = null;
     thread = name;
+    takeDraft();
     go("chat");
-    $("text").value = "";
-    $("text").placeholder = `Change ${name}`;
-    grow();
     const loaded = load();
     $("text").focus();
     return loaded;
@@ -1189,7 +1371,6 @@
       );
     }
     $("log").replaceChildren(n);
-    $("clear").hidden = true;
   }
 
   // The pin buttons say which panel they pin to: the one last looked at.
@@ -1219,6 +1400,7 @@
   // The person agreed to what the chat asked about: do it, and show where it changed.
   async function agree(reply, foot) {
     foot.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    unanswered.delete(chat);
     let done;
     try {
       done = await api("POST", "/api/do", { action: reply.action, panel: panel.id, yes: true });
@@ -1237,64 +1419,239 @@
     else if (reply.kind === "done") await reload().catch(() => {});
   }
 
-  let sending = false;
+  // What this page asked and is waiting for, in the chat or the widget's thread that's open.
+  const here = () => thread ? [...busy.values()].find((b) => b.thread === thread) : busy.get(chat);
+  const isBusy = (id) => busy.has(id) || !!chats.find((c) => c.id === id)?.working;
 
-  async function send(text) {
-    text = text.trim();
-    if (!text || sending) return;
-    // In a widget's thread, what's typed is about that widget.
-    if (thread && !text.startsWith("@")) text = `@${thread} ${text}`;
-    sending = true;
-    const submit = $("say").querySelector("button[type=submit]");
-    submit.disabled = true;
-    say("you", text);
-    const waiting = el("div", "a-msg a-whittle");
-    waiting.append(el("p", "k-meta", "Whittle is working on it…"), WhittleKit.components.skeleton({ lines: 2 }));
-    $("log").append(waiting);
-    toEnd();
-
-    let reply;
-    const stop = watchAsks(waiting);
-    try {
-      reply = await api("POST", "/api/chat", { text, history: turns.slice(-6), panel: panel.id });
-    } catch (error) {
-      reply = { kind: "answer", text: error.message };
-    }
-    stop();
-    waiting.remove();
-    turns.push({ role: "you", text }, told({ who: "whittle", reply }));
-    turns = turns.slice(-12);
-    say("whittle", reply);
-
-    sending = false;
-    submit.disabled = false;
-    // In a thread, stay and see the widget change; "See it" goes to the panel.
-    if (thread && reply.kind === "edited") await reload().catch(() => {});
-    else await after(reply);
+  function waitingLines() {
+    const n = el("div", "a-msg a-whittle a-waiting");
+    n.append(el("p", "k-meta", "Whittle is working on it…"), WhittleKit.components.skeleton({ lines: 2 }));
+    return n;
   }
 
-  // While the large model works, it may ask before running something. Each
-  // question shows above the waiting line until it's answered.
-  function watchAsks(waiting) {
-    const shown = new Map();
-    let done = false, timer;
-    async function look() {
-      let asks = [];
-      try { asks = (await api("GET", "/api/asks")).asks; } catch {}
-      if (done) return;
-      for (const ask of asks) {
-        if (shown.has(ask.id)) continue;
-        const card = askCard(ask);
-        shown.set(ask.id, card);
-        waiting.before(card);
-        if (following) toEnd();
-        else card.scrollIntoView({ block: "nearest" });
+  // Shows the waiting lines at the end of the chat, under what's being asked there.
+  function wait(n) {
+    $("log").querySelector(".a-waiting")?.remove();
+    $("log").append(n);
+    placeAsks();
+    toEnd();
+  }
+
+  async function send(text, attached = []) {
+    text = text.trim();
+    if ((!text && !attached.length) || making || attached.some((f) => !f.id) || here() || (chat && isBusy(chat))) return;
+    // In a widget's thread, what's typed is about that widget.
+    if (thread && text && !text.startsWith("@")) text = `@${thread} ${text}`;
+    const asked = { thread, waiting: waitingLines(), drawn: false };
+    const before = turns.slice(-6);
+    if (attached === files) { $("text").value = ""; files = []; drawFiles(); grow(); }
+    drafts.delete(draftName());
+    say("you", text, { attached });
+    wait(asked.waiting);
+
+    let id = chat;
+    if (!id) {
+      making = true;
+      ready();
+      const at = visit;
+      try {
+        const made = await api("POST", "/api/chats", { text: text || attached[0].name });
+        id = made.id;
+        chats = [made, ...chats];
+        if (at === visit) {
+          chat = id;
+          if (view === "chat") history.replaceState(null, "", chatPath());
+        }
+      } catch (error) {
+        asked.waiting.remove();
+        if (at === visit) {
+          say("whittle", { kind: "answer", text: error.message });
+          // Nothing was asked, so it's back where it was typed.
+          if (!$("text").value) { $("text").value = text; files = attached; drawFiles(); grow(); }
+        }
+        return;
+      } finally {
+        making = false;
+        ready();
       }
-      for (const [id, card] of shown) if (!asks.some((a) => a.id === id) && !card.dataset.answered) { card.remove(); shown.delete(id); }
-      timer = setTimeout(look, 700);
     }
-    look();
-    return () => { done = true; clearTimeout(timer); shown.forEach((card) => { if (!card.dataset.answered) card.remove(); }); };
+
+    asked.id = id;
+    busy.set(id, asked);
+    ready();
+    drawRail();
+    titles();
+    watch();
+    const shown = () => here() === asked;
+
+    let reply;
+    try {
+      reply = await api("POST", "/api/chat", { text, history: before, panel: panel.id, chat: id, files: attached.map((f) => f.id), draws: true });
+    } catch (error) {
+      reply = { kind: "answer", text: error.message };
+      // The connection went, but it may still be being answered: then `watch` draws it when it's done.
+      await listChats();
+      if (chats.find((c) => c.id === id)?.working) { busy.delete(id); watch(); return; }
+    }
+
+    const on = shown(), seen = on && view === "chat";
+    busy.delete(id);
+    asked.waiting.remove();
+    if (reply.kind === "confirm") unanswered.add(id);
+    if (on && !asked.drawn) {
+      turns.push(told({ who: "you", reply: text, files: attached }), told({ who: "whittle", reply }));
+      turns = turns.slice(-12);
+      say("whittle", reply);
+    }
+    if (!seen) unread.add(id);
+    ready();
+    await listChats();
+    drawRail();
+    titles();
+
+    // In a thread, stay and see the widget change; "See it" goes to the panel. And someone who
+    // has gone to another chat or a panel meanwhile stays there.
+    if (seen && !asked.thread) await after(reply);
+    else if (["widget", "edited", "done"].includes(reply.kind)) await reload().catch(() => {});
+  }
+
+  async function listChats() {
+    try { ({ chats } = await api("GET", "/api/chats")); } catch {}
+  }
+
+  // While the large model works, it may ask before running something. Each question shows in
+  // its own chat, above the waiting line, until it's answered, and the sidebar says which chat
+  // is asking. This also draws what was asked before the page was loaded, once it's answered.
+  const asking = new Map();
+  let watching = false;
+
+  async function watch() {
+    if (watching) return;
+    watching = true;
+    const seen = new Set();
+    while (busy.size || chats.some((c) => c.working)) {
+      let asks = null, draw = [];
+      try { ({ asks, draw = [] } = await api("GET", "/api/asks")); } catch {}
+      for (const d of draw) {
+        if (seen.has(d.id)) continue;
+        seen.add(d.id);
+        photograph(d).catch(() => ({})).then((p) => api("POST", `/api/pictures/${encodeURIComponent(d.id)}`, p)).catch(() => {});
+      }
+      if (asks) {
+        const was = [...asking.keys()].join();
+        for (const [id, { card }] of asking) if (!asks.some((a) => a.id === id)) { if (!card.dataset.answered) card.remove(); asking.delete(id); }
+        for (const ask of asks) if (!asking.has(ask.id)) asking.set(ask.id, { chat: ask.chat, card: askCard(ask) });
+        if ([...asking.keys()].join() !== was) { placeAsks(); drawChats(); }
+      }
+      const others = chats.filter((c) => c.working && !busy.has(c.id)).map((c) => c.id);
+      if (others.length) {
+        await listChats();
+        const done = others.filter((id) => !chats.find((c) => c.id === id)?.working && !busy.has(id));
+        for (const id of done) {
+          if (id === chat && !thread) await load();
+          if (id !== chat || view !== "chat") unread.add(id);
+        }
+        if (done.length) drawChats();
+      }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    asking.forEach(({ card }) => { if (!card.dataset.answered) card.remove(); });
+    asking.clear();
+    watching = false;
+    ready();
+    drawChats();
+  }
+
+  // The questions of the chat that's open, above its waiting line.
+  function placeAsks() {
+    const line = $("log").querySelector(".a-waiting");
+    if (!line) return;
+    const id = thread ? here()?.id : chat;
+    for (const { chat: of, card } of asking.values()) {
+      if (of !== id || card.isConnected) continue;
+      line.before(card);
+      if (following) toEnd();
+      else card.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  // A picture of a widget for the large model, which is drawing it blind otherwise: the
+  // widget off screen, at the size it has on a panel, copied with the styles it ended up
+  // with into an SVG, which a canvas turns into a PNG. Nothing leaves the page but that.
+  async function photograph({ widget, view: tree, result }) {
+    const pane = $("view-panel").cloneNode(false), grid = el("div", "a-grid");
+    pane.removeAttribute("id");
+    pane.hidden = false;
+    pane.inert = true;
+    pane.classList.add("a-stage");
+    pane.style.width = `${$("view-panel").parentElement.clientWidth}px`;
+    const n = el("section", "k-card a-widget"), head = el("div", "a-widget-head"), body = el("div", "k-root a-widget-body");
+    n.style.setProperty("--c", widget.columns);
+    n.style.setProperty("--cm", Math.max(widget.columns, 3));
+    n.style.setProperty("--r", widget.rows);
+    head.append(el("h2", "a-widget-title", widget.title));
+    n.append(head, body);
+    grid.append(n);
+    pane.append(grid);
+    $("view-panel").after(pane);
+    try {
+      // With no key it only draws: it can't run anything.
+      WhittleKit.mount(body, tree, { app: { ...widget, block: "picture" }, result });
+      const box = n.getBoundingClientRect();
+      const sized = { tall: body.scrollHeight, fits: body.clientHeight };
+      const page = getComputedStyle(document.documentElement).getPropertyValue("--background") || "#fff";
+      return { png: await png(n, box, page), ...sized };
+    } finally {
+      pane.remove();
+    }
+  }
+
+  async function png(n, box, background) {
+    const rules = [];
+    // A mask may not have loaded when the picture is taken, and then what it cuts out shows whole:
+    // a link's small arrow as a box. Left out, nothing looks wrong.
+    const masked = (style) => (style.maskImage || style.webkitMaskImage || "none") !== "none";
+    const copy = (from) => {
+      const to = from.cloneNode(false);
+      const style = getComputedStyle(from);
+      to.removeAttribute("class");
+      to.removeAttribute("id");
+      to.style.cssText = [...style].map((p) => `${p}:${style.getPropertyValue(p)}`).join(";");
+      // Without the rows out of sight, a table kept to its height would stretch the others.
+      if (["TABLE", "THEAD", "TBODY"].includes(from.tagName)) to.style.height = to.style.blockSize = "auto";
+      if (masked(style)) to.style.visibility = "hidden";
+      for (const part of ["::before", "::after"]) {
+        const s = getComputedStyle(from, part);
+        if (["none", "normal", ""].includes(s.content) || masked(s)) continue;
+        to.classList.add(`p${rules.length}`);
+        rules.push(`.p${rules.length}${part}{${[...s].map((p) => `${p}:${s.getPropertyValue(p)}`).join(";")}}`);
+      }
+      for (const child of from.childNodes) {
+        if (child.nodeType === 3) to.append(child.cloneNode());
+        // What's below the widget's edge is out of sight, so it isn't worth copying.
+        else if (child.nodeType === 1 && child.getBoundingClientRect().top < box.bottom) to.append(copy(child));
+      }
+      return to;
+    };
+    const drawn = copy(n);
+    drawn.style.margin = "0";
+    const css = document.createElement("style");
+    css.textContent = rules.join("\n");
+    const holder = document.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    holder.append(css, drawn);
+    const w = Math.ceil(box.width), h = Math.ceil(box.height), twice = 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(holder)}</foreignObject></svg>`;
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = w * twice;
+    canvas.height = h * twice;
+    const g = canvas.getContext("2d");
+    g.fillStyle = background.trim();
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
   }
 
   function askCard(ask) {
@@ -1334,6 +1691,179 @@
     t.style.overflowY = t.scrollHeight + border > 180 ? "auto" : "hidden";
   }
 
+  // Whether what's typed can be sent now: one message at a time in a chat, once its files are in.
+  function ready() {
+    $("say").querySelector("button[type=submit]").disabled = making || !!here() || !!(chat && isBusy(chat)) || files.some((f) => !f.id);
+    $("say").classList.toggle("a-with-files", files.length > 0);
+  }
+
+  // ---- Files: dropped on the chat, pasted or picked, and shown small ----
+
+  const MOST_FILES = 6, MOST_BYTES = 25_000_000;
+  const KINDS = { image: "Picture", pdf: "PDF", text: "Text" };
+  const DRAWN = {
+    image: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 4.5-4 3 2.5L16 12l4 4"/>',
+    pdf: '<path d="M7 3.5h6.5L18 8v12.5H7z"/><path d="M13.5 3.5V8H18M9.5 12.5h6M9.5 16h4"/>',
+    text: '<path d="M7 3.5h6.5L18 8v12.5H7z"/><path d="M13.5 3.5V8H18M9.5 12.5h6M9.5 16h4"/>',
+  };
+  const size = (n) => n < 1000 ? `${n} bytes` : n < 1_000_000 ? `${Math.round(n / 1000)} KB` : `${(n / 1_000_000).toFixed(1)} MB`;
+
+  // An <img> can't send the key, so a preview is fetched and shown from memory.
+  const pictures = new Map();
+  function picture(id, whole = false) {
+    const name = `${id}${whole ? "?size=whole" : ""}`;
+    if (!pictures.has(name)) {
+      const got = fetch(`/api/files/${name}`, { headers: { "x-assistant-key": key } })
+        .then((r) => { if (!r.ok) throw new Error("There's no preview of that."); return r.blob(); })
+        .then((b) => URL.createObjectURL(b));
+      got.catch(() => pictures.delete(name));
+      pictures.set(name, got);
+    }
+    return pictures.get(name);
+  }
+
+  // A file's small preview: a drawing of what it is until the picture is in, or if it has none.
+  function thumb(f) {
+    const n = el("span", "a-thumb");
+    n.innerHTML = `<svg class="a-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DRAWN[f.kind] || DRAWN.text}</svg>`;
+    if (f.id && f.kind !== "text") picture(f.id).then(async (url) => {
+      const img = new Image();
+      img.alt = "";
+      img.src = url;
+      await img.decode();
+      n.replaceChildren(img);
+    }).catch(() => {});
+    return n;
+  }
+
+  function fileChip(f, tag = "li") {
+    const n = el(tag, "a-file");
+    const about = el("span", "a-file-about");
+    about.append(el("span", "a-file-name", f.name), el("span", "a-file-kind", f.id ? `${KINDS[f.kind] || "File"}, ${size(f.size)}` : "Adding…"));
+    n.title = f.name;
+    n.append(thumb(f), about);
+    return n;
+  }
+
+  // What's attached to the message being typed.
+  function drawFiles() {
+    $("files").replaceChildren(...files.map((f) => {
+      const n = fileChip(f);
+      n.classList.toggle("a-adding", !f.id);
+      const x = button("", "a-file-x", () => {
+        files = files.filter((o) => o !== f);
+        if (f.id) api("DELETE", `/api/files/${encodeURIComponent(f.id)}`).catch(() => {});
+        f.gone = true;
+        refuse("");
+        drawFiles();
+        $("text").focus();
+      }, { "aria-label": `Remove ${f.name}`, title: "Remove" });
+      x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
+      n.append(x);
+      return n;
+    }));
+    $("files").hidden = !files.length;
+    $("attached").hidden = !files.length && $("refused").hidden;
+    ready();
+  }
+
+  function refuse(why) {
+    $("refused").textContent = why;
+    $("refused").hidden = !why;
+    $("attached").hidden = !files.length && !why;
+  }
+
+  function attach(list) {
+    refuse("");
+    const mine = files, problems = [];
+    for (const file of list) {
+      if (mine.length >= MOST_FILES) { problems.push(`Attach up to ${MOST_FILES} files at a time.`); break; }
+      if (file.size > MOST_BYTES) { problems.push(`${file.name} is over ${MOST_BYTES / 1_000_000} MB.`); continue; }
+      const f = { name: file.name || "Pasted picture", size: file.size, kind: file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "text" };
+      mine.push(f);
+      // It's read here first: a folder can be dropped too, and reading it is what fails.
+      file.arrayBuffer().catch(() => { throw new Error(`${f.name} couldn't be read. A folder can't be attached.`); })
+        .then((bytes) => api("POST", `/api/files?name=${encodeURIComponent(f.name)}`, new Blob([bytes])))
+        .then((kept) => {
+          Object.assign(f, kept);
+          if (f.gone) api("DELETE", `/api/files/${encodeURIComponent(f.id)}`).catch(() => {});
+        })
+        .catch((error) => {
+          const i = mine.indexOf(f);
+          if (i >= 0) mine.splice(i, 1);
+          if (mine === files) refuse(error.message);
+        })
+        .finally(() => { if (mine === files) drawFiles(); });
+    }
+    if (problems.length) refuse(problems.join(" "));
+    drawFiles();
+  }
+
+  // Above what was typed: pictures as pictures, which open large, and anything else by name.
+  function sentFiles(list) {
+    const row = el("div", "a-sent");
+    for (const f of list) {
+      if (f.kind !== "image") { row.append(fileChip(f, "div")); continue; }
+      const b = button("", "a-picture", () => large(f), { "aria-label": `Show ${f.name}`, title: f.name });
+      b.append(thumb(f));
+      row.append(b);
+    }
+    return row;
+  }
+
+  function large(f) {
+    const d = el("dialog", "a-large");
+    d.setAttribute("aria-label", f.name);
+    const img = new Image();
+    img.alt = f.name;
+    const close = button("Close", "ghost", () => d.close());
+    const foot = el("div", "a-large-foot");
+    foot.append(el("span", "a-file-name", f.name), close);
+    d.append(img, foot);
+    d.onclick = (e) => { if (e.target === d || e.target === img) d.close(); };
+    d.onclose = () => d.remove();
+    document.body.append(d);
+    d.showModal();
+    picture(f.id, true).then((url) => { img.src = url; }).catch((error) => { img.replaceWith(el("p", "k-meta", error.message)); });
+  }
+
+  // Dropping on the chat attaches, and so do pasting and the paperclip. Dropped anywhere else, a
+  // file does nothing: the browser would leave the page to open it.
+  function attaching() {
+    const pane = $("view-chat"), over = $("drop");
+    const holds = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+    let timer;
+    const show = (on) => { clearTimeout(timer); over.hidden = !on; };
+    addEventListener("dragover", (e) => {
+      if (!holds(e)) return;
+      e.preventDefault();
+      const on = pane.contains(e.target);
+      e.dataTransfer.dropEffect = on ? "copy" : "none";
+      show(on);
+      // It keeps coming while something's held over the page, so its end is that it stops.
+      if (on) timer = setTimeout(() => show(false), 400);
+    });
+    addEventListener("drop", (e) => {
+      if (!holds(e)) return;
+      e.preventDefault();
+      show(false);
+      if (!pane.contains(e.target)) return;
+      attach([...e.dataTransfer.files]);
+      $("text").focus();
+    });
+    $("text").addEventListener("paste", (e) => {
+      const list = [...(e.clipboardData?.files || [])];
+      // Copied from a document or a spreadsheet, there's a picture of the words too: the words are meant.
+      if (!list.length || e.clipboardData.getData("text/plain")) return;
+      e.preventDefault();
+      attach(list);
+    });
+    $("attach").onclick = () => $("pick").click();
+    $("pick").onchange = () => { attach([...$("pick").files]); $("pick").value = ""; $("text").focus(); };
+    // What scrolls under the box ends above it, however tall it gets.
+    new ResizeObserver(() => pane.style.setProperty("--say", `${$("say").offsetHeight}px`)).observe($("say"));
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     const data = $("kit-data");
     if (!data) return;
@@ -1341,10 +1871,19 @@
     if (!page) return;
     key = page.key;
     if (page.place) place = page.place;
+    chats = page.chats || [];
+    // /chat is the last one used, and /chat/new a new one.
+    chat = page.chat === "new" ? null : page.chat || chats[0]?.id || null;
     if (Array.isArray(page.starts) && page.starts.length >= 3) starts = page.starts;
     view = $("view-chat").hidden ? "panel" : "chat";
     show(page);
+    if (view === "chat") {
+      history.replaceState(null, "", chatPath() + location.search + location.hash);
+      titles();
+    }
     follow();
+    attaching();
+    if (chats.some((c) => c.working)) watch();
     const loaded = load();
 
     // Opened on the chat, it pins to the panel last looked at.
@@ -1359,14 +1898,17 @@
       const a = e.target.closest("a[data-view]");
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      if (a.dataset.view === "chat") go("chat");
+      if (a.dataset.chat) openChat(a.dataset.chat === "new" ? null : a.dataset.chat);
+      else if (a.dataset.view === "chat") go("chat");
       else open(a.dataset.panel || (a.dataset.tab ? panel.id : panels[0].id));
     });
     $("add-panel").onclick = addPanel;
     if (touch) swipePanels($("view-panel"));
     addEventListener("popstate", () => {
       const p = location.pathname;
+      const on = p.startsWith("/chat/") ? decodeURIComponent(p.slice(6)) : null;
       if (p === "/chat") go("chat", { push: false });
+      else if (on) openChat(on === "new" ? null : on, { push: false });
       else open(p.startsWith("/p/") ? decodeURIComponent(p.slice(3)) : panels[0].id, { push: false });
     });
 
@@ -1386,13 +1928,14 @@
       edit();
       if (editing && !touch) $("panel-name")?.focus();
     };
-    const newWidget = () => compose("make a widget that shows ");
+    const newWidget = () => compose("make a widget that shows ", { fresh: true });
     const newPanel = () => {
       document.documentElement.classList.remove("no-rail");
       if (!$("add-panel").hidden) addPanel();
     };
     Object.assign(WhittleKit.commands, {
-      chat: () => compose(text.value),
+      chat: () => go("chat"),
+      "new-chat": () => openChat(null),
       "new-widget": newWidget,
       "new-panel": newPanel,
       edit: () => { if (view !== "panel") go("panel"); $("edit").click(); },
@@ -1404,24 +1947,13 @@
     const wanted = { "#new-widget": newWidget, "#new-panel": newPanel }[location.hash];
     if (wanted) { history.replaceState(null, "", location.pathname); loaded.then(wanted); }
     $("new").onclick = newWidget;
-    // Asks twice: what's cleared doesn't come back.
-    $("clear").onclick = async () => {
-      const b = $("clear");
-      if (b.dataset.sure !== "yes") {
-        b.dataset.sure = "yes";
-        b.textContent = "Clear for good?";
-        setTimeout(() => { delete b.dataset.sure; b.textContent = "Clear history"; }, 4000);
-        return;
-      }
-      delete b.dataset.sure;
-      b.textContent = "Clear history";
-      try { await api("DELETE", "/api/chat"); } catch (error) { notice(error.message); return; }
-      await load();
-      $("text").focus();
+    $("chat-more").onclick = () => {
+      const box = $("chat-more").getBoundingClientRect();
+      chatMenu(chats.find((c) => c.id === chat), box.left, box.bottom + 4);
     };
 
     const text = $("text");
-    $("say").onsubmit = (e) => { e.preventDefault(); const t = text.value; text.value = ""; grow(); send(t); };
+    $("say").onsubmit = (e) => { e.preventDefault(); send(text.value, files); };
     text.oninput = grow;
     text.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("say").requestSubmit(); } };
     // In the app, ⌘1 to ⌘9 are the panels. In a browser those are its tabs.
@@ -1430,10 +1962,14 @@
       e.preventDefault();
       open(panels[e.key - 1].id);
     });
-    document.addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); compose(text.value); } });
+    document.addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); go("chat"); } });
 
     // Raycast and the desktop app can open /chat?ask=… to start with a question.
     const ask = new URLSearchParams(location.search).get("ask");
-    if (ask) { history.replaceState(null, "", "/chat"); go("chat", { push: false }); loaded.then(() => send(ask)); }
+    // A question starts a chat of its own. A change to a widget carries on in the last one.
+    if (ask) {
+      const fresh = !/^\s*@/.test(ask) || (chat && isBusy(chat));
+      (fresh ? openChat(null, { push: false }) : loaded).then(() => send(ask));
+    }
   });
 })();

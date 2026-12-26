@@ -1,62 +1,278 @@
 defmodule WhittleAssistant.History do
   @moduledoc """
-  The chat so far, kept on this computer in `chat.json`, readable only by this
-  user. Each turn is `%{"id", "at", "who" => "you" | "whittle", "reply",
-  "widget"}`: what was typed or the reply as the page draws it, and the widget
-  it was about, so each widget has a thread of its own. Only the last #{200}
-  turns are kept.
+  The chats, kept on this computer, readable only by this user: which there are
+  in `chats.json`, and each one's turns in `chats/ID.json`. A turn is `%{"id",
+  "at", "who" => "you" | "whittle", "reply", "widget", "files"}`: what was
+  typed or the reply as the page draws it, the widget it was about, so each
+  widget has a thread of its own across the chats, and what was attached. Turns
+  are numbered across all the chats. Only the last #{200} turns of a chat are
+  kept, and the last #{200} chats.
+
+  A question is kept as it's asked and its reply when it comes, so a chat can
+  be left and come back to meanwhile. `working/2` says which are being answered.
+
+  Raycast's questions, which name no chat, go to one of their own. The single
+  chat of earlier versions, `chat.json`, becomes the first.
   """
+
+  alias WhittleAssistant.Files
 
   @keep 200
   @big 100_000
+  @elsewhere "elsewhere"
 
-  def file, do: Path.join(WhittleAssistant.home(), "chat.json")
+  defp file, do: Path.join(WhittleAssistant.home(), "chats.json")
+  defp file(id), do: Path.join([WhittleAssistant.home(), "chats", id <> ".json"])
+  defp old, do: Path.join(WhittleAssistant.home(), "chat.json")
 
-  @doc "Adds a message and its reply."
-  def add(text, reply) do
-    widget = about(text, reply)
+  # ---- The chats ----
+
+  @doc "Every chat, the last used first: `%{\"id\", \"title\", \"at\", \"working\"}`."
+  def list do
+    index()["chats"]
+    |> Enum.sort_by(& &1["at"], :desc)
+    |> Enum.map(&Map.put(&1, "working", working?(&1["id"])))
+  end
+
+  def get(id), do: Enum.find(list(), &(&1["id"] == id))
+
+  @doc "A new chat, named after what's asked first."
+  def create(text), do: made(Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false), title(text))
+
+  defp made(id, title) do
+    chat = %{"id" => id, "title" => title, "at" => now()}
 
     locked(fn ->
-      turns = all()
-      last = if turns == [], do: 0, else: List.last(turns)["id"]
-      at = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      index = index()
+      {kept, dropped} = [chat | index["chats"]] |> Enum.sort_by(& &1["at"], :desc) |> Enum.split(@keep)
+      Enum.each(dropped, &forget(&1["id"]))
+      put(%{index | "chats" => kept})
+    end)
 
-      new =
-        for {who, said, n} <- [{"you", text, 1}, {"whittle", trimmed(reply), 2}],
-            do: %{"id" => last + n, "at" => at, "who" => who, "reply" => said, "widget" => widget}
+    Map.put(chat, "working", false)
+  end
 
-      save(Enum.take(turns ++ new, -@keep))
+  defp title(text) do
+    line = text |> to_string() |> String.trim() |> String.split("\n") |> hd() |> String.trim()
+
+    cond do
+      line == "" -> "New chat"
+      String.length(line) > 60 -> String.trim(String.slice(line, 0, 59)) <> "…"
+      true -> line
+    end
+  end
+
+  def rename(id, title) do
+    case title |> to_string() |> String.trim() do
+      "" -> {:error, "Give it a name."}
+      _ when id == nil -> {:error, "There's no chat called that."}
+      title -> change(id, &Map.put(&1, "title", title(title)))
+    end
+  end
+
+  @doc "Deletes a chat and what was attached in it."
+  def remove(id) do
+    cond do
+      get(id) == nil ->
+        {:error, "That chat is gone."}
+
+      working?(id) ->
+        {:error, "Whittle is still answering there. Delete it once it's done."}
+
+      true ->
+        locked(fn ->
+          forget(id)
+          index = index()
+          put(%{index | "chats" => Enum.reject(index["chats"], &(&1["id"] == id))})
+        end)
+
+        {:ok, %{"chats" => list()}}
+    end
+  end
+
+  @doc "Deletes every chat."
+  def clear, do: Enum.each(list(), &remove(&1["id"]))
+
+  defp forget(id) do
+    Files.remove(files(turns(id)))
+    File.rm(file(id))
+  end
+
+  defp change(id, fun) do
+    locked(fn ->
+      index = index()
+
+      case Enum.find(index["chats"], &(&1["id"] == id)) do
+        nil ->
+          {:error, "That chat is gone."}
+
+        chat ->
+          new = fun.(chat)
+          put(%{index | "chats" => Enum.map(index["chats"], &if(&1["id"] == id, do: new, else: &1))})
+          {:ok, new}
+      end
+    end)
+  end
+
+  # ---- Who's being answered ----
+
+  @doc """
+  Runs `fun` as chat `id`'s answer, one at a time. It's known by the process
+  that does it, so one that stops half way isn't waited for.
+  """
+  def working(id, fun) do
+    case :global.register_name({__MODULE__, id}, self()) do
+      :yes ->
+        try do
+          fun.()
+        after
+          :global.unregister_name({__MODULE__, id})
+        end
+
+      :no ->
+        {:error, "Whittle is still answering in that chat."}
+    end
+  end
+
+  def working?(id), do: :global.whereis_name({__MODULE__, id}) != :undefined
+
+  # ---- What was said ----
+
+  @doc "Keeps what was asked in chat `id` (nil: the one for questions from elsewhere), and gives the chat's id."
+  def ask(id, text, files \\ []) do
+    id = id || elsewhere()
+    Files.sent(files)
+    add(id, [%{"who" => "you", "reply" => text, "widget" => about(text, nil), "files" => files}])
+    id
+  end
+
+  @doc "Keeps the reply to the last thing asked in chat `id`."
+  def answer(id, reply) do
+    widget = about(nil, reply)
+
+    # What was asked was about the widget it made or changed, too.
+    if widget do
+      locked(fn ->
+        case List.pop_at(turns(id), -1) do
+          {%{"who" => "you"} = asked, before} -> save(id, before ++ [Map.put(asked, "widget", widget)])
+          _ -> :ok
+        end
+      end)
+    end
+
+    asked = List.last(turns(id))
+    add(id, [%{"who" => "whittle", "reply" => trimmed(reply), "widget" => widget || (asked && asked["widget"]), "files" => []}])
+  end
+
+  @doc "Adds a message and its reply, to chat `id` or the one for questions from elsewhere."
+  def add_both(text, reply, id \\ nil), do: text |> to_string() |> then(&ask(id, &1)) |> answer(reply)
+
+  defp elsewhere do
+    if get(@elsewhere) == nil, do: made(@elsewhere, "From Raycast")
+    @elsewhere
+  end
+
+  defp add(id, new) do
+    locked(fn ->
+      index = index()
+      last = index["last"]
+      new = for {turn, n} <- Enum.with_index(new, 1), do: Map.merge(turn, %{"id" => last + n, "at" => now()})
+
+      # Deleted meanwhile, it isn't brought back.
+      if Enum.any?(index["chats"], &(&1["id"] == id)) do
+        all = turns(id) ++ new
+        {dropped, kept} = Enum.split(all, max(length(all) - @keep, 0))
+        Files.remove(files(dropped))
+        save(id, kept)
+        chats = Enum.map(index["chats"], &if(&1["id"] == id, do: Map.put(&1, "at", now()), else: &1))
+        put(%{index | "last" => last + length(new), "chats" => chats})
+      end
     end)
   end
 
   @doc """
   The latest turns, oldest first, and whether there are earlier ones. Options:
-  `limit:` (10), `before:` an id, `widget:` a name, for that widget's thread.
+  `limit:` (10), `before:` an id, `chat:` an id, and `widget:` a name, for that
+  widget's thread. With no chat, they're from all of them.
   """
   def page(opts \\ []) do
     limit = opts |> Keyword.get(:limit, 10) |> max(1) |> min(@keep)
 
+    from =
+      if opts[:chat] && !opts[:widget],
+        do: turns(opts[:chat]),
+        else: index()["chats"] |> Enum.flat_map(&turns(&1["id"])) |> Enum.sort_by(& &1["id"])
+
     turns =
-      Enum.filter(all(), fn t ->
+      Enum.filter(from, fn t ->
         (!opts[:before] or t["id"] < opts[:before]) and (!opts[:widget] or t["widget"] == opts[:widget])
       end)
 
-    %{"turns" => Enum.take(turns, -limit), "more" => length(turns) > limit}
+    %{
+      "turns" => Enum.take(turns, -limit),
+      "more" => length(turns) > limit,
+      "working" => opts[:chat] != nil and working?(opts[:chat])
+    }
   end
 
-  def clear, do: locked(fn -> File.rm(file()) end)
+  @doc "What was attached lately in a chat, the newest message's first, so a question after it can still be about it."
+  def recent_files(id) do
+    turns(id)
+    |> Enum.take(-6)
+    |> Enum.reverse()
+    |> Enum.find_value([], &(&1["files"] not in [nil, []] && &1["files"]))
+  end
 
-  defp all do
-    with {:ok, body} <- File.read(file()), {:ok, turns} when is_list(turns) <- JSON.decode(body) do
-      turns
-    else
-      _ -> []
+  defp files(turns), do: Enum.flat_map(turns, &(&1["files"] || []))
+
+  # ---- Kept ----
+
+  defp index do
+    case read(file()) do
+      %{"chats" => _, "last" => _} = index -> index
+      _ -> first()
     end
   end
 
-  defp save(turns), do: WhittleAssistant.write!(file(), JSON.encode!(turns))
+  # Before there were chats, there was one.
+  defp first do
+    case read(old()) do
+      [_ | _] = turns ->
+        locked(fn ->
+          asked = Enum.find_value(turns, "", &(&1["who"] == "you" && &1["reply"]))
+          last = List.last(turns)
+          save("first", turns)
+          index = %{"last" => last["id"], "chats" => [%{"id" => "first", "title" => title(asked), "at" => last["at"] || now()}]}
+          put(index)
+          File.rm(old())
+          index
+        end)
 
+      _ ->
+        %{"last" => 0, "chats" => []}
+    end
+  end
+
+  # An id is one of the index's, or it's nobody's: it's part of a path.
+  defp turns(id) do
+    with true <- is_binary(id) and id =~ ~r/\A[A-Za-z0-9_-]{1,40}\z/,
+         turns when is_list(turns) <- read(file(id)),
+         do: turns,
+         else: (_ -> [])
+  end
+
+  defp read(file) do
+    with {:ok, body} <- File.read(file), {:ok, value} <- JSON.decode(body), do: value, else: (_ -> nil)
+  end
+
+  defp put(index), do: WhittleAssistant.write!(file(), JSON.encode!(index))
+  defp save(id, turns), do: WhittleAssistant.write!(file(id), JSON.encode!(turns))
+
+  # The same process may take it again, from inside it.
   defp locked(fun), do: :global.trans({__MODULE__, self()}, fun, [node()])
+
+  # To the millisecond, so two chats used in the same second keep their order.
+  defp now, do: DateTime.utc_now() |> DateTime.truncate(:millisecond) |> DateTime.to_iso8601()
 
   defp about(_, %{"widget" => %{"name" => name}}), do: name
 

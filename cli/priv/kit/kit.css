@@ -200,6 +200,9 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-icon-button { padding: 6px; width: 32px; height: 32px; color: var(--muted-foreground); }
 .k-icon-button:hover:not(:disabled) { color: var(--foreground); }
 .k-icon-button:disabled { opacity: 1; }
+/* Where a widget is drawn to be photographed: out of sight, at once, at its real size. */
+.a-stage { position: fixed; left: -10000px; top: 0; }
+.a-stage, .a-stage *, .a-stage *::before, .a-stage *::after { animation: none !important; transition: none !important; }
 /* While it runs only the ring turns: its arrowhead sticks out on one side, and turning it wobbles. */
 @media (prefers-reduced-motion: no-preference) { .k-icon-button:disabled svg { animation: k-turn 0.9s linear infinite; } .k-icon-button:disabled svg path + path { visibility: hidden; } @keyframes k-turn { to { transform: rotate(360deg); } } }
 
@@ -241,10 +244,17 @@ html { scrollbar-color: var(--border) transparent; caret-color: var(--primary); 
 .a-rail-label:is(:hover, :focus-visible, [aria-expanded="false"]) .a-icon { opacity: 1; }
 .a-rail-label[aria-expanded="false"] .a-icon { transform: rotate(180deg); }
 @media (min-width: 761px) {
-  .fold-panels .a-rail :is(.a-panels:not(.a-parts), #add-panel), .fold-whittle .a-rail .a-parts { display: none; }
+  .fold-panels .a-rail :is(.a-panels:not(.a-parts, .a-chats), #add-panel), .fold-whittle .a-rail .a-parts, .fold-chats .a-rail .a-chats { display: none; }
 }
 .a-panels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .a-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What a chat in the sidebar is doing: being answered, asking the person something, or answered and not seen yet. */
+.a-doing { flex: none; width: 7px; height: 7px; margin: 0 4px 0 auto; border-radius: 50%; background: var(--primary); }
+.a-doing.a-works { background: var(--muted-foreground); }
+@media (prefers-reduced-motion: no-preference) { .a-doing.a-works { animation: a-pulse 1s ease-in-out infinite alternate; } @keyframes a-pulse { from { opacity: .25; } } }
+.a-doing.a-asks { width: 9px; height: 9px; background: #F08C00; }
+.a-chip .a-doing { margin: 0 0 0 7px; }
+.a-chats .a-nav.a-add { padding-left: 38px; }
 .a-dot { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
 .a-dot::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; opacity: .5; }
 .a-nav[aria-current="page"] .a-dot::before { background: var(--primary); opacity: 1; }
@@ -258,6 +268,9 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-rail-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
 .a-titlebar { display: contents; }
 .a-tool, .a-mac-icon { display: none; }
+.a-tool.a-always { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted-foreground); cursor: pointer; }
+.a-tool.a-always:hover { background: var(--muted); color: var(--foreground); }
+.a-tool.a-always[hidden] { display: none; }
 /* Room for everything on a short screen: the middle of the rail scrolls. */
 .a-rail-scroll { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .a-rail-scroll .a-panels { flex: none; overflow: visible; }
@@ -325,10 +338,45 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-destroy { background: var(--danger); color: #FFFFFF; }
 .a-msg .k-stat-value { font-size: 22px; }
 .a-msg .k-grid { gap: 10px; }
-.a-say { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; padding: 12px 0 18px; background: linear-gradient(to bottom, transparent, var(--background) 14px); }
+.a-say { position: sticky; bottom: 0; display: grid; gap: 8px; padding: 12px 0 18px; background: linear-gradient(to bottom, transparent, var(--background) 14px); }
 .a-say .k-textarea { resize: none; overflow-y: hidden; min-height: 44px; max-height: 180px; padding: 11px 14px; font-family: inherit; font-size: 15px; border-radius: 12px; }
-.a-say .k-button { height: 44px; padding: 0 18px; border-radius: 12px; }
-.a-hint { grid-column: 1 / -1; }
+.a-box { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: end; position: relative; }
+.a-box .k-button { height: 44px; padding: 0 18px; border-radius: 12px; }
+.a-box .a-attach { width: 44px; height: 44px; border-radius: 12px; }
+
+/* Files: what's attached to the message being typed, and above one that was sent. */
+.a-attached:not([hidden]) { display: grid; gap: 6px; }
+.a-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.a-files[hidden] { display: none; }
+.a-refused { margin: 0; font-size: 13px; color: var(--danger); }
+.a-file { position: relative; display: flex; align-items: center; gap: 9px; max-width: 240px; min-width: 0; padding: 5px 12px 5px 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); }
+.a-files .a-file { padding-right: 32px; }
+.a-adding { opacity: .6; }
+.a-thumb { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 .5px var(--border); background: var(--muted); color: var(--muted-foreground); }
+.a-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.a-file-about { display: grid; min-width: 0; font-size: 13px; line-height: 1.35; }
+.a-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-file-kind { font-size: 12px; color: var(--muted-foreground); }
+.a-files .k-button.a-file-x { position: absolute; top: 50%; right: 7px; width: 20px; height: 20px; min-height: 0; margin-top: -10px; padding: 0; border-radius: 50%; background: var(--muted); color: var(--muted-foreground); box-shadow: none; }
+.a-files .k-button.a-file-x:hover:not(:disabled) { background: var(--foreground); color: var(--background); }
+.a-file-x svg { width: 12px; height: 12px; }
+.a-sent { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 6px; max-width: 80%; }
+.a-sent .k-button.a-picture { height: auto; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; cursor: zoom-in; }
+.a-picture .a-thumb { width: auto; min-width: 72px; max-width: 220px; height: 110px; border-radius: 12px; box-shadow: none; outline: 1px solid var(--border); outline-offset: -1px; }
+.a-picture .a-thumb img { width: auto; max-width: 220px; }
+/* A picture opened large. A click anywhere closes it, as Escape does. */
+.a-large { max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: #FFFFFF; }
+.a-large::backdrop { background: rgba(0, 0, 0, .72); }
+.a-large img { display: block; max-width: calc(100vw - 48px); max-height: calc(100vh - 110px); margin: auto; border-radius: 8px; cursor: zoom-out; }
+.a-large-foot { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 0 5px; font-size: 13px; }
+.a-large .a-large-foot .k-button, .a-large .a-large-foot .k-button:hover:not(:disabled) { background: rgba(255, 255, 255, .16); color: #FFFFFF; box-shadow: none; }
+/* Over the chat while files are held above it. */
+.a-chat:not([hidden]) { position: relative; }
+.a-drop { position: absolute; inset: 12px; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 12px; border: 2px dashed var(--primary); border-radius: 16px; background: color-mix(in srgb, var(--background) 88%, var(--primary)); color: var(--foreground); pointer-events: none; }
+.a-drop[hidden] { display: none; }
+.a-drop .a-icon { width: 26px; height: 26px; color: var(--primary); }
+.a-drop p { display: grid; margin: 0; }
+.a-drop span { font-size: 13px; color: var(--muted-foreground); }
 
 /* Only on a phone: the Panels tab and the row of panels at the top of it. */
 .a-phone, .a-switch { display: none; }
@@ -347,7 +395,7 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 @media (max-width: 760px) {
   .a-app { grid-template-columns: 1fr; }
   .a-rail { position: fixed; inset: auto 0 0 0; z-index: 5; height: auto; flex-direction: row; justify-content: flex-start; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
-  .a-brand, .a-rail-theme, .a-rail-label, .a-add-form, #add-panel { display: none; }
+  .a-brand, .a-rail-theme, .a-rail-label, .a-add-form, #add-panel, .a-new-chat { display: none; }
   .a-rail-end, .a-rail-scroll { margin: 0; display: contents; }
   .a-parts { display: none; }
   .a-nav { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-width: 68px; min-height: 52px; font-size: 11px; white-space: nowrap; }
@@ -406,7 +454,11 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-chip.a-over { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 
   /* The tab names the chat; the welcome is its suggestions. */
-  #view-chat .a-head { margin-bottom: 0; justify-content: flex-end; min-height: 0; }
+  #view-chat .a-switch { flex: none; padding-right: 60px; }
+  #view-chat .a-chip .a-name { max-width: 150px; }
+  .a-box .k-textarea::placeholder { white-space: nowrap; }
+  #view-chat .a-head { position: absolute; z-index: 1; top: calc(14px + env(safe-area-inset-top)); right: 12px; width: auto; margin: 0; min-height: 0; background: var(--background); box-shadow: -12px 0 10px var(--background); }
+  .a-file { max-width: 100%; }
   #view-chat .a-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .a-welcome .a-empty-text { display: none; }
   /* Messages sit just above the box, where the thumb is, and readings side by side. */

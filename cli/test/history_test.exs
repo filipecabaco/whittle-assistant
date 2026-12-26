@@ -15,8 +15,8 @@ defmodule WhittleAssistant.HistoryTest do
   end
 
   test "the last turns come first, earlier ones when asked, and each widget has its own" do
-    for n <- 1..8, do: History.add("message #{n}", %{"kind" => "answer", "text" => "reply #{n}"})
-    History.add("@clock bigger", %{"kind" => "edited", "widget" => %{"name" => "clock"}})
+    for n <- 1..8, do: History.add_both("message #{n}", %{"kind" => "answer", "text" => "reply #{n}"})
+    History.add_both("@clock bigger", %{"kind" => "edited", "widget" => %{"name" => "clock"}})
 
     assert %{"turns" => turns, "more" => true} = History.page()
     assert [%{"id" => 9} | _] = turns

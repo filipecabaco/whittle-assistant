@@ -138,6 +138,13 @@ defmodule WhittleAssistant.Panel do
         do: Map.merge(w, %{"panel" => p["id"], "panel_name" => p["name"]})
   end
 
+  @doc "How many columns and rows a widget has on its panel."
+  def size_of(name) do
+    size = Enum.find_value(all(), &(name in &1["widgets"] && &1["sizes"][name])) || "3x1"
+    {c, r} = span(size)
+    %{"columns" => c, "rows" => r}
+  end
+
   defp laid(panel, widgets, hidden?) do
     by_name = Map.new(widgets, &{&1["name"], &1})
     on = Enum.flat_map(panel["widgets"], &List.wrap(by_name[&1]))

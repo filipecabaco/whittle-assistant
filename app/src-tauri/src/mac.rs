@@ -67,6 +67,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         "File",
         true,
         &[
+            &page("new-chat", "New Chat", Some("CmdOrCtrl+Alt+N"))?,
             &page("new-widget", "New Widget…", Some("CmdOrCtrl+N"))?,
             &page("new-panel", "New Panel…", Some("CmdOrCtrl+Shift+N"))?,
             &line()?,

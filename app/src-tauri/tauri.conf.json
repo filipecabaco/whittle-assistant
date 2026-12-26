@@ -5,6 +5,7 @@
     "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: tauri: ws: wss:; img-src 'self' data: asset: tauri:; font-src 'self' data:" },
     "windows": [
       {
+        "dragDropEnabled": false,
         "fullscreen": false,
         "height": 820,
         "minHeight": 520,

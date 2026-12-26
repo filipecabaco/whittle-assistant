@@ -30,6 +30,14 @@ defmodule WhittleAssistant.Large do
   `follow:` looks at the answer: given it, what the commands printed and
   whether it's the last chance, it gives `{:ask, prompt}` to ask once more in
   the same session, `{:done, text}` to answer with that instead, or nil.
+  `{:ask, prompt, picture: png, follow: next}` also shows a picture, and has
+  `next` look at the answer. `again:` is how many times it may ask more: 1
+  unless said. `picture:` is a PNG, as base64, that goes with the prompt: only
+  for one that sees (`sees?/0`).
+  `files:` are ACP content blocks (`WhittleAssistant.Files.blocks/1`), and
+  `words:` is then what the person said of them, on its own after the prompt,
+  so Whittle can tell what's asked: a picture whose words are all that's wanted
+  is read with no model.
   """
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
@@ -39,11 +47,17 @@ defmodule WhittleAssistant.Large do
   """
   def models, do: impl().(:models, nil)
 
-  # Tests swap these for a fake: a function of (:ask, {prompt, opts}) and (:models, nil).
+  @doc """
+  Whether the large model Whittle uses by default sees images. ACP can't say: a
+  Whittle that reads the words in a picture itself takes one either way.
+  """
+  def sees?, do: impl().(:sees, nil) == {:ok, true}
+
+  # Tests swap these for a fake: a function of (:ask, {prompt, opts}), (:models, nil) and (:sees, nil).
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
   defp real(:ask, {prompt, opts}) do
-    case session(prompt, opts[:approve], opts[:follow]) do
+    case session({prompt, opts}) do
       {:ok, %{text: ""}} -> {:error, "The large model didn't answer."}
       {:ok, %{text: text}} -> {:ok, String.trim(text)}
       error -> error
@@ -51,14 +65,20 @@ defmodule WhittleAssistant.Large do
   end
 
   defp real(:models, nil) do
-    case session(nil, nil, nil) do
+    case session(:models) do
       {:ok, %{models: models}} -> {:ok, models}
       error -> error
     end
   end
 
+  defp real(:sees, nil) do
+    with {:ok, %{"models" => models}} when is_list(models) <- Whittle.run(["large", "--json"]) do
+      {:ok, Enum.any?(models, &(&1["default"] == true and to_string(&1["what"]) =~ "sees images"))}
+    end
+  end
+
   # One session: initialize, open it, maybe send the prompt, then close.
-  defp session(prompt, approve, follow) do
+  defp session(what) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
       folder = Path.join(WhittleAssistant.home(), "large")
       File.mkdir_p!(folder)
@@ -76,19 +96,20 @@ defmodule WhittleAssistant.Large do
         ])
 
       deadline = System.monotonic_time(:millisecond) + opening()
-      state = %{models: [], text: "", folder: folder, approve: approve, terminals: %{}}
+      opts = with {_, opts} <- what, do: opts, else: (_ -> [])
+      state = %{models: [], pictures: false, text: "", folder: folder, approve: opts[:approve], terminals: %{}}
 
       try do
         send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
 
-        with {:ok, _, state} <- await(port, 1, deadline, state),
+        with {:ok, said, state} <- await(port, 1, deadline, state),
+             state = %{state | pictures: get_in(said, ["agentCapabilities", "promptCapabilities", "image"]) == true},
              :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
-          if prompt do
-            turn(port, id, 3, prompt, follow, state)
-          else
+          case what do
+            {prompt, opts} -> turn(port, id, 3, prompt, opts, state)
             # The models are listed right after the session opens.
-            {:ok, wait_models(port, state, deadline)}
+            :models -> {:ok, wait_models(port, state, deadline)}
           end
         else
           {:error, _} = error -> error
@@ -102,18 +123,40 @@ defmodule WhittleAssistant.Large do
 
   defp opening, do: Application.get_env(:whittle_assistant, :opening, @opening)
 
-  # One prompt, and one more if `follow` wants it. Each takes as long as it takes.
-  defp turn(port, session, request, prompt, follow, state) do
-    send_msg(port, request, "session/prompt", %{"sessionId" => session, "prompt" => [%{"type" => "text", "text" => "/large " <> prompt}]})
+  # One prompt, and more if `follow` wants them. Each takes as long as it takes.
+  defp turn(port, session, request, prompt, opts, state) do
+    picture = if png = opts[:picture], do: [%{"type" => "image", "mimeType" => "image/png", "data" => png}], else: []
+    send_msg(port, request, "session/prompt", %{"sessionId" => session, "prompt" => said(prompt, opts, state) ++ picture})
 
     with {:ok, _, state} <- await(port, request, :infinity, state) do
-      last? = request > 3
+      last? = request - 3 >= Keyword.get(opts, :again, 1)
+      follow = opts[:follow]
+
+      again = fn prompt, more ->
+        turn(port, session, request + 1, prompt, Keyword.merge(Keyword.drop(opts, [:picture, :files, :words]), more), %{state | text: ""})
+      end
 
       case follow && follow.(state.text, printed(state.terminals), last?) do
-        {:ask, again} when not last? -> turn(port, session, request + 1, again, follow, %{state | text: ""})
+        {:ask, prompt} when not last? -> again.(prompt, [])
+        {:ask, prompt, more} when not last? -> again.(prompt, more)
         {:done, text} -> {:ok, %{state | text: text}}
         _ -> {:ok, state}
       end
+    end
+  end
+
+  # What's sent. With files, the person's words come last, on their own: Whittle goes by them.
+  defp said(prompt, opts, state) do
+    text = &%{"type" => "text", "text" => &1}
+
+    case opts[:files] do
+      files when files in [nil, []] ->
+        [text.("/large " <> prompt)]
+
+      files ->
+        # Whittle takes a picture to the right place itself. Anything else is for the large model.
+        picture? = state.pictures and Enum.any?(files, &(&1["type"] == "image"))
+        [text.(prompt), text.(if(picture?, do: opts[:words], else: "/large " <> opts[:words])) | files]
     end
   end
 

@@ -34,10 +34,10 @@ defmodule WhittleAssistant.Large do
   `next` look at the answer. `again:` is how many times it may ask more: 1
   unless said. `picture:` is a PNG, as base64, that goes with the prompt: only
   for one that sees (`sees?/0`).
-  `files:` are ACP content blocks (`WhittleAssistant.Files.blocks/1`), and
-  `words:` is then what the person said of them, on its own after the prompt,
-  so Whittle can tell what's asked: a picture whose words are all that's wanted
-  is read with no model.
+  `words:` is what the person said, on its own after the prompt, so Whittle can
+  tell what's asked and calls the session that. `files:` are ACP content blocks
+  (`WhittleAssistant.Files.blocks/1`), which come after it: a picture whose
+  words are all that's wanted is read with no model.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
@@ -151,13 +151,13 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  # What's sent. With files, the person's words come last, on their own: Whittle goes by them.
+  # What's sent. The person's words come last, on their own: Whittle goes by them, and lists the session by them.
   defp said(prompt, opts, state) do
     text = &%{"type" => "text", "text" => &1}
 
     case opts[:files] do
       files when files in [nil, []] ->
-        [text.("/large " <> prompt)]
+        if opts[:words], do: [text.(prompt), text.("/large " <> opts[:words])], else: [text.("/large " <> prompt)]
 
       files ->
         # Whittle takes a picture to the right place itself. Anything else is for the large model.

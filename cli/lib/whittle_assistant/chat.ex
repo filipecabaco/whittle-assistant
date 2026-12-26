@@ -359,7 +359,7 @@ defmodule WhittleAssistant.Chat do
   defp large(text, history, opts) do
     files = opts[:files] || []
     pins? = files == [] or opts[:attached] == false
-    given = if files == [], do: [], else: [files: Files.blocks(files), words: text]
+    given = [words: text] ++ if(files == [], do: [], else: [files: Files.blocks(files)])
     # Told in this process, as the answer is.
     me = self()
     ref = make_ref()
@@ -367,7 +367,7 @@ defmodule WhittleAssistant.Chat do
     opts =
       [follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++ given ++ Keyword.drop(opts, [:files, :recent, :attached])
 
-    with {:ok, said} <- Large.ask(large_prompt(text, history, files), opts) do
+    with {:ok, said} <- Large.ask(large_prompt(history, files), opts) do
       {words, view} = split(said)
 
       {:ok,
@@ -432,7 +432,8 @@ defmodule WhittleAssistant.Chat do
   end
 
   @doc false
-  def large_prompt(text, history, files \\ []) do
+  # What goes before the person's words, which are sent after it, on their own.
+  def large_prompt(history, files \\ []) do
     earlier =
       history
       |> List.wrap()
@@ -447,7 +448,7 @@ defmodule WhittleAssistant.Chat do
     Show only what you actually found: never make up data, and say when you couldn't get it.
     You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
     #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
-    #{if files == [], do: "They say: #{text}", else: attached(files)}
+    #{if files == [], do: "What they say now comes after all of this.", else: attached(files)}
 
     When a table, a few numbers or a list would say it better than sentences, add one block after your words:
     ```kit

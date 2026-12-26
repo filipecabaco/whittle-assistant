@@ -215,6 +215,14 @@ defmodule WhittleAssistant.History do
     }
   end
 
+  @doc "What was asked in each of Whittle's sessions an answer kept: `%{session => question}`."
+  def sessions do
+    for chat <- index()["chats"],
+        [%{"who" => "you", "reply" => asked}, %{"reply" => %{"session" => id}}] <- Enum.chunk_every(turns(chat["id"]), 2, 1, :discard),
+        into: %{},
+        do: {id, if(asked in [nil, ""], do: "About a file", else: asked)}
+  end
+
   @doc "What was attached lately in a chat, the newest message's first, so a question after it can still be about it."
   def recent_files(id) do
     turns(id)
@@ -286,7 +294,7 @@ defmodule WhittleAssistant.History do
   # An answer too big to keep, such as a long command's output, keeps its words.
   defp trimmed(reply) do
     if byte_size(JSON.encode!(reply)) > @big,
-      do: reply |> Map.take(~w(kind model text request panel)) |> Map.put_new("text", "That answer was too long to keep."),
+      do: reply |> Map.take(~w(kind model text request panel session)) |> Map.put_new("text", "That answer was too long to keep."),
       else: reply
   end
 end

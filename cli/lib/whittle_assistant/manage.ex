@@ -9,13 +9,18 @@ defmodule WhittleAssistant.Manage do
   arguments are checked, and the chat and the models have no way in.
   """
 
-  alias WhittleAssistant.Whittle
+  alias WhittleAssistant.{History, Whittle}
 
   @update "This needs a newer Whittle. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"
 
   # What each section of the page reads.
   @reads %{
-    "overview" => [check: ["check", "--json"], stats: ["stats", "--json"], large: ["large", "--json"]],
+    "overview" => [
+      check: ["check", "--json"],
+      stats: ["stats", "--json"],
+      large: ["large", "--json"],
+      sessions: ["stats", "sessions", "--json"]
+    ],
     "models" => [models: ["list", "--json"]],
     "large" => [large: ["large", "--json"]],
     "settings" => [settings: ["settings", "--rows", "--json"]],
@@ -26,12 +31,20 @@ defmodule WhittleAssistant.Manage do
   @doc """
   A section's data, `{:ok, %{name => value}}`. A part that can't be read is
   `%{"error" => why}`, so the rest of the section still shows. `q` searches
-  the shared models, or memory.
+  the shared models, or memory, or is the session to read: its id, or the
+  number of one of its requests.
   """
   def read(section, q \\ "")
 
   def read("shared", q), do: read_all(shared: ["search", "--json" | words(q)])
   def read("memory", q) when q != "", do: read_all(memory: ["memory", "search", "--json" | words(q)])
+
+  # An id is one word that can't be an option.
+  def read("session", q) do
+    if is_binary(q) and q =~ ~r/\A[A-Za-z0-9][\w.:-]{0,127}\z/,
+      do: read_all(session: ["stats", "session", q, "--json"]),
+      else: {:error, "There's no session like that."}
+  end
 
   def read(section, _) do
     case @reads[section] do
@@ -47,10 +60,31 @@ defmodule WhittleAssistant.Manage do
     parts =
       commands
       |> Task.async_stream(fn {name, args} -> {name, json(args)} end, timeout: :infinity)
-      |> Map.new(fn {:ok, {name, got}} -> {to_string(name), part(got)} end)
+      |> Map.new(fn {:ok, {name, got}} -> {to_string(name), name |> known(got) |> part()} end)
 
     {:ok, parts}
   end
+
+  # A Whittle from before sessions takes the word for a model's name, and gives that model's stats.
+  defp known(:sessions, {:ok, value}) when not is_list(value), do: {:error, @update}
+  defp known(:session, {:ok, value}) when not is_map_key(value, "requests"), do: {:error, @update}
+  defp known(:sessions, {:ok, list}), do: {:ok, titled(list)}
+  defp known(:session, {:ok, session}), do: {:ok, hd(titled([session]))}
+  defp known(_, got), do: got
+
+  # Whittle has the whole prompt the assistant sent it, which starts the same each
+  # time. A chat's session is called what the person asked instead.
+  defp titled(sessions) do
+    asked = if Enum.any?(sessions, &ours?/1), do: History.sessions(), else: %{}
+
+    Enum.map(sessions, fn s ->
+      if ours?(s),
+        do: Map.merge(s, %{"title" => asked[s["id"]] || "A question from Whittle Assistant", "client" => "Whittle Assistant"}),
+        else: s
+    end)
+  end
+
+  defp ours?(s), do: String.starts_with?(to_string(s["title"]), "You are Whittle Assistant")
 
   defp part({:ok, value}), do: value
   defp part({:error, why}), do: %{"error" => why}

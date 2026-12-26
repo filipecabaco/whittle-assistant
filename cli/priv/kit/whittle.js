@@ -101,7 +101,7 @@
 
   // ---- Overview ----
 
-  function overview({ check, stats, large }) {
+  function overview({ check, stats, large, sessions }) {
     const out = [];
     if (check.error) out.push(bad(check));
     else {
@@ -138,10 +138,142 @@
       if (stages.length) out.push(card("Where time goes", list(stages.map((s) => row(
         node("div", "", text("strong", "", s.stage), text("p", "w-muted", `${plural(s.requests, "request")}, typically ${took(s.median_ms)}`)),
         badge(`${Math.round((s.ms / all) * 100)}%`, "outline"), text("span", "w-muted", took(s.ms)))), "")));
+      out.push(sessions.error ? bad(sessions) : card("Sessions, and where each one's time went",
+        list(sessions.slice(0, 20).map((s) => session(s.title || "(not kept)", did(s), s.ms, s.request)), "Nothing yet. Each chat, and each run of requests from one terminal, is one.")));
       out.push(card("Latest requests, and how each was routed", list((stats.recent || []).map(request), "Nothing yet.")));
     }
     return out;
   }
+
+  // ---- A session: each request's steps, drawn against its time ----
+
+  const did = (s) => [when(s.last_at), s.client || s.via, plural(s.asked, "request"), s.calls && plural(s.calls, "model call"), s.tools && plural(s.tools, "tool call"),
+    s.agents && plural(s.agents, "agent"), s.failed && `${s.failed} failed or missed`].filter(Boolean).join(" · ");
+
+  // One session in a list. Its steps are read when it's opened.
+  function session(title, facts, ms, ref, open) {
+    const body = node("div", "w-times");
+    const d = node("details", "", node("summary", "w-request", text("span", "w-text", title), node("span", "w-side", ms == null ? null : text("span", "w-muted", took(ms)))),
+      facts && text("p", "w-muted", facts), body);
+    d.ontoggle = async () => {
+      if (!d.open || body.dataset.read) return;
+      body.dataset.read = "yes";
+      body.replaceChildren(text("p", "w-muted", "Reading it…"));
+      try {
+        const { session: s } = await api("GET", `/api/whittle/session?q=${encodeURIComponent(ref)}`);
+        body.replaceChildren(...(s.error ? [unkept(s)] : timelines(s)));
+      } catch (error) {
+        delete body.dataset.read;
+        body.replaceChildren(bad({ error: error.message }));
+      }
+    };
+    d.open = !!open;
+    return node("li", "w-row", d);
+  }
+
+  const unkept = (s) => (/no session like that/.test(s.error)
+    ? text("p", "w-muted", "Whittle has nothing on this one. Its stats may have been off, or it's older than what's kept.")
+    : bad(s));
+
+  const count = (n) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`);
+
+  // What each kind of step is drawn as, and called in the key.
+  const DRAWN = { tool: "tool", you: "you", agent: "agent", agents: "agent" };
+  const KEY = [["wait", "Waiting for a model's first words"], ["model", "A model working"], ["tool", "A tool"], ["you", "Waiting for you"], ["agent", "An agent, start to end"]];
+
+  function timelines(s) {
+    const used = new Set();
+    const drawn = s.requests.map((r) => timeline(r, used, s.requests.length > 1));
+    const tokens = s.tokens_in || s.tokens_out ? `${count(s.tokens_in || 0)} tokens read, ${count(s.tokens_out || 0)} written` : null;
+    const key = node("ul", "w-key", ...KEY.filter(([k]) => used.has(k)).map(([k, says]) => node("li", "", el("span", `w-bar w-is-${k}`), document.createTextNode(says))));
+    return [tokens && text("p", "w-muted", tokens), used.size ? key : null, ...drawn].filter(Boolean);
+  }
+
+  function timeline(r, used, several) {
+    const all = Math.max(r.ms || 0, 1);
+    const parents = new Map(r.rows.map((x) => [x.n, x]));
+    const folded = new Set(r.rows.filter((x) => x.kind === "agent" && r.rows.some((y) => y.parent === x.n)).map((x) => x.n));
+    const lanes = r.rows.map((x) => lane(x, r, all, used, folded, () => fold()));
+    // A step shows when nothing it's part of is folded.
+    const fold = () => lanes.forEach(({ li, x }) => {
+      let up = parents.get(x.parent);
+      while (up && !folded.has(up.n)) up = parents.get(up.parent);
+      li.hidden = !!up;
+    });
+    fold();
+    return node("section", "w-time",
+      several && node("p", "w-asked", text("strong", "", r.text || "(not kept)"), text("span", "w-muted", `${r.outcome} · ${took(r.ms)}`)),
+      r.rows.length && r.placed ? node("div", "w-lane w-axis", el("span"), node("span", "w-ticks", ...[0, 0.5, 1].map((p) => text("span", "", p ? took(Math.round(all * p)) : "0"))), el("span")) : null,
+      r.rows.length ? node("ul", "w-lanes", ...lanes.map((l) => l.li)) : text("p", "w-muted", "No steps were kept for this one."),
+      r.rows.length && !r.placed ? text("p", "w-muted", "When each step started wasn't kept then, so they're in order, without a place in time.") : null,
+      r.rows.length && r.rest_ms >= 1000 ? text("p", "w-muted", `${took(r.rest_ms)} was in none of these steps.`) : null,
+      r.hints.length ? node("ul", "w-hints", ...r.hints.map((h) => text("li", "", h.says))) : null);
+  }
+
+  function lane(x, r, all, used, folded, redraw) {
+    const kind = DRAWN[x.kind] || "model";
+    const facts = [
+      x.model && x.model !== x.label && x.model,
+      x.effort && x.effort !== "none" && `${x.effort} effort`,
+      x.tokens_in != null && `${count(x.tokens_in)} read${x.tokens_cached ? `, ${count(x.tokens_cached)} of it already read` : ""}`,
+      x.tokens_out != null && `${count(x.tokens_out)} written`,
+      x.calls && plural(x.calls, "model call"),
+      x.tools && plural(x.tools, "tool call"),
+      x.last && "last to finish",
+      x.error || (x.outcome === "failed" && "failed"),
+    ].filter(Boolean).join(" · ");
+
+    let name = text("span", "w-name", x.label);
+    if (folded.has(x.n)) {
+      name = button(x.label, "ghost w-name w-fold", () => {
+        if (!folded.delete(x.n)) folded.add(x.n);
+        name.setAttribute("aria-expanded", String(!folded.has(x.n)));
+        redraw();
+      });
+      name.setAttribute("aria-expanded", "false");
+    }
+    const what = node("div", "w-what", name, facts && text("p", `w-muted${x.error || x.outcome === "failed" ? " w-failed" : ""}`, facts));
+    what.style.paddingInlineStart = `${x.depth * 14}px`;
+
+    const track = el("span", "w-track");
+    track.setAttribute("aria-hidden", "true");
+    const says = [];
+    if (r.placed && x.start_ms != null) {
+      const part = (from, ms, as) => {
+        if (ms <= 0) return;
+        used.add(as);
+        const bar = el("span", `w-bar w-is-${as}`);
+        const left = Math.min(Math.max(from / all, 0), 1);
+        bar.style.left = `${left * 100}%`;
+        bar.style.width = `${Math.min(ms / all, 1 - left) * 100}%`;
+        track.append(bar);
+      };
+      const wait = kind === "model" ? Math.min(x.wait_ms || 0, x.ms) : 0;
+      part(x.start_ms, wait, "wait");
+      part(x.start_ms + wait, x.ms - wait, kind);
+      says.push(`Started at ${took(x.start_ms)}`);
+      if (wait) says.push(`first words after ${took(wait)}`);
+      track.title = `${x.label}: ${[...says, `took ${took(x.ms)}`].join(", ")}`;
+    }
+    const li = node("li", "w-lane", what, track, node("span", "w-took", document.createTextNode(took(x.ms)), says.length ? text("span", "a-hidden", `. ${says.join(", ")}.`) : null));
+    return { li, x };
+  }
+
+  // What a link from the chat asks for: one session (#session=ID), or a chat's (#chat=ID).
+  async function linked([what, id]) {
+    if (what === "session") {
+      const { session: s } = await api("GET", `/api/whittle/session?q=${encodeURIComponent(id)}`);
+      if (s.error) return [unkept(s)];
+      return [card(s.title || "Where the time went", node("div", "w-panel", text("p", "w-muted", `${did(s)} · ${took(s.ms)}`), ...timelines(s)))];
+    }
+    const { turns } = await api("GET", `/api/chat?limit=200&chat=${encodeURIComponent(id)}`);
+    const asked = turns.flatMap((t, i) => (t.reply?.session ? [{ said: turns[i - 1]?.who === "you" && turns[i - 1].reply, at: t.at, ref: t.reply.session }] : [])).reverse();
+    return [card("Each answer in this chat, the latest first",
+      list(asked.map((a, i) => session(a.said || "About a file", new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), null, a.ref, i === 0)),
+        "Nothing to show. Only the large model's answers are here, from when the assistant started keeping which session each was."))];
+  }
+
+  const link = () => /^#(session|chat)=(.+)$/.exec(location.hash)?.slice(1);
 
   // Steps that are only time spent, said as what was being done.
   const TIMED = {
@@ -439,14 +571,15 @@
     document.querySelectorAll(".a-rail [data-part]").forEach((a) => {
       if (a.dataset.part === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    if (byRail) { $("w-title").textContent = $(`tab-${tab}`).textContent; $("w-sub").textContent = "Whittle"; }
+    const at = tab === "overview" && link();
+    if (byRail) { $("w-title").textContent = at ? "Where the time went" : $(`tab-${tab}`).textContent; $("w-sub").textContent = "Whittle"; }
     const body = $("w-body");
     body.setAttribute("aria-labelledby", `tab-${tab}`);
     body.replaceChildren(node("div", "k-skeleton", el("span"), el("span"), el("span")));
     let drawn;
     try {
       const q = tab === "memory" && typed.memory ? `?q=${encodeURIComponent(typed.memory)}` : "";
-      drawn = DRAW[tab](await api("GET", tab === "commands" ? "/api/allowed" : `/api/whittle/${tab}${q}`));
+      drawn = at ? await linked([at[0], decodeURIComponent(at[1])]) : DRAW[tab](await api("GET", tab === "commands" ? "/api/allowed" : `/api/whittle/${tab}${q}`));
     } catch (error) {
       drawn = [bad({ error: error.message })];
     }

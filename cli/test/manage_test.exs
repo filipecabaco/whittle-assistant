@@ -4,7 +4,7 @@ defmodule WhittleAssistant.ManageTest do
   import Plug.Test
   import Plug.Conn
 
-  alias WhittleAssistant.{Manage, Page, Server}
+  alias WhittleAssistant.{History, Manage, Page, Server}
 
   setup do
     home = Path.join(System.tmp_dir!(), "whittle-assistant-#{System.unique_integer([:positive])}")
@@ -34,6 +34,16 @@ defmodule WhittleAssistant.ManageTest do
   defp reply(["large", "--json"]), do: {"Try: whittle large, whittle large add NAME, default NAME or remove NAME", 1}
   defp reply(["check", "--json"]), do: {"There's no command called check.", 1}
   defp reply(["stats", "--json"]), do: {"1. a step on stderr\n" <> ~s({"total":0}), 0}
+
+  # Before there were sessions, a word after stats was a model's name.
+  defp reply(["stats", "sessions", "--json"]), do: {~s({"model":"sessions","total":0}), 0}
+  defp reply(["stats", "session", "828", "--json"]), do: {~s({"id":"whittle-0a","requests":[]}), 0}
+
+  defp reply(["stats", "session", "whittle-0" <> id, "--json"]) when id in ["c", "d"],
+    do: {JSON.encode!(%{id: "whittle-0" <> id, title: "You are Whittle Assistant, on someone's Mac.", requests: []}), 0}
+
+  defp reply(["stats", "session", "old", "--json"]), do: {"Try: whittle stats [MODEL] [--json] [--days N]", 1}
+  defp reply(["stats", "session", _, "--json"]), do: {"There's no session like that. See: whittle stats sessions", 1}
 
   defp reply(["add", "emoji", "--json"]),
     do: {~s({"name":"emoji","about":"Emoji.","question":"Add emoji?","lab":false,"agree":"#{@agree}"}), 0}
@@ -72,6 +82,26 @@ defmodule WhittleAssistant.ManageTest do
     assert check =~ "newer Whittle"
     assert large =~ "newer Whittle"
     assert {:error, _} = Manage.read("nope")
+  end
+
+  test "a session is read by its id, never an option, and an older Whittle's reply isn't taken for one" do
+    assert {:ok, %{"session" => %{"id" => "whittle-0a"}}} = Manage.read("session", "828")
+    assert {:ok, %{"session" => %{"error" => "There's no session like that" <> _}}} = Manage.read("session", "whittle-0b")
+    assert {:ok, %{"session" => %{"error" => "This needs a newer Whittle" <> _}}} = Manage.read("session", "old")
+    assert {:ok, %{"sessions" => %{"error" => "This needs a newer Whittle" <> _}}} = Manage.read("overview")
+    calls()
+
+    for bad <- ["", "--days", "-1", "a b", "a\n", "../x", String.duplicate("a", 129)] do
+      assert {:error, _} = Manage.read("session", bad)
+    end
+
+    assert calls() == []
+  end
+
+  test "a chat's session is called what was asked, not the prompt Whittle was sent" do
+    History.answer(History.ask(nil, "why is the sky blue"), %{"kind" => "answer", "text" => "Light.", "session" => "whittle-0c"})
+    assert {:ok, %{"session" => %{"title" => "why is the sky blue"}}} = Manage.read("session", "whittle-0c")
+    assert {:ok, %{"session" => %{"title" => "A question from Whittle Assistant"}}} = Manage.read("session", "whittle-0d")
   end
 
   test "a search is words, never options" do

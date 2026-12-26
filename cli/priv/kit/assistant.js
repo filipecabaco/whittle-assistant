@@ -1148,6 +1148,7 @@
     if (!c) return;
     WhittleKit.menu([
       { label: "Rename…", act: () => renameChat(c) },
+      ...(manages ? [{ label: "Where the time went", act: () => { location.href = `/whittle#chat=${encodeURIComponent(c.id)}`; } }] : []),
       { label: "Delete…", disabled: isBusy(c.id), act: () => deleteChat(c) },
     ], { x, y });
   }
@@ -1234,6 +1235,7 @@
       if (reply.by) foot.append(el("span", "k-meta", `Answered by ${reply.by}.`));
       else if (reply.model) foot.append(el("span", "k-meta", reply.model === "large" ? "Answered by the large model." : `Answered by ${reply.model}.`));
       if (reply.pin) foot.append(button(`Pin to ${panel.name}`, "outline a-small-button a-pin", (e) => pin(reply.pin, e.currentTarget)));
+      if (reply.session && manages) foot.append(times(`session=${encodeURIComponent(reply.session)}`));
       if (reply.widget) foot.append(button("See it", "outline a-small-button", () => toPanel(reply.widget.name, reply.panel)));
       if (reply.kind === "confirm") {
         // Removing waits for the person. A chat brought back from before can't agree again.
@@ -1249,6 +1251,14 @@
     $("log").insertBefore(n, before);
     if (!before) toEnd();
     return n;
+  }
+
+  // Where Whittle's page shows how long each part of an answer took. Only where that page is.
+  const manages = !!document.querySelector('.a-rail a[href^="/whittle"]');
+  function times(what) {
+    const a = el("a", "k-button ghost a-small-button", "Where the time went");
+    a.href = `/whittle#${what}`;
+    return a;
   }
 
   function words(text) {

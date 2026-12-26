@@ -189,7 +189,7 @@ whittle-assistant widget list</pre>
         <ol class="rules">
           <li>
             <h3>Overview</h3>
-            <p>Whittle's checks and what to run next, the models loaded now, and the latest requests with how each was routed.</p>
+            <p>Whittle's checks and what to run next, the models loaded now, and the latest requests with how each was routed. Open a session to see each model call, tool and agent against time. A chat's menu has Where the time went, for its own.</p>
           </li>
           <li>
             <h3>Models and large models</h3>
@@ -281,6 +281,7 @@ whittle-assistant widget list</pre>
                 <dt><code>run --why --json</code></dt><dd>Which model takes a request, without running it. The chat and <code>widget make</code> use it.</dd>
                 <dt><code>list --json</code></dt><dd>Every model: name, about, kind and whether it's a draft.</dd>
                 <dt><code>check</code>, <code>stats</code>, <code>large</code></dt><dd>With <code>--json</code>, for Overview and Large models.</dd>
+                <dt><code>stats sessions</code>, <code>stats session ID</code></dt><dd>With <code>--json</code>, for where each session's time went.</dd>
                 <dt><code>retro</code>, <code>rules</code>, <code>memory</code></dt><dd>With <code>--json</code>, for what Whittle missed, the rules it learned and what agents remember.</dd>
                 <dt><code>search --json</code>, <code>add</code></dt><dd>The shared models, and adding one. You add <code>models/assistant.json</code>, which arranges panels from the chat, in the terminal.</dd>
                 <dt><code>settings --rows --json</code></dt><dd>Whittle's settings, for the Settings window.</dd>

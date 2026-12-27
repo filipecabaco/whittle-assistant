@@ -67,15 +67,23 @@ pub fn opening() -> String {
     WAITING.lock().ok().and_then(|mut id| id.take()).map(|id| format!("scheduled/{id}")).unwrap_or_default()
 }
 
+// In Whittle's own folder, not where the app was opened from: in Documents, macOS would
+// hold it until the person let the app in there, which it has no need of.
 fn whittle() -> Command {
     let mut command = Command::new("whittle");
-    command.args(["jobs"]).env("PATH", crate::search_path()).stderr(Stdio::null());
+    command.args(["jobs"]).env("PATH", crate::search_path()).env_remove("PWD").stderr(Stdio::null());
+    if let Some(home) = home() {
+        command.current_dir(&home).env("PWD", &home);
+    }
     command
 }
 
+fn home() -> Option<String> {
+    std::env::var("WHITTLE_HOME").ok().or_else(|| std::env::var("HOME").ok().map(|home| format!("{home}/.whittle")))
+}
+
 fn any_yet() -> bool {
-    let home = std::env::var("WHITTLE_HOME").ok().or_else(|| std::env::var("HOME").ok().map(|home| format!("{home}/.whittle")));
-    home.and_then(|home| std::fs::read(format!("{home}/jobs.json")).ok())
+    home().and_then(|home| std::fs::read(format!("{home}/jobs.json")).ok())
         .and_then(|jobs| serde_json::from_slice::<Vec<serde_json::Value>>(&jobs).ok())
         .is_some_and(|jobs| !jobs.is_empty())
 }

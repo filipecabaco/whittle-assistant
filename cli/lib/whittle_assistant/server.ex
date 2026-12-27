@@ -40,7 +40,8 @@ defmodule WhittleAssistant.Server do
   already on 4749 leaves serve's key alone.
   """
   def start(ports \\ @port, idle \\ 60) do
-    free = Enum.filter(List.wrap(ports), &free?/1)
+    tried = for port <- List.wrap(ports), do: {port, free(port)}
+    free = for {port, :ok} <- tried, do: port
     key = prepare(free, write: false)
 
     started =
@@ -50,7 +51,8 @@ defmodule WhittleAssistant.Server do
 
     case started do
       [] ->
-        {:error, :in_use}
+        # Why the first couldn't be had: `:eaddrinuse`, or what the sandbox says of one it doesn't allow.
+        {:error, Enum.find_value(tried, :eaddrinuse, fn {_, why} -> why != :ok && why end)}
 
       [{_, pid} | _] ->
         # Linked as the listeners are: it goes when the caller does.
@@ -61,12 +63,12 @@ defmodule WhittleAssistant.Server do
     end
   end
 
-  # Whether nothing listens on the port yet. Checked first, because a listener
+  # `:ok` if the port can be had, or why not. Checked first, because a listener
   # that fails to start takes the process that linked it down with it.
-  defp free?(port) do
+  defp free(port) do
     case :gen_tcp.listen(port, ip: {127, 0, 0, 1}, reuseaddr: true) do
-      {:ok, socket} -> :gen_tcp.close(socket) == :ok
-      _ -> false
+      {:ok, socket} -> :gen_tcp.close(socket)
+      {:error, why} -> why
     end
   end
 

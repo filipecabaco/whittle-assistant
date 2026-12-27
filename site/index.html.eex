@@ -20,7 +20,7 @@
   <meta property="og:image" content="https://filipecabaco.github.io/whittle-assistant/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel: CPU 16%, memory 43%, swap 5.2 GB, and the time in Tokyo and Lisbon.">
+  <meta property="og:image:alt" content="Whittle Assistant: panels and a chat, on Whittle. A My Machine panel: CPU 48%, memory 74%, swap 5.8 GB, and the time in Tokyo and Lisbon.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="style.css?v=<%= @v %>">
   <script>

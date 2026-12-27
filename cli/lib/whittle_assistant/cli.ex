@@ -457,6 +457,15 @@ defmodule WhittleAssistant.CLI do
     end
   end
 
+  @doc "What's said when a port can't be served on. The installed command's sandbox allows one port (ampoule.toml)."
+  def unserved(port, :eaddrinuse), do: "Something else is using port #{port}. Stop it, then try again. To see what it is: lsof -i :#{port}"
+
+  def unserved(port, why) do
+    if port == Server.port(),
+      do: "This Mac didn't allow serving on port #{port} (#{why}).",
+      else: "whittle-assistant can't serve on port #{port} (#{why}). Once installed it only serves on #{Server.port()}: leave out --port."
+  end
+
   defp serve(port, idle, url) do
     {:ok, _} = Application.ensure_all_started(:bandit)
 
@@ -469,8 +478,8 @@ defmodule WhittleAssistant.CLI do
         if url, do: browse(url)
         Process.sleep(:infinity)
 
-      {:error, _} ->
-        {:error, "Something else is using port #{port}. Stop it, or serve on another with --port."}
+      {:error, why} ->
+        {:error, unserved(port, why)}
     end
   end
 

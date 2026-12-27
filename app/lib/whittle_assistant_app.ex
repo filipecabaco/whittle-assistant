@@ -47,7 +47,7 @@ defmodule WhittleAssistantApp.Serve do
 
     case Server.start(ports, nil) do
       {:ok, _} -> {:ok, ports}
-      {:error, :in_use} -> {:stop, "ports #{Enum.join(ports, " and ")} are in use"}
+      {:error, why} -> {:stop, "ports #{Enum.join(ports, " and ")} can't be served on (#{why})"}
     end
   end
 end

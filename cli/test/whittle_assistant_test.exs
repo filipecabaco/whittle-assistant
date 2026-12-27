@@ -4,7 +4,7 @@ defmodule WhittleAssistantTest do
   import Plug.Test
   import Plug.Conn
 
-  alias WhittleAssistant.{Widgets, Server}
+  alias WhittleAssistant.{CLI, Server, Widgets}
 
   @models [
     %{"name" => "docker", "kind" => "cli", "draft" => nil},
@@ -691,6 +691,12 @@ defmodule WhittleAssistantTest do
 
       Process.unlink(pid)
       Supervisor.stop(pid)
+
+      # With none left, it says why, and only a port that's taken is said to be.
+      assert {:error, :eaddrinuse} = Server.start(busy, nil)
+      assert CLI.unserved(busy, :eaddrinuse) =~ "Something else is using port #{busy}"
+      refute CLI.unserved(4992, :eacces) =~ "Something else"
+      assert CLI.unserved(4992, :eacces) =~ "only serves on 4749: leave out --port"
       :gen_tcp.close(held)
     end
 

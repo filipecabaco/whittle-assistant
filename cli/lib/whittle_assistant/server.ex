@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Kit, Links, Look, Manage, Page, Panel, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Kit, Links, Look, Manage, Page, Panel, Projects, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -152,6 +152,18 @@ defmodule WhittleAssistant.Server do
       else: conn |> put_resp_header("location", "/chat") |> send_resp(303, "")
   end
 
+  # A project's page, and the one that makes a project (/projects/new).
+  get "/projects/:id" do
+    with true <- WhittleAssistant.manage?(),
+         {:ok, project} <- if(id == "new", do: {:ok, nil}, else: Projects.page(id)),
+         {:ok, board} <- board(nil) do
+      html(conn, Page.project(board, key(), project))
+    else
+      {:error, why} -> html(conn, 404, Page.missing(why))
+      _ -> send_resp(conn, 404, "Not here.")
+    end
+  end
+
   # Looking after Whittle: see `WhittleAssistant.Manage`. Not where Whittle isn't a program here.
   get "/whittle" do
     with true <- WhittleAssistant.manage?(),
@@ -185,6 +197,7 @@ defmodule WhittleAssistant.Server do
     managed(conn, fn -> Manage.act(conn.body_params) end)
   end
 
+  get("/project.js", do: asset(conn, "text/javascript", Page.project_js(), Page.version(:project_js)))
   get("/whittle.js", do: asset(conn, "text/javascript", Page.whittle_js(), Page.version(:whittle_js)))
 
   get "/kit" do
@@ -291,7 +304,19 @@ defmodule WhittleAssistant.Server do
     end
 
     ran = fn did -> if id, do: History.step(id, did, :auto) end
-    said = Chat.say(text, p["history"], p["panel"], approve: approve, ran: ran, draws: p["draws"] == true, files: files, recent: recent)
+    kept = fn what -> if id, do: History.step(id, what, :kept) end
+    project = p["chat"] && History.get(p["chat"])["project"]
+
+    said =
+      Chat.say(text, p["history"], p["panel"],
+        approve: approve,
+        ran: ran,
+        draws: p["draws"] == true,
+        files: files,
+        recent: recent,
+        kept: kept,
+        project: project
+      )
 
     ran? = id != nil and History.ran?(id)
 
@@ -310,17 +335,55 @@ defmodule WhittleAssistant.Server do
     keyed(conn, fn -> {:ok, %{"chats" => History.list()}} end)
   end
 
-  # A new one, named after what's asked first: {"text"}.
+  # A new one, named after what's asked first: {"text"}, in a project if it says which: {"project"}.
   post "/api/chats" do
-    keyed(conn, fn -> {:ok, History.create(conn.body_params["text"])} end)
+    keyed(conn, fn -> {:ok, History.create(conn.body_params["text"], conn.body_params["project"])} end)
   end
 
   put "/api/chats/:id" do
-    keyed(conn, fn -> History.rename(id, conn.body_params["title"]) end)
+    keyed(conn, fn ->
+      case conn.body_params do
+        %{"project" => project} -> History.move(id, project)
+        params -> History.rename(id, params["title"])
+      end
+    end)
   end
 
   delete "/api/chats/:id" do
     keyed(conn, fn -> History.remove(id) end)
+  end
+
+  # ---- Projects, and what's remembered ----
+
+  get "/api/projects/:id" do
+    managed(conn, fn -> Projects.page(id) end)
+  end
+
+  post "/api/projects" do
+    managed(conn, fn -> Projects.add(conn.body_params["name"]) end)
+  end
+
+  put "/api/projects/:id" do
+    managed(conn, fn -> with {:ok, _} <- Projects.put(id, conn.body_params), do: Projects.page(id) end)
+  end
+
+  delete "/api/projects/:id" do
+    managed(conn, fn -> Projects.remove(id) end)
+  end
+
+  # A folder, chosen in the Mac's own window.
+  post "/api/folder" do
+    managed(conn, fn -> Projects.choose() end)
+  end
+
+  # Takes back something a chat kept, or forgets what's on a project's page. With ?chat=, that chat says so from then on.
+  delete "/api/memories/:id" do
+    managed(conn, fn ->
+      with {:ok, _} <- Projects.forget(id) do
+        if chat = conn.query_params["chat"], do: History.undone(chat, String.to_integer(id))
+        {:ok, %{}}
+      end
+    end)
   end
 
   # A file's own bytes, with its name as ?name=. They're read only with the key.
@@ -427,8 +490,12 @@ defmodule WhittleAssistant.Server do
       params = conn.body_params
 
       case params["model"] do
-        model when is_binary(model) and model != "large" -> Widgets.run(%{"model" => model, "block" => "ask"}, params)
-        _ -> {:error, "Say which model."}
+        model when is_binary(model) and model != "large" ->
+          with {:ok, place} <- Projects.place(params["chat"] && (History.get(params["chat"]) || %{})["project"]),
+               do: Widgets.run(%{"model" => model, "block" => "ask", "folder" => place[:folder]}, params)
+
+        _ ->
+          {:error, "Say which model."}
       end
     end)
   end

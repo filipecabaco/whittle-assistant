@@ -106,7 +106,7 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-tone-muted { color: var(--muted-foreground); } .k-tone-success { color: var(--success); } .k-tone-warning { color: var(--warning); } .k-tone-danger { color: var(--danger); }
 
 .k-badge { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; line-height: 1; padding: 4px 9px; border-radius: 999px; border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); white-space: nowrap; }
-a.k-badge { text-decoration: none; }
+a:is(.k-badge, .k-button.k-button:not(.ghost)) { text-decoration: none; }
 .k-badge.secondary { background: var(--secondary); color: var(--secondary-foreground); }
 .k-badge.outline { background: transparent; color: var(--foreground); border-color: var(--border); }
 .k-badge.t-success, .k-badge.t-warning, .k-badge.t-danger, .k-badge.t-muted { background: var(--muted); }
@@ -258,7 +258,7 @@ html { scrollbar-color: var(--border) transparent; caret-color: var(--primary); 
 .a-rail-label:is(:hover, :focus-visible, [aria-expanded="false"]) .a-icon { opacity: 1; }
 .a-rail-label[aria-expanded="false"] .a-icon { transform: rotate(180deg); }
 @media (min-width: 761px) {
-  .fold-panels .a-rail :is(.a-panels:not(.a-chats), #add-panel), .fold-chats .a-rail .a-chats { display: none; }
+  .fold-panels .a-rail :is(.a-panels:not(.a-chats, .a-projects), #add-panel), .fold-projects .a-rail .a-projects, .fold-chats .a-rail .a-chats { display: none; }
 }
 .a-panels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .a-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -662,6 +662,20 @@ details[open] > .w-request .w-text { white-space: normal; }
 .a-permit .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .a-permit h3 { overflow-wrap: anywhere; }
 /* What auto mode did without asking, folded. */
+/* What was saved for later chats, with a way to take it back. */
+.a-kept-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.a-kept-step p { margin: 0; grid-column: 1; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.a-kept-step .k-meta { font-size: 13px; }
+.a-kept-step .k-button { grid-column: 2; grid-row: 1 / span 2; }
+.a-kept-step .a-undone { text-decoration: line-through; color: var(--muted-foreground); }
+a.a-project { text-decoration: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A project's page. */
+.p-form { display: grid; gap: 12px; }
+.p-field { display: grid; gap: 5px; }
+.p-field :is(.k-input, .k-textarea) { font-family: inherit; font-size: 14px; }
+.p-form .w-buttons { margin-top: 0; }
+.p-end { display: flex; }
+.p-end .k-button { color: var(--danger); }
 .a-ran summary { cursor: default; width: fit-content; }
 .a-ran .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .a-ran-title { margin: 10px 0 4px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }

@@ -150,6 +150,10 @@ Each call opens a session in an empty folder, and the large model is lent a term
 
 ### Chats
 
+**Projects** keep related chats and panels together. New project, in the sidebar, makes one. Its page has a brief you write (up to 8,000 characters), its folders, what's remembered of it, and its chats and panels. When the large model answers in one of its chats, it's given the brief and what's remembered, as much as fits in 6,000 characters, the newest first, and told how much was left out. Commands and the small models run in the first folder, and so does anything you pin from there. A chat or a panel moves in or out from its menu. Removing a project leaves everything else.
+
+When an answer settles something, the large model saves it to the memory every agent on this Mac shares, tagged with the project, and the chat shows what it saved, with Undo. A chat outside a project can save things too, without a tag.
+
 Each chat is listed in the sidebar, the last used first, named after what you asked first: the latest 8, and Show older for 20 more at a time. The latest 200 are kept. New chat (⌥⌘N in the app) starts another. You can leave one while it's being answered and ask in another: a dot in the sidebar says which is being answered, which has a new answer, and, in orange, which is asking you something. Rename and delete them from the … button, or with a right click in the sidebar.
 
 They're kept in `chats/` in the assistant's folder, readable only by you: the last 200 turns of each, and the last 200 chats. A chat shows its last 10 turns, with Show earlier for the rest. The single chat of earlier versions becomes the first one. What you ask from Raycast goes to a chat called From Raycast.
@@ -240,7 +244,7 @@ elixir scripts/check-raycast.exs
 
 ## What it uses from Whittle
 
-`whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. The Whittle page also uses `check`, `stats`, `retro`, `rules`, `large`, `search`, `memory` and `add` with `--json`, `settings --rows --json`, and the commands its changes show.
+`whittle-assistant` uses `run --json` (with `--model`, `--file`, `--command`, `--target`, `--repo`, `--count` and `--yes`), `list --json`, and `run --why --json`, `{model, why, needs}`, to decide which model a message or a widget asks. Projects use `memory --json`, `memory forget`, and `_meta.whittle.effort` when a session opens. It uses `whittle acp` for the large model: its session lists the small models, each with a request it takes, and a prompt that starts with `/large` goes to the large model. The Whittle page also uses `check`, `stats`, `retro`, `rules`, `large`, `search`, `memory` and `add` with `--json`, `settings --rows --json`, and the commands its changes show.
 
 The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, and `--yes` once someone agrees; a chain of models answers with `status` and `answer`, or asks with `step` and `shown`) and `list --json`. Whittle's README documents these as stable for apps. From the assistant it uses `whittle-assistant open`, `chat --json` and `widget run|pin`, and `/health`, `/api/chat`, `/api/widgets` and `/api/widgets/NAME/run`. `scripts/check-raycast.exs` makes sure it reaches only 127.0.0.1:4749, and starts only `whittle` and `whittle-assistant`.
 

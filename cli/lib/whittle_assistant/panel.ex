@@ -20,12 +20,12 @@ defmodule WhittleAssistant.Panel do
   and large 6x2. A widget without one is medium.
   """
 
-  alias WhittleAssistant.Widgets
+  alias WhittleAssistant.{Projects, Widgets}
 
   @columns 6
   @rows 3
   @named [{"small", "2x1"}, {"medium", "3x1"}, {"wide", "6x1"}, {"tall", "3x2"}, {"large", "6x2"}]
-  @first %{"id" => "main", "name" => "Main", "widgets" => [], "sizes" => %{}, "hidden" => []}
+  @first %{"id" => "main", "name" => "Main", "widgets" => [], "sizes" => %{}, "hidden" => [], "project" => nil}
 
   @doc "The sizes that have names, and how many columns and rows a panel has."
   def sizes, do: %{"named" => Map.new(@named), "columns" => @columns, "rows" => @rows}
@@ -74,10 +74,11 @@ defmodule WhittleAssistant.Panel do
     |> List.update_at(0, &Map.update!(&1, "widgets", fn ws -> ws ++ loose end))
   end
 
-  @doc "The panels, for a list: id, name and how many widgets show on each."
+  @doc "The panels, for a list: id, name, how many widgets show on each, and the project it's in, if any."
   def list, do: listed(all())
 
-  defp listed(panels), do: for(p <- panels, do: %{"id" => p["id"], "name" => p["name"], "count" => length(p["widgets"] -- p["hidden"])})
+  defp listed(panels),
+    do: for(p <- panels, do: Map.merge(Map.take(p, ~w(id name project)), %{"count" => length(p["widgets"] -- p["hidden"])}))
 
   @doc "One panel, by its id. With no id, the first."
   def get(id \\ nil), do: pick(all(), id)
@@ -174,7 +175,7 @@ defmodule WhittleAssistant.Panel do
 
   @doc """
   Changes a panel: any of `"name"`, `"order"` (its widgets' names), `"sizes"`
-  (name to size) and `"hidden"` (names). Its widgets that `order` leaves out keep
+  (name to size), `"hidden"` (names) and `"project"` (an id, or nil for none). Its widgets that `order` leaves out keep
   their place after the rest. Every name must be a widget on it, and every size
   one `size/1` takes.
   """
@@ -184,17 +185,41 @@ defmodule WhittleAssistant.Panel do
     with {:ok, panel} <- find(panels, id),
          on = MapSet.new(panel["widgets"]),
          {:ok, name} <- if(Map.has_key?(change, "name"), do: named(change["name"]), else: {:ok, panel["name"]}),
+         {:ok, project} <- project(change, panel),
          {:ok, order} <- names(change, "order", panel["widgets"], on),
          {:ok, hidden} <- names(change, "hidden", panel["hidden"], on),
          {:ok, sizes} <- sizes(change["sizes"], panel["sizes"], on) do
       order = Enum.uniq(order)
-      panel = %{panel | "name" => name, "widgets" => order ++ (panel["widgets"] -- order), "sizes" => sizes, "hidden" => Enum.uniq(hidden)}
+
+      panel = %{
+        panel
+        | "name" => name,
+          "widgets" => order ++ (panel["widgets"] -- order),
+          "sizes" => sizes,
+          "hidden" => Enum.uniq(hidden),
+          "project" => project
+      }
+
       write!(Enum.map(panels, &if(&1["id"] == panel["id"], do: panel, else: &1)))
       {:ok, panel}
     end
   end
 
   def put(_, _), do: {:error, "That isn't a change to a panel."}
+
+  defp project(%{"project" => nil}, _), do: {:ok, nil}
+  defp project(%{"project" => id}, _), do: if(Projects.get(id), do: {:ok, id}, else: {:error, "That project is gone."})
+  defp project(_, panel), do: {:ok, panel["project"]}
+
+  @doc "Takes every panel out of a project that's gone."
+  def leave(project) do
+    panels = stored()
+
+    if Enum.any?(panels, &(&1["project"] == project)),
+      do: write!(Enum.map(panels, &if(&1["project"] == project, do: %{&1 | "project" => nil}, else: &1)))
+
+    :ok
+  end
 
   @doc "Removes a panel. Its widgets aren't removed: they go to the first panel. The last panel stays."
   def remove(id) do
@@ -315,7 +340,8 @@ defmodule WhittleAssistant.Panel do
       "widgets" => p["widgets"] |> strings() |> Enum.uniq(),
       "sizes" =>
         for({name, size} <- if(is_map(p["sizes"]), do: p["sizes"], else: %{}), {:ok, size} <- [size(size)], into: %{}, do: {name, size}),
-      "hidden" => strings(p["hidden"])
+      "hidden" => strings(p["hidden"]),
+      "project" => if(is_binary(p["project"]), do: p["project"])
     }
   end
 

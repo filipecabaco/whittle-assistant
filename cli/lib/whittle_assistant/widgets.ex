@@ -16,7 +16,7 @@ defmodule WhittleAssistant.Widgets do
   (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleAssistant.{Feed, Design, Drawn, Kit, Large, Look, Once, Route, Whittle}
+  alias WhittleAssistant.{Feed, Design, Drawn, Kit, Large, Look, Once, Projects, Route, Whittle}
 
   @blocks ~w(board ask paste answer)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -61,8 +61,26 @@ defmodule WhittleAssistant.Widgets do
       }
 
       app = if opts[:answer], do: Map.put(app, "answer", opts[:answer]), else: app
+      app = Map.merge(app, of(opts[:project]))
 
       save(if opts[:view], do: Map.put(app, "view", opts[:view]), else: designed(app, opts[:plain], opts[:look]))
+    end
+  end
+
+  # Made in a project, it works in that project's folder from then on, also if the project is removed.
+  defp of(id) do
+    case Projects.get(id) do
+      nil -> %{}
+      %{"folders" => [folder | _]} -> %{"project" => id, "folder" => folder}
+      _ -> %{"project" => id}
+    end
+  end
+
+  # Where the large model answers for it, as `WhittleAssistant.Large.ask/2` takes it.
+  defp place(app) do
+    case Projects.place(app["project"]) do
+      {:ok, []} -> {:ok, if(app["folder"], do: [folder: app["folder"]], else: [])}
+      place -> place
     end
   end
 
@@ -226,11 +244,15 @@ defmodule WhittleAssistant.Widgets do
     photo = camera && fn tree -> camera.(app["view"], answer("", tree)) end
     picture = if photo && app["answer"]["tree"] not in [nil, []], do: photo.(app["answer"]["tree"])
     about = also <> shows(app["answer"]) <> Look.before(picture) <> "\n\n" <> note
-    prompt = WhittleAssistant.Chat.large_prompt(opts[:history] || []) <> about
+    prompt = WhittleAssistant.Chat.large_prompt(opts[:history] || [], [], project: app["project"], save: false) <> about
     follow = Look.follow(Drawn.follow(widget: true), photo, &tree/1)
 
-    with {:ok, said} <-
-           Large.ask(prompt, [words: app["request"], picture: picture[:png], again: if(camera, do: 2, else: 1), follow: follow] ++ opts) do
+    with {:ok, place} <- place(app),
+         {:ok, said} <-
+           Large.ask(
+             prompt,
+             [words: app["request"], picture: picture[:png], again: if(camera, do: 2, else: 1), follow: follow] ++ place ++ opts
+           ) do
       {words, tree} = WhittleAssistant.Chat.split(said)
       {:ok, words, List.wrap(tree)}
     end
@@ -337,9 +359,12 @@ defmodule WhittleAssistant.Widgets do
     else
       prompt = if typed == "", do: app["request"], else: "#{app["request"]}\n\n#{typed}"
 
-      ask = fn -> with {:ok, answer} <- Large.ask(prompt), do: {:ok, %{"model" => "large", "answer" => answer}} end
+      ask = fn ->
+        with {:ok, place} <- place(app), {:ok, answer} <- Large.ask(prompt, place), do: {:ok, %{"model" => "large", "answer" => answer}}
+      end
+
       # Only a board asks with nothing typed, the same each time.
-      if typed == "", do: Once.run({:large, prompt}, ask), else: ask.()
+      if typed == "", do: Once.run({:large, prompt, app["project"]}, ask), else: ask.()
     end
   end
 
@@ -352,8 +377,8 @@ defmodule WhittleAssistant.Widgets do
       case app["block"] do
         "paste" -> pasted(args, request, params["text"])
         # A board asks the same each time: while one asks it, another waits for that answer.
-        "board" when not yes -> Once.run({:whittle, asked}, fn -> Whittle.run(asked) end)
-        _ -> Whittle.run(asked)
+        "board" when not yes -> Once.run({:whittle, asked, app["folder"]}, fn -> Whittle.run(asked, folder: app["folder"]) end)
+        _ -> Whittle.run(asked, folder: app["folder"])
       end
     end
   end

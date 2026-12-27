@@ -10,7 +10,7 @@ defmodule WhittleAssistant.Wishes do
   middle is more likely part of what's asked for.
   """
 
-  @every "every\\s+(?:(?:\\d+|one|two|three|four|five|six|ten|fifteen|thirty)\\s+)?(?:seconds?|secs?|minutes?|mins?|hours?)|every\\s+half\\s+(?:an\\s+)?hour|hourly"
+  @every "every\\s+(?:\\d+\\s*|(?:one|two|three|four|five|six|ten|fifteen|thirty)\\s+)?(?:seconds?|secs?|minutes?|mins?|hours?)|every\\s+half\\s+(?:an\\s+)?hour|hourly"
 
   # Each look, and what people call it. The first that fits is taken, so the longer names come first.
   @looks [
@@ -32,6 +32,9 @@ defmodule WhittleAssistant.Wishes do
 
   @size_words "small|medium|wide|tall|large|big|narrow|compact|full\\s+width"
   @size "(?:#{@size_words})|\\d\\s*(?:x|by|×)\\s*\\d"
+
+  # "It should", "can you", "make it", before how often.
+  @should "(?:(?:can|could|would)\\s+you\\s+(?:please\\s+)?)?(?:(?:it|this|that)\\s+(?:should|must|has\\s+to|needs?\\s+to)\\s+(?:be\\s+)?|(?:make|have|let|set)\\s+(?:it|this|that)\\s+(?:to\\s+)?)?"
 
   # An "every minute" that says when something happens, not how often to look.
   @happens ~r/\b(?:runs?|running|happens?|repeats?|repeating|fires?|scheduled|starts?|that|which|due|sent)\s*$/i
@@ -97,8 +100,16 @@ defmodule WhittleAssistant.Wishes do
           ) ->
         {:look, look(said)}
 
-      said = whole(~r/^#{please}(?:(?:refresh|update|check|run)\s+(?:#{it}\s+)?)?(#{@every})$/i, text) ->
+      said =
+          whole(
+            ~r/^#{please}#{@should}(?:auto(?:matically)?[\s-]*)?(?:(?:refresh|update|reload|check|run)(?:e?d|ing|es|s)?\s+(?:#{it}\s+)?(?:itself\s+|automatically\s+|again\s+)?)?(#{@every})\??$/i,
+            text
+          ) ->
         {:every, said}
+
+      text =~
+          ~r/^#{please}(?:(?:stop|don't|never)\s+(?:auto[\s-]*)?(?:refresh|updat)\w*(?:\s+(?:#{it}|itself))?|(?:refresh\s+(?:#{it}\s+)?)?only\s+when\s+(?:i\s+ask|asked))$/i ->
+        {:every, "never"}
 
       said = whole(~r/^#{please}(?:make\s+#{it}\s+)?((?:#{@size})|smaller|wider|taller|bigger|larger|shorter|narrower)$/i, text) ->
         {:size, said}

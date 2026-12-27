@@ -32,7 +32,7 @@ defmodule WhittleAssistant.Chat do
   its time went.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Files, Kit, Large, Look, Ops, Panel, Whittle, Widgets, Wishes}
+  alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Whittle, Widgets, Wishes}
 
   @input 2_000
   @turns 6
@@ -63,6 +63,10 @@ defmodule WhittleAssistant.Chat do
       match = Regex.run(~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s, text) ->
         edit(Enum.at(match, 1), Enum.at(match, 2), [history: history, panel: panel] ++ opts)
 
+      # "It should refresh every 10 min", said after changing or making one, is about that one.
+      name = match?({:every, _}, Wishes.only(text)) && last_widget(history) ->
+        edit(name, text, [history: history, panel: panel] ++ opts)
+
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) ->
         make(description, panel)
@@ -73,6 +77,18 @@ defmodule WhittleAssistant.Chat do
       true ->
         answer(text, history, opts)
     end
+  end
+
+  # The widget last named, or made, in what was said before, if it's still there.
+  defp last_widget(history) do
+    history
+    |> Enum.reverse()
+    |> Enum.find_value(fn turn ->
+      with [_, name] <- Regex.run(~r/^(?:@|Made )([a-z0-9][a-z0-9-]{0,39})(?:\s|,|$)/, to_string(turn["text"])),
+           {:ok, _} <- Widgets.get(name),
+           do: name,
+           else: (_ -> nil)
+    end)
   end
 
   # What's asked of files sent with nothing said.
@@ -177,7 +193,7 @@ defmodule WhittleAssistant.Chat do
       board?(name) and match?({:every, _}, only) -> Ops.act(%{"do" => "every", "widget" => name, "every" => elem(only, 1)}, opts[:panel])
       # One the design can't draw may still be in reach of the large model.
       board?(name) and match?({:look, _}, only) -> with {:error, _} <- look(name, elem(only, 1)), do: change(name, instruction, opts)
-      match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> ask_again(name, instruction, opts)
+      match?({:ok, %{"block" => "answer"}}, Widgets.get(name)) -> answered(name, instruction, only, opts)
       true -> change(name, instruction, opts)
     end
   end
@@ -190,11 +206,56 @@ defmodule WhittleAssistant.Chat do
          do: {:ok, edited(widget, "#{widget["title"]} shows #{Design.called(look)} now.")}
   end
 
+  # One with a command of its own runs that when it's only to be refreshed, and has it written again for a change.
+  defp answered(name, instruction, only, opts) do
+    {:ok, app} = Widgets.get(name)
+
+    cond do
+      match?({:every, "never"}, only) ->
+        every(name, "never", opts)
+
+      match?({:every, _}, only) and app["feed"] != nil ->
+        every(name, elem(only, 1), opts)
+
+      match?({:every, _}, only) ->
+        repeat(app, elem(only, 1), opts)
+
+      app["feed"] == nil ->
+        ask_again(name, instruction, opts)
+
+      refresh?(instruction) ->
+        with {:ok, _} <- Feed.refresh(app), {:ok, app} <- Widgets.get(name), do: {:ok, edited(app, "#{app["title"]} is up to date.")}
+
+      true ->
+        fed(app, app["every"], instruction, opts)
+    end
+  end
+
+  defp every(name, words, opts), do: Ops.act(%{"do" => "every", "widget" => name, "every" => words}, opts[:panel])
+
+  defp repeat(app, words, opts) do
+    with {:ok, seconds} <- Ops.often(words), {:ok, seconds} <- Widgets.seconds(seconds), do: fed(app, seconds, nil, opts)
+  end
+
+  defp fed(app, seconds, wanted, opts) do
+    case Feed.make(app, seconds, wanted, opts) do
+      {:ok, widget} ->
+        if wanted, do: Widgets.note(app["name"], wanted)
+        often = if seconds, do: Design.every(seconds), else: "when you refresh it"
+        {:ok, edited(widget, "#{widget["title"]} runs its own command #{often} now, with no model: `#{widget["feed"]["command"]}`")}
+
+      {:error, why} ->
+        {:error, "#{app["name"]} didn't change. #{why}"}
+    end
+  end
+
+  defp refresh?(instruction), do: instruction =~ ~r/^\s*(refresh|ask again|run again)[.!]?\s*$/i
+
   # A pinned answer changes by being asked again, with what's wanted added, or
   # as it is ("refresh"). What was said comes to the chat; the widget gets only
   # what was drawn.
   defp ask_again(name, instruction, opts) do
-    wanted = if instruction =~ ~r/^\s*(refresh|ask again)[.!]?\s*$/i, do: nil, else: instruction
+    wanted = if refresh?(instruction), do: nil, else: instruction
 
     case Widgets.ask_again(name, wanted, opts) do
       {:ok, widget, words} ->

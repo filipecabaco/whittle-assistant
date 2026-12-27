@@ -45,6 +45,8 @@ defmodule WhittleAssistant.Large do
   tell what's asked and calls the session that. `files:` are ACP content blocks
   (`WhittleAssistant.Files.blocks/1`), which come after it: a picture whose
   words are all that's wanted is read with no model.
+  `saw:` is given each command once it has run: `%{"command", "output",
+  "truncated", "exit", "why"}`, where `why` is what auto mode asked first for.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
@@ -106,7 +108,18 @@ defmodule WhittleAssistant.Large do
 
       deadline = System.monotonic_time(:millisecond) + opening()
       opts = with {_, opts} <- what, do: opts, else: (_ -> [])
-      state = %{models: [], pictures: false, text: "", folder: folder, approve: opts[:approve], ran: opts[:ran], terminals: %{}}
+
+      state = %{
+        models: [],
+        pictures: false,
+        text: "",
+        folder: folder,
+        approve: opts[:approve],
+        ran: opts[:ran],
+        saw: opts[:saw],
+        risky: %{},
+        terminals: %{}
+      }
 
       try do
         send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
@@ -255,13 +268,16 @@ defmodule WhittleAssistant.Large do
   defp handle(port, %{"id" => id, "method" => "session/request_permission", "params" => params}, state) do
     outcome = permission(params["toolCall"] || %{}, params["options"] || [], state.approve)
     reply(port, id, %{"outcome" => outcome})
-    state
+    %{"command" => command, "why" => why} = shown(params["toolCall"] || %{})
+    if command && why, do: put_in(state.risky[command], why), else: state
   end
 
   defp handle(port, %{"id" => id, "method" => "terminal/create", "params" => p}, state) do
     terminal = "term-#{map_size(state.terminals) + 1}"
     ran = Terminal.run(p["command"], p["args"] || [], state.folder, p["outputByteLimit"])
     reply(port, id, %{"terminalId" => terminal})
+    command = List.last(p["args"] || [])
+    if state.saw && command, do: state.saw.(Map.merge(ran, %{"command" => command, "why" => state.risky[command]}))
     put_in(state.terminals[terminal], ran)
   end
 

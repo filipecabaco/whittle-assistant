@@ -71,7 +71,7 @@ defmodule WhittleAssistant.Design do
   defp drawn("list", _), do: %{"type" => "list", "props" => %{"rows" => @rows, "empty" => "Nothing right now.", "search" => true}}
   defp drawn("timeline", _), do: %{"type" => "timeline", "props" => %{"items" => @rows, "empty" => "Nothing right now.", "search" => true}}
   defp drawn("tags", _), do: %{"type" => "tags", "props" => %{"items" => @rows, "empty" => "Nothing right now."}}
-  defp drawn("stats", rows), do: if(readings?(rows), do: stats(rows))
+  defp drawn("stats", rows), do: if(readings?(rows), do: stats(rows, clocks: true))
 
   defp drawn("kanban", rows) do
     if by = by(rows),
@@ -163,8 +163,11 @@ defmodule WhittleAssistant.Design do
   the rest, to show under it. "40%, charging" is 40% and charging. A row with no
   short tag gets `main` as its tag, so a widget made before shows it too.
   """
-  def shape({:ok, %{"view" => %{"rows" => rows} = view} = answer}) when is_list(rows),
-    do: {:ok, %{answer | "view" => %{view | "rows" => Enum.map(rows, &shape_row/1)}}}
+  def shape({:ok, %{"view" => %{"rows" => rows} = view} = answer}) when is_list(rows) do
+    zones = Map.new(answer["clocks"] || [], &{&1["name"], &1["zone"]})
+    zoned = fn row -> if zone = zones[row["title"]], do: Map.put(row, "zone", zone), else: row end
+    {:ok, %{answer | "view" => %{view | "rows" => Enum.map(rows, &(&1 |> shape_row() |> zoned.()))}}}
+  end
 
   def shape(other), do: other
 
@@ -194,9 +197,14 @@ defmodule WhittleAssistant.Design do
   # in a city); a list keeps the command's own columns (Names, Status).
   defp readings?(rows), do: length(rows) <= @few and Enum.all?(rows, &match?([["Name", _], ["Value", _]], &1["fields"]))
 
-  defp readings(app, rows), do: [header(app), answered([stats(rows)])]
+  defp readings(app, rows), do: [header(app), answered([stats(rows, clocks: true)])]
 
-  defp stats(rows) do
+  # On a panel the time somewhere keeps going. In the chat it stays the answer it was.
+  defp stats(rows, opts \\ []) do
+    stat = %{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}}
+    clock = %{"type" => "clock", "props" => %{"label" => "{{row.title}}", "zone" => "{{row.zone}}"}}
+    one = if opts[:clocks] && Enum.any?(rows, & &1["zone"]), do: %{"if" => "row.zone", "children" => [clock], "else" => [stat]}, else: stat
+
     %{
       "type" => "grid",
       "props" => %{"columns" => min(length(rows), 4)},
@@ -204,9 +212,7 @@ defmodule WhittleAssistant.Design do
         %{
           "each" => "result.view.rows",
           "as" => "row",
-          "children" => [
-            %{"type" => "stat", "props" => %{"label" => "{{row.title}}", "value" => "{{row.main}}", "hint" => "{{row.detail}}"}}
-          ]
+          "children" => [one]
         }
       ]
     }

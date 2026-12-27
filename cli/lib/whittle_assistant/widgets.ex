@@ -16,7 +16,7 @@ defmodule WhittleAssistant.Widgets do
   (`WhittleAssistant.Design`); `plain: true` keeps the block's own look.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Kit, Large, Look, Once, Route, Whittle}
+  alias WhittleAssistant.{Feed, Design, Drawn, Kit, Large, Look, Once, Route, Whittle}
 
   @blocks ~w(board ask paste answer)
   @name ~r/^[a-z0-9][a-z0-9-]{0,39}$/
@@ -110,25 +110,48 @@ defmodule WhittleAssistant.Widgets do
   How often a board runs again, in seconds: 5 at the least, a day at the most.
   Its badge says the new time too.
   """
-  def put_every(name, seconds) do
-    with {:ok, app} <- get(name),
-         :ok <- if(app["block"] == "board", do: :ok, else: {:error, "#{app["title"]} runs when someone asks it, not on its own."}),
-         {:ok, seconds} <- seconds(seconds) do
-      save(app |> Map.put("every", seconds) |> Map.update("view", nil, &badged(&1, Design.every(seconds))))
+  def put_every(name, never) when never in [:never, 0, "0"] do
+    with {:ok, app} <- get(name) do
+      if app["feed"],
+        do: keep(Map.put(app, "every", nil)),
+        else: {:error, "#{app["title"]} can't stop refreshing. Say how often instead, up to a day."}
     end
   end
 
+  def put_every(name, seconds) do
+    with {:ok, app} <- get(name),
+         :ok <- repeats(app),
+         {:ok, seconds} <- seconds(seconds) do
+      if app["feed"],
+        do: keep(Map.put(app, "every", seconds)),
+        else: save(app |> Map.put("every", seconds) |> Map.update("view", nil, &badged(&1, Design.every(seconds))))
+    end
+  end
+
+  defp repeats(%{"block" => "board"}), do: :ok
+  defp repeats(%{"feed" => %{}}), do: :ok
+
+  defp repeats(%{"block" => "answer"} = app),
+    do: {:error, "#{app["title"]} needs a command to repeat first. Ask for one in the chat: @#{app["name"]} every 10 minutes"}
+
+  defp repeats(app), do: {:error, "#{app["title"]} runs when someone asks it, not on its own."}
+
+  @doc false
+  # A widget with a command of its own (`WhittleAssistant.Feed`), as changed: its header says how often it runs.
+  def keep(%{"feed" => _} = app), do: save(Map.put(app, "view", Kit.view("answer", app)))
+
   @most 86_400
 
-  defp seconds(s) when is_binary(s) do
+  @doc false
+  def seconds(s) when is_binary(s) do
     case Integer.parse(String.trim(s)) do
       {n, ""} -> seconds(n)
       _ -> seconds(nil)
     end
   end
 
-  defp seconds(s) when is_integer(s) and s >= 5 and s <= @most, do: {:ok, s}
-  defp seconds(_), do: {:error, "How often is a number of seconds, from 5 to #{@most} (a day)."}
+  def seconds(s) when is_integer(s) and s >= 5 and s <= @most, do: {:ok, s}
+  def seconds(_), do: {:error, "How often is a number of seconds, from 5 to #{@most} (a day)."}
 
   # The "every 30 s" badge in a view, wherever it is, says the new time.
   defp badged(%{"type" => "badge", "props" => %{"text" => text} = props} = node, label) do
@@ -221,9 +244,18 @@ defmodule WhittleAssistant.Widgets do
   end
 
   # So "with this information" has something to mean.
-  defp shows(%{"tree" => [_ | _] = tree}), do: "\n\nIt shows now:\n" <> String.slice(JSON.encode!(tree), 0, 4_000)
-  defp shows(%{"text" => text}) when is_binary(text) and text != "", do: "\n\nIt says now:\n" <> String.slice(text, 0, 2_000)
+  defp shows(%{"tree" => [_ | _] = tree}), do: "\n\nIt shows now:\n" <> start(JSON.encode!(tree), 4_000)
+  defp shows(%{"text" => text}) when is_binary(text) and text != "", do: "\n\nIt says now:\n" <> start(text, 2_000)
   defp shows(_), do: ""
+
+  @doc false
+  # The start of a text for a model, which says how much more there was.
+  def start(text, most) do
+    case String.length(text) - most do
+      more when more > 0 -> String.slice(text, 0, most) <> "… (#{more} more characters, not shown here)"
+      _ -> text
+    end
+  end
 
   @doc "Everything asked of a widget since it was made, oldest first."
   def asked(name) do
@@ -244,7 +276,8 @@ defmodule WhittleAssistant.Widgets do
   # Beside the widgets, not among them.
   defp history_file(name), do: Path.join([home(), "versions", name <> ".json"])
 
-  defp note(name, asked), do: WhittleAssistant.write!(history_file(name), JSON.encode!(asked(name) ++ [asked]))
+  @doc false
+  def note(name, asked), do: WhittleAssistant.write!(history_file(name), JSON.encode!(asked(name) ++ [asked]))
 
   def list do
     home()
@@ -276,6 +309,9 @@ defmodule WhittleAssistant.Widgets do
   as which container) and `"yes"` (someone agreed to a change).
   """
   def run(app, params \\ %{})
+
+  # One with a command of its own runs that, and asks no model.
+  def run(%{"block" => "answer", "feed" => %{}} = app, _), do: Feed.refresh(app)
 
   # A pinned answer is asked again only when someone says so; what it draws is kept.
   def run(%{"block" => "answer"} = app, _) do

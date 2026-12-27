@@ -4,9 +4,10 @@ defmodule WhittleAssistant.History do
   in `chats.json`, and each one's turns in `chats/ID.json`. A turn is `%{"id",
   "at", "who" => "you" | "whittle", "reply", "widget", "files"}`: what was
   typed or the reply as the page draws it, the widget it was about, so each
-  widget has a thread of its own across the chats, and what was attached. Turns
-  are numbered across all the chats. Only the last #{200} turns of a chat are
-  kept, and the last #{200} chats.
+  widget has a thread of its own across the chats, and what was attached. What
+  the person was asked to allow on the way to the reply is kept with the
+  question, in "steps". Turns are numbered across all the chats. Only the last
+  #{200} turns of a chat are kept, and the last #{200} chats.
 
   A question is kept as it's asked and its reply when it comes, so a chat can
   be left and come back to meanwhile. `working/2` says which are being answered.
@@ -144,6 +145,23 @@ defmodule WhittleAssistant.History do
     Files.sent(files)
     add(id, [%{"who" => "you", "reply" => text, "widget" => about(text, nil), "files" => files}])
     id
+  end
+
+  @doc """
+  Keeps what the person was asked to allow while chat `id` is being answered, and
+  what they said (`:once`, `:always` or `:no`), with the question it was for.
+  """
+  def step(id, ask, choice) do
+    locked(fn ->
+      case List.pop_at(turns(id), -1) do
+        {%{"who" => "you"} = asked, before} ->
+          step = ask |> Map.take(~w(title command detail)) |> Map.put("choice", to_string(choice))
+          save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
+
+        _ ->
+          :ok
+      end
+    end)
   end
 
   @doc "Keeps the reply to the last thing asked in chat `id`."

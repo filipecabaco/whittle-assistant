@@ -52,6 +52,10 @@ defmodule WhittleAssistant.DrawnTest do
 
   test "a chat reply with nothing fetched needn't draw, and words that aren't JSON make no table" do
     assert Drawn.follow().("Hello.", [], false) == nil
+    # It read a file to answer. That isn't a list to draw.
+    assert Drawn.follow().("It's decided in decide.ex.", ["defmodule Decide do\nend\n"], false) == nil
+    assert {:ask, _} = Drawn.follow().("Found 2 PRs.", [@prs], false)
+    assert {:ask, _} = Drawn.follow().("Here.\n```kit\n[{\"type\":\"button\"}]\n```", [], false)
     assert Drawn.follow(widget: true).("No.", ["command not found"], true) == nil
   end
 end

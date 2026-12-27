@@ -12,6 +12,7 @@ defmodule WhittleAssistant.Kit do
 
   A node is a string (text), a component (`type`, `props`, `children`), or a
   control node: `%{"each" => "result.view.rows", "as" => "row", "children" => [...]}`
+  (with no `as`, each is both `item` and `row`)
   repeats its children, and `%{"if" => "result.answer", "children" => [...], "else" => [...]}`
   shows one or the other. Any string can hold `{{path}}`, read from what the page
   knows: `app`, `result` (Whittle's last answer, with each row's fields also as
@@ -784,7 +785,9 @@ defmodule WhittleAssistant.Kit do
   defp string(_, _), do: :ok
 
   defp path(path, at) when is_binary(path) do
-    if path =~ ~r/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_-]+)*$/, do: :ok, else: {:error, "#{at} should be a path such as result.view.rows."}
+    if path =~ ~r/^[A-Za-z_][A-Za-z0-9_]*(\[\d+\]|\.[A-Za-z0-9_-]+)*$/,
+      do: :ok,
+      else: {:error, "#{at} should be a path such as result.view.rows."}
   end
 
   defp path(_, at), do: {:error, "#{at} should be a path such as result.view.rows."}

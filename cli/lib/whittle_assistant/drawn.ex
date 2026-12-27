@@ -16,18 +16,21 @@ defmodule WhittleAssistant.Drawn do
   @shown 6_000
   @rows 50
 
-  @doc "`widget: true` wants a tree always; otherwise only when a command found something."
+  @doc "`widget: true` wants a tree always; otherwise only when a command printed a list as JSON."
   def follow(opts \\ []) do
     fn said, outputs, last? ->
       cond do
         drawn(said) == :ok -> nil
-        !opts[:widget] and Enum.all?(outputs, &(String.trim(&1) == "")) -> nil
+        !opts[:widget] and said_only?(said) and from_data(outputs) == nil -> nil
         !last? -> {:ask, again(said, outputs)}
         tree = from_data(outputs) -> {:done, with_tree(said, tree)}
         true -> nil
       end
     end
   end
+
+  # An answer in words is one, unless what a command found was a list. A file it read isn't.
+  defp said_only?(said), do: not (said =~ "```kit")
 
   # :ok, or why there's nothing to draw.
   defp drawn(said) do

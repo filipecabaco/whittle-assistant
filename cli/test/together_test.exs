@@ -131,6 +131,24 @@ defmodule WhittleAssistant.TogetherTest do
     end
   end
 
+  test "what the model's told a command printed is a command's, never a file Whittle read, and the chat isn't listed" do
+    folder = Path.join(WhittleAssistant.home(), "notes")
+    File.mkdir_p!(folder)
+    File.write!(Path.join(folder, "a.txt"), "plain words in a file")
+    read = {{:call, "read_file", %{path: Path.join(folder, "a.txt")}}, "tool_calls"}
+    drawn = {"Here.\n\n```kit\n{\"type\": \"nothing\"}\n```", "stop"}
+    model([{{:run, "echo two words"}, "tool_calls"}, read, drawn])
+
+    opts = [folder: folder, follow: WhittleAssistant.Drawn.follow(), approve: fn _ -> :once end, words: "what's in it?"]
+    assert {:ok, _} = Large.ask("Look at it.", opts)
+    [_, _, _, again] = for _ <- 1..4, do: asked()
+    assert again =~ "What the last command printed:\ntwo words"
+    refute again =~ Base.encode64("plain words in a file")
+
+    assert [kept] = Path.wildcard(Path.join(Path.dirname(WhittleAssistant.home()), "whittle/acp/sessions/*.json"))
+    assert %{"listed" => false} = kept |> File.read!() |> JSON.decode!()
+  end
+
   test "one that's more than the model reads keeps its start and end, and says what's missing" do
     model([{"ok", "stop"}])
     assert {:ok, "ok"} = Large.ask("START " <> String.duplicate("word ", 60_000) <> " END", words: "make it so")

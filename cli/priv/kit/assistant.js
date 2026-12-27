@@ -32,7 +32,10 @@
   // Each board's last answer, so drawing a panel again (editing it, coming back to
   // it) shows that answer and asks again only when it's due, not every board at once.
   const answers = new Map();
-  const asks = (w) => `${w.model}\n${w.request}\n${JSON.stringify(w.answer || "")}`;
+  const asks = (w) => `${w.model}\n${w.request}\n${JSON.stringify(w.feed || w.answer || "")}`;
+  // What runs again by itself, or can: a board, and an answer with a command of its own.
+  const lasting = (s) => (s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+  const repeats = (w) => w.block === "board" || !!w.feed;
   const LAST = "whittle-assistant-panel";
   const at = (id) => `/p/${encodeURIComponent(id)}`;
 
@@ -285,7 +288,7 @@
         remember: w.name,
         url: `/api/widgets/${encodeURIComponent(w.name)}/run`,
         result: kept.result ?? w.answer,
-        refresh: w.block === "answer" ? () => change(w.name).then(() => send("refresh")) : null,
+        refresh: w.block === "answer" && !w.feed ? () => change(w.name).then(() => send("refresh")) : null,
         updated: kept.updated,
         ran: kept.ran,
         // Only an answer: an error is tried again, and a question waits for the person on the page.
@@ -493,7 +496,8 @@
     WhittleKit.menu([
       ...(link ? [...WhittleKit.linkItems(link), "-"] : []),
       { heading: `Answered by ${w.model === "large" ? "the large model" : w.model}` },
-      w.block === "board" && { label: "Refresh", act: () => mounted.get(w.name)?.run({ fresh: true }) },
+      repeats(w) && { label: "Refresh", act: () => mounted.get(w.name)?.run({ fresh: true }) },
+      w.block === "answer" && !w.feed && { label: "Refresh on a Timer…", act: () => timed(w.name) },
       { label: "Open", act: () => location.assign(`/w/${encodeURIComponent(w.name)}`) },
       { label: "Change in Chat…", act: () => change(w.name) },
       "-",
@@ -542,11 +546,11 @@
     later.disabled = i === widgets.length - 1;
     bar.append(titleField(w), earlier, later, cols, rows);
 
-    // How often a board asks again.
-    if (w.block === "board") {
-      const often = [[10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
-      if (w.every && !often.some(([s]) => s === w.every)) often.push([w.every, `${w.every} s`]);
-      const every = choice(`How often ${w.title} runs again`, often.sort((a, b) => a[0] - b[0]).map(([s, t]) => [s, `Every ${t}`]), w.every);
+    // How often it runs again.
+    if (repeats(w)) {
+      const often = [[10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [600, "10 min"], [900, "15 min"], [3600, "1 h"]];
+      if (w.every && !often.some(([s]) => s === w.every)) often.push([w.every, lasting(w.every)]);
+      const every = choice(`How often ${w.title} runs again`, [...(w.feed ? [[0, "Only when asked"]] : []), ...often.sort((a, b) => a[0] - b[0]).map(([s, t]) => [s, `Every ${t}`])], w.every || 0);
       every.onchange = () => setEvery(w, Number(every.value));
       bar.append(every);
     }
@@ -826,9 +830,9 @@
 
   function widgetSheet(w) {
     sheet(w.title, (s, close) => {
-      if (w.block === "board") {
-        const often = [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
-        if (w.every && !often.some(([t]) => t === w.every)) often.push([w.every, w.every < 60 ? `${w.every} s` : `${Math.round(w.every / 60)} min`]);
+      if (repeats(w)) {
+        const often = [...(w.feed ? [[0, "Off"]] : []), [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
+        if (w.every && !often.some(([t]) => t === w.every)) often.push([w.every, lasting(w.every)]);
         const seg = el("div", "a-seg");
         seg.setAttribute("role", "radiogroup");
         seg.setAttribute("aria-label", "Asks again every");
@@ -836,7 +840,7 @@
           const b = button(label, "ghost", async () => {
             seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
             await setEvery(w, t);
-          }, { role: "radio", "aria-checked": String(t === w.every) });
+          }, { role: "radio", "aria-checked": String(t === (w.every || 0)) });
           seg.append(b);
         });
         s.append(el("p", "a-sheet-label", "Asks again every"), seg);
@@ -844,6 +848,7 @@
       s.append(
         titleField(w),
         row("Change it in the chat", () => { close(); change(w.name); }),
+        w.block === "answer" && !w.feed ? row("Refresh on a timer", () => { close(); timed(w.name); }) : "",
         row("Hide it here", () => { close(); toggle(w); }),
         sureRow("Remove", "Tap again to remove it from every panel", async () => { await close(); await remove(w, { asked: true }); }),
       );
@@ -1362,6 +1367,15 @@
     return loaded;
   }
 
+  // A large model's answer needs a command to repeat first, which is asked for in the chat: how often is the person's to change.
+  async function timed(name) {
+    await change(name);
+    $("text").value = "refresh every 10 minutes";
+    grow();
+    ready();
+    $("text").focus();
+  }
+
   function welcome() {
     const n = el("div", "a-welcome");
     n.append(
@@ -1681,7 +1695,7 @@
     for (const step of steps) {
       if (step.choice !== "auto") {
         const card = askedCard(step);
-        card.append(el("p", "k-meta", SAID[step.choice]));
+        card.append(el("p", "k-meta", step.every && step.choice !== "no" ? "Allowed." : SAID[step.choice]));
         cards.push(card);
         ran = null;
         continue;
@@ -1703,7 +1717,7 @@
     const card = el("div", "k-card k-ask a-permit");
     card.setAttribute("role", "group");
     card.setAttribute("aria-label", "Whittle asks before doing this");
-    card.append(el("h3", "k-card-title", ask.command ? "Run this?" : ask.title));
+    card.append(el("h3", "k-card-title", ask.command && !ask.every ? "Run this?" : ask.title));
     if (ask.command) card.append(el("pre", "k-code", ask.command));
     else if (ask.detail) card.append(el("pre", "k-code", ask.detail));
     if (ask.why) card.append(el("p", "k-meta", `Auto mode asks first: ${ask.why}.`));
@@ -1714,7 +1728,7 @@
     const card = askedCard(ask);
     const bar = el("div", "k-stack row wrap k-gap-sm");
     const answer = (choice) => async () => {
-      let said = SAID[choice];
+      let said = ask.every && choice !== "no" ? "Allowed." : SAID[choice];
       bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
       try {
         await api("POST", `/api/asks/${encodeURIComponent(ask.id)}`, { choice });
@@ -1724,9 +1738,9 @@
       card.dataset.answered = "yes";
       bar.replaceWith(el("p", "k-meta", said));
     };
-    bar.append(button("Allow once", "", answer("once")));
-    // What could lose something is asked about each time.
-    if (!ask.why) bar.append(button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
+    bar.append(button(ask.every ? "Allow" : "Allow once", "", answer("once")));
+    // What could lose something is asked about each time. A widget's command is allowed for that widget.
+    if (!ask.why && !ask.every) bar.append(button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
     bar.append(button("Don't allow", "ghost", answer("no")));
     card.append(bar);
     return card;

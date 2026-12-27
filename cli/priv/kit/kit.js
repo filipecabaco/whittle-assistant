@@ -1199,10 +1199,10 @@
     root.replaceChildren(...draw(view, watch.ctx(), watch));
     set({});
 
-    // A board runs now and every so often; not while hidden, busy, or waiting for someone.
+    // A board, or an answer with a command of its own, runs now and every so often; not while hidden, busy, or waiting for someone.
     // Hidden is the page in the background, or the board in a view that isn't shown.
     // Drawn again with an answer from `ran` (ms), it runs once that answer is due again.
-    if (options.key && base.app.block === "board") {
+    if (options.key && (base.app.block === "board" || (base.app.feed && base.app.every))) {
       const every = (Number(base.app.every) || 30) * 1000;
       const waiting = () => state.result && ["ask", "choose"].includes(state.result.status);
       const tick = () => { if (!busy && !waiting() && !document.hidden && !root.closest("[hidden]")) run({ fresh: true }); };
@@ -1339,7 +1339,7 @@
       key: page.key,
       remember: page.app.name,
       result: page.app.answer,
-      refresh: page.app.block === "answer" ? () => location.assign(`/chat?ask=${encodeURIComponent(`@${page.app.name} refresh`)}`) : null,
+      refresh: page.app.block === "answer" && !page.app.feed ? () => location.assign(`/chat?ask=${encodeURIComponent(`@${page.app.name} refresh`)}`) : null,
     });
     if (page.gallery) {
       page.gallery.forEach((item, i) => {

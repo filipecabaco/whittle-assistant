@@ -9,6 +9,24 @@ defmodule WhittleAssistant.DesignTest do
   defp row(title, tag, fields, extra \\ %{}),
     do: Map.merge(%{"title" => title, "tag" => tag, "subtitle" => nil, "date" => nil, "group" => nil, "fields" => fields}, extra)
 
+  test "the time somewhere is a clock that keeps going on a panel, and stays the answer it was in the chat" do
+    reading = fn name, value -> row(name, nil, [["Name", name], ["Value", value]]) end
+    rows = [reading.("Tokyo", "00:06, Mon 28 Dec"), reading.("Difference", "Tokyo is 9 hours ahead of here")]
+    answer = %{"status" => "done", "clocks" => [%{"name" => "Tokyo", "zone" => "Asia/Tokyo"}], "view" => %{"rows" => rows}}
+    {:ok, answer} = Design.shape({:ok, answer})
+
+    {tree, _} = Design.board(@app, answer)
+    assert Kit.check(tree) == :ok
+    assert "clock" in types(tree)
+    assert JSON.encode!(tree) =~ "{{row.zone}}"
+    refute "clock" in types(Design.inline(answer))
+
+    # A Whittle that says no zones gets what it had.
+    {:ok, plain} = Design.shape({:ok, Map.put(answer, "clocks", []) |> put_in(["view", "rows"], rows)})
+    {tree, _} = Design.board(@app, plain)
+    refute "clock" in types(tree)
+  end
+
   @containers %{
     "status" => "done",
     "model" => "docker",

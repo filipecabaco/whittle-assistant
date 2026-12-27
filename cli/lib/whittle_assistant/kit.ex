@@ -514,7 +514,7 @@ defmodule WhittleAssistant.Kit do
     - one or a few numbers: stat, in a grid. How full something is: gauge or progress.
     - numbers over time: chart line or area. Comparing things: chart rank. Parts of a whole: parts. Something per day: heatmap.
     - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
-    - prose: text or markdown. A time somewhere: clock. Time left: countdown.
+    - prose: text or markdown. The time now, here or somewhere: clock. Time left until something: countdown. Both keep going by themselves, so never write the time out as text.
     A row with a `url` is opened from its title, in a table, list, kanban or timeline: keep `url` in the row, and give it no column. An address in text is a link too.
     A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}, and {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. Both are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
     Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
@@ -566,14 +566,23 @@ defmodule WhittleAssistant.Kit do
     ]
   end
 
-  def view("answer", _app) do
+  def view("answer", app) do
+    often =
+      if app["feed"] && app["every"],
+        do: [%{"type" => "badge", "props" => %{"text" => WhittleAssistant.Design.every(app["every"]), "variant" => "outline"}}],
+        else: []
+
     [
       %{
         "type" => "stack",
         "props" => %{"direction" => "row", "gap" => "sm", "align" => "center"},
         "children" => [
-          %{"type" => "button", "props" => %{"label" => "Ask again", "action" => "refresh", "variant" => "outline"}},
+          %{
+            "type" => "button",
+            "props" => %{"label" => if(app["feed"], do: "Run again", else: "Ask again"), "action" => "refresh", "variant" => "outline"}
+          },
           %{"type" => "updated"}
+          | often
         ]
       },
       %{"type" => "result"}

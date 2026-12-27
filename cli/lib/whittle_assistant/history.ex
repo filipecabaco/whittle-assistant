@@ -155,7 +155,7 @@ defmodule WhittleAssistant.History do
     locked(fn ->
       case List.pop_at(turns(id), -1) do
         {%{"who" => "you"} = asked, before} ->
-          step = ask |> Map.take(~w(title command detail why)) |> Map.put("choice", to_string(choice))
+          step = ask |> Map.take(~w(title command detail why every)) |> Map.put("choice", to_string(choice))
           save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
 
         _ ->

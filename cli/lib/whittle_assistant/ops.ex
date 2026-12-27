@@ -212,7 +212,8 @@ defmodule WhittleAssistant.Ops do
     with {:ok, w} <- widget_named(action["widget"], panel),
          {:ok, seconds} <- often(action["every"]),
          {:ok, app} <- Widgets.put_every(w["name"], seconds) do
-      {:ok, done("#{app["title"]} runs again #{Design.every(app["every"])} now.", Panel.of(app["name"]), app["name"])}
+      often = if app["every"], do: Design.every(app["every"]), else: "only when you ask"
+      {:ok, done("#{app["title"]} runs again #{often} now.", Panel.of(app["name"]), app["name"])}
     end
   end
 
@@ -366,6 +367,7 @@ defmodule WhittleAssistant.Ops do
 
   @doc "Seconds from words for how often: \"minute\", \"10 seconds\", \"5 minutes\", \"half an hour\", \"hourly\"."
   def often(n) when is_integer(n), do: {:ok, n}
+  def often("never"), do: {:ok, :never}
 
   def often(words) when is_binary(words) do
     w = numbered(words) |> String.replace(~r/\b(an?|every|each|once)\b/, "") |> String.trim()

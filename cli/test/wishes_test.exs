@@ -34,6 +34,11 @@ defmodule WhittleAssistant.WishesTest do
     assert Wishes.only("show it as a line chart") == {:look, "line"}
     assert Wishes.only("make it a kanban board") == {:look, "kanban"}
     assert Wishes.only("Refresh every 5 minutes.") == {:every, "every 5 minutes"}
+    assert Wishes.only("it should auto refresh every 10min") == {:every, "every 10min"}
+    assert Wishes.only("Can you refresh it every 5 minutes?") == {:every, "every 5 minutes"}
+    assert Wishes.only("make it update every half hour") == {:every, "every half hour"}
+    assert Wishes.only("stop refreshing") == {:every, "never"}
+    assert Wishes.only("it should show every 10 minutes of traffic") == nil
     assert Wishes.only("make it wider") == {:size, "wider"}
     assert Wishes.only("4 by 2") == {:size, "4 by 2"}
 

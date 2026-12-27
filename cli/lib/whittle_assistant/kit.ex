@@ -166,28 +166,37 @@ defmodule WhittleAssistant.Kit do
     },
     "table" => %{
       about:
-        "Rows as a table. `rows` is a list, usually {{result.view.rows}}; each column's key is a path in a row, such as title or field.Status.",
-      props: %{"rows" => :any, "columns" => :list, "empty" => :string},
+        "Rows as a table. `rows` is a list, usually {{result.view.rows}}; `columns` are {key, label, badge}: the key a path in a row, such as title or field.Status, the label its heading, and badge: true for a state.",
+      props: %{"rows" => :any, "columns" => :list, "empty" => :string, "search" => :boolean, "filters" => :filters},
       children: false,
       example: %{
         "type" => "table",
         "props" => %{
           "rows" => [%{"name" => "web", "status" => "Up 3 hours"}, %{"name" => "db", "status" => "Exited (1)"}],
-          "columns" => [%{"key" => "name", "label" => "Name"}, %{"key" => "status", "label" => "Status", "badge" => true}]
+          "columns" => [%{"key" => "name", "label" => "Name"}, %{"key" => "status", "label" => "Status", "badge" => true}],
+          "filters" => [%{"label" => "Only running", "key" => "status", "has" => "Up"}]
         }
       }
     },
     "list" => %{
       about: "Whittle's rows as a list: title, subtitle and tag, grouped when they have groups.",
-      props: %{"rows" => :any, "empty" => :string},
+      props: %{"rows" => :any, "empty" => :string, "search" => :boolean, "filters" => :filters},
       children: false,
       example: %{
         "type" => "list",
         "props" => %{
           "rows" => [
-            %{"title" => "Tokyo", "tag" => "02:35, Sun 13 Dec"},
-            %{"title" => "Lisbon", "tag" => "17:35, Sat 12 Dec"}
-          ]
+            %{"title" => "nginx", "subtitle" => "1.27", "tag" => "running"},
+            %{"title" => "postgres", "subtitle" => "17.2", "tag" => "running"},
+            %{"title" => "redis", "subtitle" => "7.4", "tag" => "running"},
+            %{"title" => "grafana", "subtitle" => "11.4", "tag" => "exited"},
+            %{"title" => "prometheus", "subtitle" => "3.0", "tag" => "running"},
+            %{"title" => "minio", "subtitle" => "2026", "tag" => "exited"},
+            %{"title" => "mailpit", "subtitle" => "1.21", "tag" => "paused"},
+            %{"title" => "registry", "subtitle" => "2.8", "tag" => "running"}
+          ],
+          "search" => true,
+          "filters" => [%{"label" => "State", "key" => "tag"}]
         }
       }
     },
@@ -234,9 +243,25 @@ defmodule WhittleAssistant.Kit do
         }
       }
     },
+    "choice" => %{
+      about:
+        "A switch between a few requests to the widget's own model, for rows it doesn't have yet. Picking one asks the model again, so to narrow the rows already here use `filters` on the table instead. `options` are {label, request}, 2 to 8, the first being the widget's request. One to a widget.",
+      props: %{"label" => :string, "options" => :requests},
+      children: false,
+      example: %{
+        "type" => "choice",
+        "props" => %{
+          "label" => "Containers",
+          "options" => [
+            %{"label" => "Running", "request" => "which containers are running"},
+            %{"label" => "All", "request" => "list all containers"}
+          ]
+        }
+      }
+    },
     "button" => %{
       about:
-        "Runs the widget with what's in its fields (run), or runs it again as it is (refresh, drawn as an icon; label is its name and tooltip).",
+        "Runs the widget with what's in its fields (run), or runs it again as it is (refresh, drawn as an icon; label is its name and tooltip). It can't do anything to a row.",
       props: %{"label" => :string, "action" => {:enum, ~w(run refresh)}, "variant" => {:enum, @variants}},
       children: false,
       example: %{
@@ -321,7 +346,7 @@ defmodule WhittleAssistant.Kit do
     "timeline" => %{
       about:
         "What happened, or will, and when, in the order given. `items` are {time, title, detail, tag}, or Whittle's rows. For steps with a state, use steps.",
-      props: %{"items" => :any, "empty" => :string},
+      props: %{"items" => :any, "empty" => :string, "search" => :boolean, "filters" => :filters},
       children: false,
       example: %{
         "type" => "timeline",
@@ -337,7 +362,7 @@ defmodule WhittleAssistant.Kit do
     "kanban" => %{
       about:
         "Rows in columns by their state. `rows` is a list, usually {{result.view.rows}}; `by` is the path to group by (tag unless said). A card shows title and subtitle.",
-      props: %{"rows" => :any, "by" => :string, "empty" => :string},
+      props: %{"rows" => :any, "by" => :string, "empty" => :string, "search" => :boolean, "filters" => :filters},
       children: false,
       example: %{
         "type" => "kanban",
@@ -463,7 +488,7 @@ defmodule WhittleAssistant.Kit do
   end
 
   # What a reply in the chat can't hold: it has nothing to run, type in or switch.
-  @interactive ~w(input textarea select button result updated theme)
+  @interactive ~w(input textarea select choice button result updated theme)
 
   @doc "The components a reply in the chat may use."
   def display, do: @components |> Map.keys() |> Enum.reject(&(&1 in @interactive)) |> Enum.sort()
@@ -491,11 +516,13 @@ defmodule WhittleAssistant.Kit do
     - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
     - prose: text or markdown. A time somewhere: clock. Time left: countdown.
     A row with a `url` is opened from its title, in a table, list, kanban or timeline: keep `url` in the row, and give it no column. An address in text is a link too.
+    A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}, and {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. Both are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
     Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
     """
   end
 
   defp brief_type({:enum, values}), do: Enum.map_join(values, "|", &to_string/1)
+  defp brief_type(type) when type in [:filters, :requests], do: "list"
   defp brief_type(type), do: Atom.to_string(type)
 
   @doc "Checks a tree a reply in the chat brings: only `display/0` components, no `result` needed."
@@ -514,7 +541,15 @@ defmodule WhittleAssistant.Kit do
   defp used(_), do: []
 
   defp describe({:enum, values}), do: %{"one of" => values}
+  defp describe(:filters), do: "list of {label, key} or {label, key, is, not or has}"
+  defp describe(:requests), do: "list of {label, request}"
   defp describe(type), do: Atom.to_string(type)
+
+  @doc "The requests a tree lets someone choose between, the only ones a board may be asked instead of its own."
+  def requests(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &requests/1)
+  def requests(%{"type" => "choice", "props" => %{"options" => options}}), do: for(%{"request" => request} <- options, do: request)
+  def requests(%{} = node), do: requests(List.wrap(node["children"]) ++ List.wrap(node["else"]))
+  def requests(_), do: []
 
   @doc "The look each block starts with, which an app may replace with its own tree."
   def view("board", _app) do
@@ -586,7 +621,14 @@ defmodule WhittleAssistant.Kit do
 
     with :ok <- walk(nodes, "view", 0),
          :ok <- within(count(nodes)),
+         :ok <- one_choice(nodes),
          do: if(Keyword.get(opts, :result, true), do: has_result(nodes), else: :ok)
+  end
+
+  defp one_choice(nodes) do
+    if Enum.count(used(nodes), &(&1 == "choice")) > 1,
+      do: {:error, "The view has more than one choice; a widget asks one request at a time."},
+      else: :ok
   end
 
   defp within(n) when n > @nodes, do: {:error, "The view has #{n} parts; keep it under #{@nodes}."}
@@ -670,6 +712,11 @@ defmodule WhittleAssistant.Kit do
     end)
   end
 
+  # What can be asked is read here, so it can't come from an answer.
+  defp value(list, :requests, at) when is_list(list) and length(list) in 2..8, do: each(list, at, &asks/2)
+  defp value(_, :requests, at), do: {:error, "#{at} should be a list of 2 to 8 {label, request}."}
+  defp value(list, :filters, at) when is_list(list) and length(list) <= 6, do: each(list, at, &filter/2)
+  defp value(_, :filters, at), do: {:error, "#{at} should be a list of up to 6 {label, key}."}
   # A binding stands for any type; the page reads it when it draws.
   defp value("{{" <> _ = text, _, at), do: string(text, at)
   defp value(text, :string, at) when is_binary(text), do: string(text, at)
@@ -682,6 +729,41 @@ defmodule WhittleAssistant.Kit do
     do: if(v in values, do: :ok, else: {:error, "#{at} is #{inspect(v)}; it's one of: #{Enum.map_join(values, ", ", &inspect/1)}"})
 
   defp value(v, type, at), do: {:error, "#{at} is #{inspect(v)}, which isn't a #{type}."}
+
+  defp each(list, at, check) do
+    list |> Enum.with_index() |> Enum.reduce_while(:ok, fn {item, i}, :ok -> halt(check.(item, "#{at}[#{i}]")) end)
+  end
+
+  defp asks(%{"label" => label, "request" => request} = option, at) do
+    with :ok <- only(option, ~w(label request), at), :ok <- said(label, "#{at}.label"), do: said(request, "#{at}.request")
+  end
+
+  defp asks(_, at), do: {:error, "#{at} should be {label, request}."}
+
+  defp filter(%{"label" => label, "key" => key} = filter, at) do
+    with :ok <- only(filter, ~w(label key is not has), at), :ok <- said(label, "#{at}.label"), :ok <- key(key, "#{at}.key") do
+      case Map.take(filter, ~w(is not has)) |> Map.to_list() do
+        [] -> :ok
+        [{rule, value}] -> said(value, "#{at}.#{rule}")
+        _ -> {:error, "#{at} takes one of is, not and has."}
+      end
+    end
+  end
+
+  defp filter(_, at), do: {:error, "#{at} should have a label and a key."}
+
+  # A row's fields are named as its command names them, such as "Head branch".
+  defp key("field." <> name = key, at) do
+    if name =~ ~r/^[\p{L}\p{N}_][\p{L}\p{N}_ %#()\/-]{0,59}$/u, do: :ok, else: path(key, at)
+  end
+
+  defp key(key, at), do: path(key, at)
+
+  defp said(text, at) when is_binary(text) do
+    if String.trim(text) == "" or byte_size(text) > 500 or text =~ "{{", do: {:error, "#{at} should be a few plain words."}, else: :ok
+  end
+
+  defp said(_, at), do: {:error, "#{at} should be a few plain words."}
 
   # Plain data only, and not too much of it.
   defp data(text, at) when is_binary(text), do: string(text, at)

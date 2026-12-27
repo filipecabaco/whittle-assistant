@@ -68,13 +68,14 @@ defmodule WhittleAssistant.Design do
   @rows "{{result.view.rows}}"
 
   defp drawn("table", rows), do: rows_table(rows)
-  defp drawn("list", _), do: %{"type" => "list", "props" => %{"rows" => @rows, "empty" => "Nothing right now."}}
-  defp drawn("timeline", _), do: %{"type" => "timeline", "props" => %{"items" => @rows, "empty" => "Nothing right now."}}
+  defp drawn("list", _), do: %{"type" => "list", "props" => %{"rows" => @rows, "empty" => "Nothing right now.", "search" => true}}
+  defp drawn("timeline", _), do: %{"type" => "timeline", "props" => %{"items" => @rows, "empty" => "Nothing right now.", "search" => true}}
   defp drawn("tags", _), do: %{"type" => "tags", "props" => %{"items" => @rows, "empty" => "Nothing right now."}}
   defp drawn("stats", rows), do: if(readings?(rows), do: stats(rows))
 
   defp drawn("kanban", rows) do
-    if by = by(rows), do: %{"type" => "kanban", "props" => %{"rows" => @rows, "by" => by, "empty" => "Nothing right now."}}
+    if by = by(rows),
+      do: %{"type" => "kanban", "props" => %{"rows" => @rows, "by" => by, "empty" => "Nothing right now.", "search" => true}}
   end
 
   defp drawn("heatmap", rows) do
@@ -212,7 +213,10 @@ defmodule WhittleAssistant.Design do
   end
 
   defp rows_table(rows),
-    do: %{"type" => "table", "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns(rows), "empty" => "Nothing right now."}}
+    do: %{
+      "type" => "table",
+      "props" => %{"rows" => "{{result.view.rows}}", "columns" => columns(rows), "empty" => "Nothing right now.", "search" => true}
+    }
 
   defp table(app, rows) do
     [
@@ -271,7 +275,7 @@ defmodule WhittleAssistant.Design do
     @slots
     |> Enum.filter(fn slot -> Enum.any?(rows, &filled(&1, slot)) end)
     |> Enum.map(fn slot ->
-      column = %{"key" => slot, "label" => label(hd(rows), slot) || String.capitalize(slot)}
+      column = %{"key" => slot, "label" => label(rows, slot) || String.capitalize(slot)}
       if slot == "tag", do: Map.put(column, "badge", true), else: column
     end)
   end
@@ -281,13 +285,11 @@ defmodule WhittleAssistant.Design do
 
   defp filled(row, slot), do: row[slot] not in [nil, ""]
 
-  # The name the command gave the field Whittle put in this slot, such as Names or Status.
-  defp label(row, slot) do
-    value = row[slot]
-
-    with true <- filled(row, slot),
-         [name, _] <- Enum.find(List.wrap(row["fields"]), &match?([_, ^value], &1)),
-         do: name,
-         else: (_ -> nil)
+  # The name the command gave the field Whittle put in this slot, such as Names or Status:
+  # the one that holds the same in the most rows, as two fields may agree in some.
+  defp label(rows, slot) do
+    names = for row <- rows, filled(row, slot), value = row[slot], [name, ^value] <- List.wrap(row["fields"]), do: name
+    counts = Enum.frequencies(names)
+    names |> Enum.uniq() |> Enum.max_by(&counts[&1], fn -> nil end)
   end
 end

@@ -287,6 +287,12 @@ defmodule WhittleAssistant.Widgets do
   end
 
   # On the large model, the app's request says what it's for, and what was typed or pasted follows.
+  # A board asks the request it was made from, or another its tree has a choice of, and no other.
+  def run(%{"block" => "board"} = app, %{"input" => input} = params) do
+    app = if input in Kit.requests(app["view"]), do: %{app | "request" => input}, else: app
+    run(app, Map.delete(params, "input"))
+  end
+
   def run(%{"model" => "large"} = app, params) do
     typed = [params["input"], params["text"]] |> Enum.filter(&(is_binary(&1) and String.trim(&1) != "")) |> Enum.join("\n\n")
 
@@ -365,12 +371,18 @@ defmodule WhittleAssistant.Widgets do
           # Pasted text is often private: only this user can open the folder or the file.
           File.chmod!(folder, 0o700)
           WhittleAssistant.write!(Path.join(folder, "pasted.txt"), text)
-          Whittle.run(args ++ ["--file", "pasted.txt", "--", question], folder: folder)
+          (args ++ ["--file", "pasted.txt", "--", question]) |> Whittle.run(folder: folder) |> noted()
         after
           File.rm_rf(folder)
         end
     end
   end
+
+  # What Whittle says wasn't read, or checked, is shown with the answer: it looks whole without it.
+  defp noted({:ok, %{"answer" => answer, "note" => note} = said}) when is_binary(answer) and is_binary(note),
+    do: {:ok, %{said | "answer" => "#{answer}\n\n#{note}"}}
+
+  defp noted(said), do: said
 
   defp given(""), do: {:error, ~s(Say what the widget is for, such as: whittle-assistant widget make "which docker containers are running")}
   defp given(text) when byte_size(text) > @input, do: {:error, "That's too long for a widget. Keep it under #{@input} characters."}

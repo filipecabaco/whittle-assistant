@@ -51,6 +51,22 @@ jobs:
           mix compile --warnings-as-errors
           mix test
 
+      # The assistant and Whittle as it is on main, with a made-up model server, so
+      # what one sends is what the other takes. No model runs.
+      - uses: actions/checkout@v7
+        with:
+          repository: filipecabaco/whittle
+          path: whittle-source
+          persist-credentials: false
+
+      - name: Test it with the real Whittle
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+          WHITTLE_SOURCE: ${{ github.workspace }}/whittle-source
+        run: |
+          (cd whittle-source && mix deps.get && MIX_ENV=dev mix compile)
+          cd cli && mix test --only whittle
+
       - name: Build the website
         run: elixir site/build.exs
 

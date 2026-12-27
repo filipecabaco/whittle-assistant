@@ -23,6 +23,9 @@ defmodule WhittleAssistant.Large do
   # How long Whittle has to open a session, which asks no model.
   @opening 300_000
 
+  # Whittle reads what's asked up to 4,000 characters, and all of what comes before it, so a longer prompt goes before.
+  @whole 3_500
+
   @doc """
   The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
   `approve:` puts what isn't on the list to the person: given
@@ -34,6 +37,8 @@ defmodule WhittleAssistant.Large do
   `next` look at the answer. `again:` is how many times it may ask more: 1
   unless said. `picture:` is a PNG, as base64, that goes with the prompt: only
   for one that sees (`sees?/0`).
+  `whole: true` is for an answer that's no use without its end, such as JSON: one
+  that's cut off is asked for again, shorter, and is an error the last time.
   `words:` is what the person said, on its own after the prompt, so Whittle can
   tell what's asked and calls the session that. `files:` are ACP content blocks
   (`WhittleAssistant.Files.blocks/1`), which come after it: a picture whose
@@ -134,15 +139,19 @@ defmodule WhittleAssistant.Large do
     picture = if png = opts[:picture], do: [%{"type" => "image", "mimeType" => "image/png", "data" => png}], else: []
     send_msg(port, request, "session/prompt", %{"sessionId" => session, "prompt" => said(prompt, opts, state) ++ picture})
 
-    with {:ok, _, state} <- await(port, request, :infinity, state) do
+    with {:ok, ended, state} <- await(port, request, :infinity, state) do
       last? = request - 3 >= Keyword.get(opts, :again, 1)
+      # It wrote the most it can at once, so the end is missing.
+      cut? = opts[:whole] == true and ended["stopReason"] == "max_tokens"
       follow = opts[:follow]
 
       again = fn prompt, more ->
         turn(port, session, request + 1, prompt, Keyword.merge(Keyword.drop(opts, [:picture, :files, :words]), more), %{state | text: ""})
       end
 
-      case follow && follow.(state.text, printed(state.terminals), last?) do
+      case if(cut?, do: :cut, else: follow && follow.(state.text, printed(state.terminals), last?)) do
+        :cut when last? -> {:error, "Its answer was too long, so the end was cut off."}
+        :cut -> again.("Your answer was too long, and its end was cut off, so none of it was used. Give all of it again, shorter.", [])
         {:ask, prompt} when not last? -> again.(prompt, [])
         {:ask, prompt, more} when not last? -> again.(prompt, more)
         {:done, text} -> {:ok, %{state | text: text}}
@@ -157,7 +166,11 @@ defmodule WhittleAssistant.Large do
 
     case opts[:files] do
       files when files in [nil, []] ->
-        if opts[:words], do: [text.(prompt), text.("/large " <> opts[:words])], else: [text.("/large " <> prompt)]
+        cond do
+          opts[:words] -> [text.(prompt), text.("/large " <> opts[:words])]
+          String.length(prompt) > @whole -> [text.(prompt), text.("/large Do what's asked above.")]
+          true -> [text.("/large " <> prompt)]
+        end
 
       files ->
         # Whittle takes a picture to the right place itself. Anything else is for the large model.

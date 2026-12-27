@@ -2,7 +2,7 @@ defmodule WhittleAssistant.Large do
   @moduledoc """
   Whittle's large model, through `whittle acp`, one of Whittle's public
   interfaces. Each call starts `whittle acp`, opens a session in a folder of its
-  own with no files in it, sends one prompt with `/large`, and closes it. ACP
+  own with no files in it, or in a project's, sends one prompt with `/large`, and closes it. ACP
   stops when its input ends, so nothing is left running.
 
   The large model is lent a terminal, so it can look things up and use
@@ -47,6 +47,10 @@ defmodule WhittleAssistant.Large do
   words are all that's wanted is read with no model.
   `saw:` is given each command once it has run: `%{"command", "output",
   "truncated", "exit", "why"}`, where `why` is what auto mode asked first for.
+  `folder:` is where it works, rather than an empty folder of its own, `folders:`
+  others it can use, and `effort:` what its memories are about: nothing in
+  particular, unless said. `kept:` is told what it saved to Whittle's memory:
+  `%{"memory", "detail", "title"}`, the memory's id and words.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
@@ -91,8 +95,10 @@ defmodule WhittleAssistant.Large do
   # One session: initialize, open it, maybe send the prompt, then close.
   defp session(what) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
-      folder = Path.join(WhittleAssistant.home(), "large")
-      File.mkdir_p!(folder)
+      opts = with {_, opts} <- what, do: opts, else: (_ -> [])
+      own = Path.join(WhittleAssistant.home(), "large")
+      File.mkdir_p!(own)
+      folder = opts[:folder] || own
       Process.delete({__MODULE__, :buffer})
       Process.delete({__MODULE__, :partial})
 
@@ -107,7 +113,6 @@ defmodule WhittleAssistant.Large do
         ])
 
       deadline = System.monotonic_time(:millisecond) + opening()
-      opts = with {_, opts} <- what, do: opts, else: (_ -> [])
 
       state = %{
         models: [],
@@ -117,6 +122,8 @@ defmodule WhittleAssistant.Large do
         approve: opts[:approve],
         ran: opts[:ran],
         saw: opts[:saw],
+        kept: opts[:kept],
+        saving: %{},
         risky: %{},
         terminals: %{}
       }
@@ -126,7 +133,7 @@ defmodule WhittleAssistant.Large do
 
         with {:ok, said, state} <- await(port, 1, deadline, state),
              state = %{state | pictures: get_in(said, ["agentCapabilities", "promptCapabilities", "image"]) == true},
-             :ok <- send_msg(port, 2, "session/new", Map.merge(%{"cwd" => folder, "mcpServers" => []}, alone(opts[:approve]))),
+             :ok <- send_msg(port, 2, "session/new", new(folder, opts)),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           case what do
             {prompt, opts} ->
@@ -256,7 +263,21 @@ defmodule WhittleAssistant.Large do
 
       # In auto mode, what would have asked and didn't.
       %{"_meta" => %{"whittle" => %{"auto" => true}}} = tool ->
-        if state.ran, do: state.ran.(shown(tool))
+        case saving(tool) do
+          nil ->
+            if state.ran, do: state.ran.(shown(tool))
+            state
+
+          saving ->
+            put_in(state.saving[tool["toolCallId"]], saving)
+        end
+
+      %{"toolCallId" => id, "status" => "completed", "content" => content} when is_map_key(state.saving, id) ->
+        {saving, state} = pop_in(state.saving[id])
+
+        with [_, n] <- Regex.run(~r/\ARemembered, as (\d+)\./, said_in(content)),
+             do: state.kept && state.kept.(Map.put(saving, "memory", String.to_integer(n)))
+
         state
 
       _ ->
@@ -268,7 +289,9 @@ defmodule WhittleAssistant.Large do
   defp handle(port, %{"id" => id, "method" => "session/request_permission", "params" => params}, state) do
     outcome = permission(params["toolCall"] || %{}, params["options"] || [], state.approve)
     reply(port, id, %{"outcome" => outcome})
-    %{"command" => command, "why" => why} = shown(params["toolCall"] || %{})
+    tool = params["toolCall"] || %{}
+    state = if saving = saving(tool), do: put_in(state.saving[tool["toolCallId"]], saving), else: state
+    %{"command" => command, "why" => why} = shown(tool)
     if command && why, do: put_in(state.risky[command], why), else: state
   end
 
@@ -319,8 +342,30 @@ defmodule WhittleAssistant.Large do
   end
 
   # With nobody there to say yes, such as a widget that refreshes itself, Whittle's auto mode isn't for it.
-  defp alone(nil), do: %{"_meta" => %{"whittle" => %{"auto" => false}}}
-  defp alone(_), do: %{}
+  defp new(folder, opts) do
+    says = Map.merge(%{"effort" => opts[:effort] || ""}, if(opts[:approve], do: %{}, else: %{"auto" => false}))
+    also = if opts[:folders] in [nil, []], do: %{}, else: %{"additionalDirectories" => opts[:folders]}
+    Map.merge(%{"cwd" => folder, "mcpServers" => [], "_meta" => %{"whittle" => says}}, also)
+  end
+
+  # What a tool would save to the memory, or nil for any other. Its text comes after its kind and tags.
+  defp saving(%{"title" => title, "content" => content}) when is_binary(title) do
+    case Regex.run(~r/\A(?:(Remember)|Change memory \d+)(?: \[[^\]]*\])?: /, title) do
+      nil ->
+        nil
+
+      match ->
+        %{"title" => if(match(match), do: "Remembered", else: "Changed what's remembered"), "detail" => content |> said_in() |> body()}
+    end
+  end
+
+  defp saving(_), do: nil
+
+  defp match([_, "Remember"]), do: true
+  defp match(_), do: false
+
+  defp body(text), do: text |> String.split("\n\n", parts: 2) |> List.last()
+  defp said_in(content), do: Enum.map_join(List.wrap(content), "\n", &to_string(get_in(&1, ["content", "text"])))
 
   # What a tool would do: its command, or else what it says of itself, and why auto mode asks first, if it does.
   defp shown(tool) do

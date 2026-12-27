@@ -21,7 +21,7 @@ defmodule WhittleAssistant.Drawn do
     fn said, outputs, last? ->
       cond do
         drawn(said) == :ok -> nil
-        !opts[:widget] and outputs == [] -> nil
+        !opts[:widget] and Enum.all?(outputs, &(String.trim(&1) == "")) -> nil
         !last? -> {:ask, again(said, outputs)}
         tree = from_data(outputs) -> {:done, with_tree(said, tree)}
         true -> nil

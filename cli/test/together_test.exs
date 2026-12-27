@@ -9,7 +9,7 @@ defmodule WhittleAssistant.TogetherTest do
   use ExUnit.Case, async: false
   @moduletag :whittle
 
-  alias WhittleAssistant.{Chat, Large, Widgets}
+  alias WhittleAssistant.{Chat, Large, Projects, Widgets}
 
   # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
   defmodule Model do
@@ -31,15 +31,17 @@ defmodule WhittleAssistant.TogetherTest do
 
       said = &"data: #{JSON.encode!(%{choices: [%{delta: &1, finish_reason: &2}]})}\n\n"
 
-      # `{:run, command}` is a call of run_command.
+      # `{:run, command}` is a call of run_command, and `{:call, name, arguments}` of any tool.
+      text = with {:run, command} <- text, do: {:call, "run_command", %{command: command}}
+
       {first, why} =
         case text do
-          {:run, command} ->
+          {:call, name, args} ->
             call = %{
               index: 0,
               id: "c#{System.unique_integer([:positive])}",
               type: "function",
-              function: %{name: "run_command", arguments: JSON.encode!(%{command: command})}
+              function: %{name: name, arguments: JSON.encode!(args)}
             }
 
             {%{tool_calls: [call]}, "tool_calls"}
@@ -169,6 +171,38 @@ defmodule WhittleAssistant.TogetherTest do
     assert {:ok, "Done."} = Large.ask("go")
     refute File.exists?(Path.join(Path.dirname(kept), "new.txt"))
     assert File.read!(kept) == "kept"
+  end
+
+  test "a project's chat works in its folder, starts with what's remembered, and says what it saved" do
+    {_, 0} = System.cmd("whittle", ~w(auto on))
+    work = Path.join(System.get_env("WHITTLE_ASSISTANT_HOME"), "work")
+    File.mkdir_p!(work)
+    {:ok, %{"id" => id}} = Projects.add("Kitchen Plans")
+    {:ok, _} = Projects.put(id, %{"folders" => [work], "brief" => "Nothing over 900 wide."})
+    me = self()
+
+    model([
+      {{:call, "memory_save", %{text: "Oak, not pine\n\nIt matches the floor.", kind: "decision"}}, nil},
+      {{:run, "pwd > here.txt"}, nil},
+      {"Oak it is.", "stop"},
+      {"Oak.", "stop"}
+    ])
+
+    opts = [project: id, approve: fn _ -> :no end, ran: &send(me, {:ran, &1}), kept: &send(me, {:kept, &1})]
+    assert {:ok, %{"text" => "Oak it is."}} = Chat.say("let's go with oak for all of the doors", [], nil, opts)
+    assert_received {:kept, %{"title" => "Remembered", "detail" => "Oak, not pine\n\nIt matches the floor.", "memory" => n}}
+    assert_received {:ran, %{"command" => "pwd > here.txt"}}
+    refute_received {:ran, _}
+    assert File.exists?(Path.join(work, "here.txt"))
+    assert {:ok, [%{"id" => ^n, "efforts" => ["kitchen-plans"]}]} = Projects.memories(Projects.get(id))
+    for _ <- 1..3, do: asked()
+
+    assert {:ok, _} = Chat.say("so which wood did we settle on for them?", [], nil, opts)
+    assert (said = asked()) =~ "Nothing over 900 wide."
+    assert said =~ "- decision ##{n}, " and said =~ "Oak, not pine"
+
+    assert {:ok, _} = Projects.forget(n)
+    assert {:ok, []} = Projects.memories(Projects.get(id))
   end
 
   defp widget do

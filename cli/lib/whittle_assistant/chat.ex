@@ -32,7 +32,7 @@ defmodule WhittleAssistant.Chat do
   its time went.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Whittle, Widgets, Wishes}
+  alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Projects, Whittle, Widgets, Wishes}
 
   @input 2_000
   @turns 6
@@ -42,9 +42,16 @@ defmodule WhittleAssistant.Chat do
   @doc """
   Answers one message. `history` is the conversation so far, `[%{"role" =>
   "you" | "whittle", "text" => ...}]`, of which the last few go to the large model.
+  With `project:`, a project's id, it's about that (`WhittleAssistant.Projects`):
+  models work in its folder, and the large one is told its brief and what's
+  remembered of it.
   """
   def say(text, history \\ [], panel \\ nil, opts \\ []) do
-    text = text |> to_string() |> String.trim()
+    with {:ok, place} <- Projects.place(opts[:project]),
+         do: said(text |> to_string() |> String.trim(), history, panel, Keyword.put(opts, :place, place))
+  end
+
+  defp said(text, history, panel, opts) do
     files = opts[:files] || []
 
     cond do
@@ -69,7 +76,7 @@ defmodule WhittleAssistant.Chat do
 
       # Asking for a widget is plain from the words; the assistant model is for everything else about panels.
       description = widget_request(text) ->
-        make(description, panel)
+        make(description, panel, opts[:project])
 
       reply = Ops.ask(text, panel) ->
         {:ok, reply}
@@ -133,19 +140,19 @@ defmodule WhittleAssistant.Chat do
   answered, with what a large one said and drew.
   """
   def keep(%{"model" => "large", "tree" => _} = what, panel), do: pin_answer(what, panel)
-  def keep(%{} = what, panel), do: pin(what["request"], what["model"], panel)
+  def keep(%{} = what, panel), do: pin(what["request"], what["model"], panel, what["project"])
   def keep(_, _), do: {:error, "Say what to pin: a request and the model that answered it."}
 
   @doc "Pins an answer to a panel (the first, with none): a widget that asks `model` for `request`."
-  def pin(request, model, panel \\ nil)
+  def pin(request, model, panel \\ nil, project \\ nil)
 
-  def pin(request, model, panel) when is_binary(request) and is_binary(model) do
-    with {:ok, on} <- Panel.get(panel), do: make_on(request, on, model: model)
+  def pin(request, model, panel, project) when is_binary(request) and is_binary(model) do
+    with {:ok, on} <- Panel.get(panel), do: make_on(request, on, model: model, project: project)
   end
 
-  def pin(_, _, _), do: {:error, "Say what to pin: a request and the model that answered it."}
+  def pin(_, _, _, _), do: {:error, "Say what to pin: a request and the model that answered it."}
 
-  defp make(description, panel), do: with({:ok, on} <- Panel.get(panel), do: make_on(description, on))
+  defp make(description, panel, project), do: with({:ok, on} <- Panel.get(panel), do: make_on(description, on, project: project))
 
   @doc false
   # Makes a widget on the panel `on`, and the reply that says so.
@@ -492,16 +499,16 @@ defmodule WhittleAssistant.Chat do
   # ---- Answering ----
 
   defp answer(text, history, opts) do
-    case Whittle.run(["run", "--why", "--json", "--", text]) do
-      {:ok, %{"model" => model}} when is_binary(model) -> small(model, text)
+    case Whittle.run(["run", "--why", "--json", "--", text], folder: opts[:place][:folder]) do
+      {:ok, %{"model" => model}} when is_binary(model) -> small(model, text, opts)
       {:ok, %{}} -> large(text, history, Keyword.merge(opts, files: opts[:recent] || [], attached: false))
       {:ok, _} -> {:error, "Whittle didn't say which model takes that."}
       error -> error
     end
   end
 
-  defp small(model, text) do
-    case small_run(model, text) do
+  defp small(model, text, opts) do
+    case small_run(model, text, opts[:place][:folder]) do
       {:ok, %{} = result} ->
         {:ok,
          %{
@@ -510,7 +517,7 @@ defmodule WhittleAssistant.Chat do
            "request" => text,
            "result" => result,
            "view" => Design.inline(result),
-           "pin" => %{"request" => text, "model" => model}
+           "pin" => Map.merge(%{"request" => text, "model" => model}, of(opts))
          }}
 
       {:ok, _} ->
@@ -528,12 +535,15 @@ defmodule WhittleAssistant.Chat do
     end
   end
 
+  # What's pinned from a project goes on working in its folder.
+  defp of(opts), do: if(opts[:project], do: %{"project" => opts[:project]}, else: %{})
+
   # In auto mode Whittle says which changes needn't ask. A person just typed this one, so it goes ahead:
   # exactly what Whittle said it would run. A widget that asks by itself never comes this way.
-  defp small_run(model, text) do
-    case Whittle.run(["run", "--json", "--model", model, "--", text]) do
+  defp small_run(model, text, folder) do
+    case Whittle.run(["run", "--json", "--model", model, "--", text], folder: folder) do
       {:ok, %{"status" => "ask", "auto" => true} = asked} ->
-        Widgets.run(%{"model" => model, "block" => "ask"}, %{"input" => text, "yes" => true, "settle" => asked})
+        Widgets.run(%{"model" => model, "block" => "ask", "folder" => folder}, %{"input" => text, "yes" => true, "settle" => asked})
 
       said ->
         said
@@ -551,9 +561,10 @@ defmodule WhittleAssistant.Chat do
     ref = make_ref()
 
     opts =
-      [follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++ given ++ Keyword.drop(opts, [:files, :recent, :attached])
+      [follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++
+        given ++ (opts[:place] || []) ++ Keyword.drop(opts, [:files, :recent, :attached, :place])
 
-    with {:ok, said} <- Large.ask(large_prompt(history, files), opts) do
+    with {:ok, said} <- Large.ask(large_prompt(history, files, project: opts[:project]), Keyword.delete(opts, :project)) do
       {words, view} = split(said)
 
       {:ok,
@@ -567,7 +578,10 @@ defmodule WhittleAssistant.Chat do
        |> Map.merge(session(ref))
        |> Map.merge(if Enum.any?(files, &(&1["kind"] == "image")), do: %{"by" => "Whittle"}, else: %{})
        |> Map.merge(
-         if pins?, do: %{"pin" => %{"request" => asked(text, history), "model" => "large", "text" => words, "tree" => view}}, else: %{}
+         if(pins?,
+           do: %{"pin" => Map.merge(%{"request" => asked(text, history), "model" => "large", "text" => words, "tree" => view}, of(opts))},
+           else: %{}
+         )
        )}
     end
   end
@@ -601,7 +615,7 @@ defmodule WhittleAssistant.Chat do
          {:ok, on} <- Panel.get(panel) do
       answer = Widgets.answer(to_string(what["text"]), tree)
       title = title_in(tree) || request |> String.split("\n") |> hd() |> String.slice(0, 80)
-      make_on(request, on, model: "large", as: "answer", answer: answer, title: title)
+      make_on(request, on, model: "large", as: "answer", answer: answer, title: title, project: what["project"])
     end
   end
 
@@ -619,7 +633,8 @@ defmodule WhittleAssistant.Chat do
 
   @doc false
   # What goes before the person's words, which are sent after it, on their own.
-  def large_prompt(history, files \\ []) do
+  # `save: false` is for when nobody's there, and so nothing is to be remembered.
+  def large_prompt(history, files \\ [], opts \\ []) do
     earlier =
       history
       |> List.wrap()
@@ -633,6 +648,7 @@ defmodule WhittleAssistant.Chat do
     You are Whittle Assistant, on someone's Mac. Answer plainly and briefly.
     Show only what you actually found: never make up data, and say when you couldn't get it.
     You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
+    #{Projects.about(opts[:project], Keyword.get(opts, :save, true))}
     #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
     #{if files == [], do: "What they say now comes after all of this.", else: attached(files)}
 

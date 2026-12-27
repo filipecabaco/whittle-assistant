@@ -16,7 +16,7 @@ defmodule WhittleAssistant.History do
   chat of earlier versions, `chat.json`, becomes the first.
   """
 
-  alias WhittleAssistant.Files
+  alias WhittleAssistant.{Files, Projects}
 
   @keep 200
   @big 100_000
@@ -28,7 +28,7 @@ defmodule WhittleAssistant.History do
 
   # ---- The chats ----
 
-  @doc "Every chat, the last used first: `%{\"id\", \"title\", \"at\", \"working\"}`."
+  @doc "Every chat, the last used first: `%{\"id\", \"title\", \"at\", \"working\"}`, and its `\"project\"` if it's in one."
   def list do
     index()["chats"]
     |> Enum.sort_by(& &1["at"], :desc)
@@ -37,11 +37,12 @@ defmodule WhittleAssistant.History do
 
   def get(id), do: Enum.find(list(), &(&1["id"] == id))
 
-  @doc "A new chat, named after what's asked first."
-  def create(text), do: made(Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false), title(text))
+  @doc "A new chat, named after what's asked first, in `project` if that's one's id."
+  def create(text, project \\ nil), do: made(Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false), title(text), project)
 
-  defp made(id, title) do
+  defp made(id, title, project \\ nil) do
     chat = %{"id" => id, "title" => title, "at" => now()}
+    chat = if Projects.get(project), do: Map.put(chat, "project", project), else: chat
 
     locked(fn ->
       index = index()
@@ -69,6 +70,20 @@ defmodule WhittleAssistant.History do
       _ when id == nil -> {:error, "There's no chat called that."}
       title -> change(id, &Map.put(&1, "title", title(title)))
     end
+  end
+
+  @doc "Puts a chat in a project, or takes it out of the one it's in, with nil."
+  def move(id, nil), do: change(id, &Map.delete(&1, "project"))
+
+  def move(id, project),
+    do: if(Projects.get(project), do: change(id, &Map.put(&1, "project", project)), else: {:error, "That project is gone."})
+
+  @doc "Takes every chat out of a project that's gone."
+  def leave(project) do
+    locked(fn ->
+      index = index()
+      put(%{index | "chats" => Enum.map(index["chats"], &if(&1["project"] == project, do: Map.delete(&1, "project"), else: &1))})
+    end)
   end
 
   @doc "Deletes a chat and what was attached in it."
@@ -149,13 +164,14 @@ defmodule WhittleAssistant.History do
 
   @doc """
   Keeps what the person was asked to allow while chat `id` is being answered, and
-  what they said (`:once`, `:always` or `:no`, or `:auto` for what auto mode did without asking), with the question it was for.
+  what they said (`:once`, `:always` or `:no`, or `:auto` for what auto mode did without
+  asking, `:kept` for what it saved to the memory), with the question it was for.
   """
   def step(id, ask, choice) do
     locked(fn ->
       case List.pop_at(turns(id), -1) do
         {%{"who" => "you"} = asked, before} ->
-          step = ask |> Map.take(~w(title command detail why every)) |> Map.put("choice", to_string(choice))
+          step = ask |> Map.take(~w(title command detail why every memory)) |> Map.put("choice", to_string(choice))
           save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
 
         _ ->
@@ -164,8 +180,18 @@ defmodule WhittleAssistant.History do
     end)
   end
 
-  @doc "Whether auto mode did anything for what's being answered in chat `id`."
-  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] == "auto"))
+  @doc "Whether anything was done or kept without asking, for what's being answered in chat `id`."
+  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] in ~w(auto kept)))
+
+  @doc "Notes in chat `id` that something it kept in the memory has been taken back."
+  def undone(id, memory) do
+    locked(fn ->
+      if get(id) do
+        undo = &if(&1["memory"] == memory, do: Map.put(&1, "undone", true), else: &1)
+        save(id, Enum.map(turns(id), fn t -> if t["steps"], do: Map.update!(t, "steps", fn s -> Enum.map(s, undo) end), else: t end))
+      end
+    end)
+  end
 
   @doc "Keeps the reply to the last thing asked in chat `id`."
   def answer(id, reply) do

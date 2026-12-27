@@ -55,6 +55,9 @@
   const KEPT = 200;
   let chats = [];
   let chat = null;
+  // The projects there are, and the one a new chat will be in.
+  let projects = [];
+  let project = null;
   let older = 0;
   let making = false;
   const busy = new Map();
@@ -96,7 +99,7 @@
     drawRail();
     titles();
     const path = view === "chat" ? chatPath() : at(panel.id);
-    if (push && location.pathname !== path) history.pushState(null, "", path);
+    if (push && location.pathname + location.search !== path) history.pushState(null, "", path);
     if (view === "chat") { toEnd(); if (!touch) $("text").focus(); }
   }
 
@@ -523,6 +526,7 @@
   async function panelMenu(p, x, y) {
     WhittleKit.menu([
       { label: "Rename…", act: async () => { if (p.id !== panel.id || view !== "panel") await open(p.id); edit(true); $("panel-name")?.select(); } },
+      ...moves(p.project, (id) => movePanel(p, id)),
       { label: "Remove…", disabled: panels.length < 2, act: async () => { if (p.id !== panel.id || view !== "panel") await open(p.id); await removePanel(); } },
     ], { x, y });
   }
@@ -1057,7 +1061,11 @@
 
   // ---- The chats ----
 
-  const chatPath = () => `/chat/${chat ? encodeURIComponent(chat) : "new"}`;
+  const chatPath = () => `/chat/${chat ? encodeURIComponent(chat) : project ? `new?project=${encodeURIComponent(project)}` : "new"}`;
+  // The project the chat that's open is in, or will be.
+  const projectOf = () => projects.find((p) => p.id === (chat ? chats.find((c) => c.id === chat)?.project : project));
+  // The project a new chat's address names, if there is one like that.
+  const within = () => projects.find((p) => p.id === new URLSearchParams(location.search).get("project"))?.id ?? null;
   const draftName = () => thread ? `@${thread}` : chat || "new";
 
   function keepDraft() {
@@ -1077,10 +1085,11 @@
   }
 
   // Shows a chat, or a new one with no id.
-  function openChat(id, { push = true } = {}) {
+  function openChat(id, { push = true, within = null } = {}) {
     keepDraft();
     thread = null;
     chat = id;
+    project = id ? null : within;
     takeDraft();
     go("chat", { push });
     return load();
@@ -1092,6 +1101,9 @@
     const title = thread ? widgets.find((w) => w.name === thread)?.title || thread : c ? c.title : "New chat";
     $("chat-title").textContent = title;
     $("chat-more").hidden = !c || !!thread;
+    const of = thread ? null : projectOf();
+    $("project").hidden = !of;
+    if (of) { $("project").textContent = of.name; $("project").href = `/projects/${encodeURIComponent(of.id)}`; }
     document.title = `${view === "chat" ? title : panel.name} · Whittle Assistant`;
   }
 
@@ -1164,8 +1176,28 @@
     WhittleKit.menu([
       { label: "Rename…", act: () => renameChat(c) },
       ...(manages ? [{ label: "Where the time went", act: () => { location.href = `/settings#chat=${encodeURIComponent(c.id)}`; } }] : []),
+      ...moves(c.project, (id) => moveChat(c, id)),
       { label: "Delete…", disabled: isBusy(c.id), act: () => deleteChat(c) },
     ], { x, y });
+  }
+
+  // Which project a chat or a panel is in: another, or none. Only where there are projects.
+  function moves(now, to) {
+    if (!projects.length) return [];
+    return ["-", { heading: "Project" },
+      ...projects.map((p) => ({ label: p.name, checked: p.id === now, act: () => to(p.id === now ? null : p.id) })), "-"];
+  }
+
+  async function moveChat(c, id) {
+    try { await api("PUT", `/api/chats/${encodeURIComponent(c.id)}`, { project: id }); } catch (error) { return notice(error.message); }
+    await listChats();
+    drawChats();
+    titles();
+  }
+
+  async function movePanel(p, id) {
+    try { ({ panels } = await api("PUT", `/api/panels/${encodeURIComponent(p.id)}`, { project: id })); } catch (error) { return notice(error.message); }
+    drawRail();
   }
 
   async function renameChat(c) {
@@ -1243,7 +1275,7 @@
           key,
           result: reply.result,
           url: "/api/run",
-          params: { model: reply.model, input: reply.request },
+          params: { model: reply.model, input: reply.request, chat },
         });
       }
       const foot = el("div", "a-foot");
@@ -1491,11 +1523,12 @@
       ready();
       const at = visit;
       try {
-        const made = await api("POST", "/api/chats", { text: text || attached[0].name });
+        const made = await api("POST", "/api/chats", { text: text || attached[0].name, project });
         id = made.id;
         chats = [made, ...chats];
         if (at === visit) {
           chat = id;
+          project = null;
           if (view === "chat") history.replaceState(null, "", chatPath());
         }
       } catch (error) {
@@ -1701,6 +1734,7 @@
     const cards = [];
     let ran = null;
     for (const step of steps) {
+      if (step.choice === "kept") { cards.push(keptCard(step)); ran = null; continue; }
       if (step.choice !== "auto") {
         const card = askedCard(step);
         card.append(el("p", "k-meta", step.every && step.choice !== "no" ? "Allowed." : SAID[step.choice]));
@@ -1718,6 +1752,28 @@
       ran.firstChild.textContent = `Auto mode did ${n} ${n === 1 ? "thing" : "things"} without asking`;
     }
     return cards;
+  }
+
+  // What the large model saved for later chats. Something new can be taken back; a change can't, as what it was is gone.
+  function keptCard(step) {
+    const card = el("div", "a-kept-step");
+    const said = el("p", "k-meta", step.undone ? "Taken back. It isn't remembered." : `${step.title}:`);
+    card.append(said, el("p", step.undone ? "a-undone" : "", step.detail));
+    if (step.undone || step.title !== "Remembered") return card;
+    const undo = button("Undo", "ghost a-small-button", async () => {
+      undo.disabled = true;
+      try {
+        await api("DELETE", `/api/memories/${step.memory}?chat=${encodeURIComponent(chat || "")}`);
+        step.undone = true;
+        card.replaceWith(keptCard(step));
+      } catch (error) {
+        undo.disabled = false;
+        said.textContent = error.message;
+      }
+    });
+    undo.setAttribute("aria-label", `Undo: forget “${step.detail.slice(0, 60)}”`);
+    card.append(undo);
+    return card;
   }
 
   // What the person is asked to allow, without the buttons.
@@ -1947,11 +2003,13 @@
     chats = page.chats || [];
     // /chat is the last one used, and /chat/new a new one.
     chat = page.chat === "new" ? null : page.chat || chats[0]?.id || null;
+    projects = page.projects || [];
+    if (!chat) project = within();
     if (Array.isArray(page.starts) && page.starts.length >= 3) starts = page.starts;
     view = $("view-chat").hidden ? "panel" : "chat";
     show(page);
     if (view === "chat") {
-      history.replaceState(null, "", chatPath() + location.search + location.hash);
+      history.replaceState(null, "", chatPath() + (project ? "" : location.search) + location.hash);
       titles();
     }
     follow();
@@ -1983,7 +2041,7 @@
       const p = location.pathname;
       const on = p.startsWith("/chat/") ? decodeURIComponent(p.slice(6)) : null;
       if (p === "/chat") go("chat", { push: false });
-      else if (on) openChat(on === "new" ? null : on, { push: false });
+      else if (on) openChat(on === "new" ? null : on, { push: false, within: within() });
       else open(p.startsWith("/p/") ? decodeURIComponent(p.slice(3)) : panels[0].id, { push: false });
     });
 

@@ -19,8 +19,11 @@ defmodule WhittleAssistant.Whittle do
   @doc "Runs `whittle ARGS` as `run/2` does, and gives what it printed: `{:ok, text}` or `{:error, why}`."
   def text(args, opts \\ []) do
     folder = opts[:folder] || Path.expand("~/.whittle")
-    File.mkdir_p(folder)
+    if !opts[:folder], do: File.mkdir_p(folder)
+    if File.dir?(folder), do: ran(args, folder), else: {:error, "The folder #{folder} isn't there any more."}
+  end
 
+  defp ran(args, folder) do
     task = Task.async(fn -> exec().(args, folder) end)
 
     case Task.yield(task, @timeout) || Task.shutdown(task, :brutal_kill) do

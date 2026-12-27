@@ -30,7 +30,7 @@ defmodule WhittleAssistant.Feed do
 
     ask =
       [words: "Keep this up to date with one command: #{app["request"]}", whole: true, again: 4, saw: note, follow: follow] ++
-        Keyword.take(opts, [:approve, :ran, :opened])
+        if(app["folder"], do: [folder: app["folder"]], else: []) ++ Keyword.take(opts, [:approve, :ran, :opened])
 
     try do
       with {:ok, said} <- Large.ask(prompt(app, wanted), ask) do
@@ -65,7 +65,7 @@ defmodule WhittleAssistant.Feed do
   @doc "Runs the widget's command again and keeps what it printed: `{:ok, answer}` or why not."
   def refresh(%{"name" => name, "feed" => %{"command" => command} = feed}) do
     Once.run({:feed, name, command}, fn ->
-      with {:ok, data} <- fetch(command) do
+      with {:ok, folder} <- folder(name), {:ok, data} <- fetch(command, folder) do
         answer = answer(feed["tree"], data)
 
         # Changed or removed while it ran: this answer is for what it was.
@@ -75,11 +75,20 @@ defmodule WhittleAssistant.Feed do
     end)
   end
 
-  defp fetch(command) do
-    folder = Path.join(WhittleAssistant.home(), "large")
-    File.mkdir_p!(folder)
-    "/bin/sh" |> Terminal.run(["-c", command], folder) |> parsed()
+  # Where it ran when it was agreed to: its project's folder, or an empty one.
+  defp folder(name) do
+    case Widgets.get(name) do
+      {:ok, %{"folder" => folder}} ->
+        if File.dir?(folder), do: {:ok, folder}, else: {:error, "The folder #{folder} isn't there any more."}
+
+      _ ->
+        folder = Path.join(WhittleAssistant.home(), "large")
+        File.mkdir_p!(folder)
+        {:ok, folder}
+    end
   end
+
+  defp fetch(command, folder), do: "/bin/sh" |> Terminal.run(["-c", command], folder) |> parsed()
 
   defp parsed(%{"exit" => %{"exitCode" => 0}, "output" => output, "truncated" => false}) when byte_size(output) <= @most do
     case JSON.decode(String.trim(output)) do

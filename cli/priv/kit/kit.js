@@ -33,9 +33,10 @@
     return n;
   };
 
+  // rows[0].title is rows.0.title: models write it both ways.
   function get(ctx, path) {
     let v = ctx;
-    for (const part of String(path).split(".")) {
+    for (const part of String(path).replace(/\[(\d+)\]/g, ".$1").split(".")) {
       if (v == null) return undefined;
       v = part === "length" && (Array.isArray(v) || typeof v === "string") ? v.length : v[part];
     }
@@ -84,16 +85,17 @@
   const WAIT = /^(pending|queued|in.progress|waiting|draft|paused|restarting|created|starting)/i;
   const toneOf = (text) => (BAD.test(text) ? "danger" : WAIT.test(text) ? "warning" : GOOD.test(text) ? "success" : "");
 
-  // A percentage, a fraction or a number, as 0..1.
+  // A percentage, a fraction or a number, as 0..1, or null for anything else: nothing known isn't 0%.
   function fraction(v) {
     if (typeof v === "string") {
       const pct = /(-?\d+(?:\.\d+)?)\s*%/.exec(v);
       if (pct) return Math.max(0, Math.min(1, Number(pct[1]) / 100));
-      v = Number(v);
+      v = v.trim() === "" ? NaN : Number(v);
     }
-    if (typeof v !== "number" || isNaN(v)) return 0;
+    if (typeof v !== "number" || isNaN(v)) return null;
     return Math.max(0, Math.min(1, v > 1 ? v / 100 : v));
   }
+  const percent = (f) => (f == null ? "–" : `${Math.round(f * 100)}%`);
 
   // Whittle's rows, with their fields also as row.field.NAME.
   function rowsOf(v) {
@@ -406,13 +408,14 @@
       return n;
     },
     progress(p) {
-      const f = fraction(p.value);
+      const f = fraction(p.value), says = percent(f);
       const n = el("div", `k-progress ${p.tone || ""}`);
       const top = el("div", "k-progress-top");
-      top.append(el("span", null, shown(p.label)), el("span", null, `${Math.round(f * 100)}%`));
+      top.append(el("span", null, shown(p.label)), el("span", null, says));
       const bar = el("div", "k-progress-bar");
       bar.setAttribute("role", "progressbar");
-      bar.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+      if (f == null) bar.setAttribute("aria-valuetext", "not known");
+      else bar.setAttribute("aria-valuenow", String(Math.round(f * 100)));
       bar.setAttribute("aria-valuemin", "0");
       bar.setAttribute("aria-valuemax", "100");
       if (p.label) bar.setAttribute("aria-label", shown(p.label));
@@ -729,12 +732,14 @@
       });
     },
     gauge(p) {
-      const f = fraction(p.value);
+      const f = fraction(p.value), says = percent(f);
       const n = el("div", `k-gauge ${p.tone || ""}`);
-      const svg = draws("svg", { viewBox: "0 0 120 68", role: "img", "aria-label": `${shown(p.label)} ${Math.round(f * 100)}%` });
+      const svg = draws("svg", { viewBox: "0 0 120 68", role: "img", "aria-label": `${shown(p.label)} ${f == null ? "not known" : says}` });
       const arc = "M10 60a50 50 0 0 1 100 0";
-      svg.append(draws("path", { d: arc, class: "back" }), draws("path", { d: arc, class: "fill", pathLength: "100", "stroke-dasharray": `${f * 100} 100` }));
-      n.append(svg, el("p", "k-gauge-value", `${Math.round(f * 100)}%`), el("p", "k-stat-label", shown(p.label)));
+      svg.append(draws("path", { d: arc, class: "back" }));
+      // Its round end would be a dot at 0.
+      if (f) svg.append(draws("path", { d: arc, class: "fill", pathLength: "100", "stroke-dasharray": `${f * 100} 100` }));
+      n.append(svg, el("p", "k-gauge-value", says), el("p", "k-stat-label", shown(p.label)));
       return n;
     },
     steps(p) {
@@ -1110,7 +1115,9 @@
       const items = get(ctx, node.each);
       if (!Array.isArray(items)) return [];
       const as = node.as || "item", index = node.index || "i";
-      return rowsOf(items).flatMap((item, i) => draw(node.children || [], { ...ctx, [as]: item, [index]: i }, watch));
+      // Models are shown "row", and use it when they haven't said what to call one, too.
+      const also = (item) => (node.as || "row" in ctx ? {} : { row: item });
+      return rowsOf(items).flatMap((item, i) => draw(node.children || [], { ...ctx, ...also(item), [as]: item, [index]: i }, watch));
     }
     if (node.if) return draw(truthy(get(ctx, node.if)) ? node.children || [] : node.else || [], ctx, watch);
     const component = C[node.type];

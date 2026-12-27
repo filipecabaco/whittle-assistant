@@ -183,13 +183,15 @@ defmodule WhittleAssistant.Large do
   end
 
   # What's sent. The person's words come last, on their own: Whittle goes by them, and lists the session by them.
+  # It's said where they start: after a page of how to answer, "Remember: …" read as more of that.
   defp said(prompt, opts, state) do
     text = &%{"type" => "text", "text" => &1}
+    before = if opts[:words], do: String.trim_trailing(prompt) <> "\n\nWhat they say now, to answer or act on:", else: prompt
 
     case opts[:files] do
       files when files in [nil, []] ->
         cond do
-          opts[:words] -> [text.(prompt), text.("/large " <> opts[:words])]
+          opts[:words] -> [text.(before), text.("/large " <> opts[:words])]
           String.length(prompt) > @whole -> [text.(prompt), text.("/large Do what's asked above.")]
           true -> [text.("/large " <> prompt)]
         end
@@ -197,15 +199,16 @@ defmodule WhittleAssistant.Large do
       files ->
         # Whittle takes a picture to the right place itself. Anything else is for the large model.
         picture? = state.pictures and Enum.any?(files, &(&1["type"] == "image"))
-        [text.(prompt), text.(if(picture?, do: opts[:words], else: "/large " <> opts[:words])) | files]
+        [text.(before), text.(if(picture?, do: opts[:words], else: "/large " <> opts[:words])) | files]
     end
   end
 
-  # What the commands that worked printed, in the order they ran.
+  # What the model's commands that worked printed, in the order they ran. Whittle reads files
+  # and pages in the same terminal, and those aren't: a file comes as base64.
   defp printed(terminals) do
     terminals
     |> Enum.sort_by(fn {"term-" <> n, _} -> String.to_integer(n) end)
-    |> Enum.flat_map(fn {_, ran} -> if ran["exit"]["exitCode"] == 0, do: [ran["output"]], else: [] end)
+    |> Enum.flat_map(fn {_, ran} -> if ran["asked"] && ran["exit"]["exitCode"] == 0, do: [ran["output"]], else: [] end)
   end
 
   defp send_msg(port, id, method, params) do
@@ -299,9 +302,9 @@ defmodule WhittleAssistant.Large do
     terminal = "term-#{map_size(state.terminals) + 1}"
     ran = Terminal.run(p["command"], p["args"] || [], state.folder, p["outputByteLimit"])
     reply(port, id, %{"terminalId" => terminal})
-    command = List.last(p["args"] || [])
+    command = with ["-c", command] <- p["args"], do: command, else: (_ -> nil)
     if state.saw && command, do: state.saw.(Map.merge(ran, %{"command" => command, "why" => state.risky[command]}))
-    put_in(state.terminals[terminal], ran)
+    put_in(state.terminals[terminal], Map.put(ran, "asked", command != nil))
   end
 
   defp handle(port, %{"id" => id, "method" => "terminal/" <> what, "params" => p}, state) do
@@ -343,7 +346,8 @@ defmodule WhittleAssistant.Large do
 
   # With nobody there to say yes, such as a widget that refreshes itself, Whittle's auto mode isn't for it.
   defp new(folder, opts) do
-    says = Map.merge(%{"effort" => opts[:effort] || ""}, if(opts[:approve], do: %{}, else: %{"auto" => false}))
+    # The app keeps its own chats, so Whittle needn't list these among the person's.
+    says = Map.merge(%{"effort" => opts[:effort] || "", "listed" => false}, if(opts[:approve], do: %{}, else: %{"auto" => false}))
     also = if opts[:folders] in [nil, []], do: %{}, else: %{"additionalDirectories" => opts[:folders]}
     Map.merge(%{"cwd" => folder, "mcpServers" => [], "_meta" => %{"whittle" => says}}, also)
   end

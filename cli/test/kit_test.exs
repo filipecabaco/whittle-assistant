@@ -50,6 +50,14 @@ defmodule WhittleAssistant.KitTest do
     assert Kit.check(view) == :ok
   end
 
+  test "one row can be named by its number, either way models write it" do
+    for path <- ["result.view.rows[0].fields", "result.view.rows.0.fields", "result.view.rows[0]"],
+        do: assert(:ok = Kit.check([%{"each" => path, "children" => []}, @result]))
+
+    for path <- ["rows[x]", "rows[0", "[0].title", "rows[0]title"],
+        do: assert({:error, _} = Kit.check([%{"each" => path, "children" => []}, @result]))
+  end
+
   test "it says what's wrong, and where" do
     assert {:error, "view[0]: there's no component called \"marquee\"" <> _} = Kit.check([%{"type" => "marquee"}, @result])
     assert {:error, "view[0] (card) has no prop onclick" <> _} = Kit.check([%{"type" => "card", "props" => %{"onclick" => "x"}}, @result])

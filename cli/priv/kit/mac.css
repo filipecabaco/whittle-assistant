@@ -266,7 +266,7 @@
 .mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) > .k-icon-button { position: absolute; right: 26px; }
 .mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-badge { display: none; }
 .mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-meta { transition: opacity .15s ease-out; }
-.mac .a-widget:is(:hover, :focus-within, .a-menu-open) .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-meta { opacity: 0; }
+.mac .a-widget:is(:hover, :focus-within, .a-menu-open) .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) .k-meta, .mac .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button:disabled) .k-meta { opacity: 0; }
 .mac .a-editing .a-widget-body > .k-stack.row:first-child:has(> .k-icon-button) { display: none; }
 .mac .a-widget .a-more-button { position: absolute; top: 12px; right: 10px; }
 .mac .a-widget :is(.a-more-button, .a-widget-body > .k-stack.row:first-child > .k-icon-button) { opacity: 0; transition: opacity .15s ease-out; }

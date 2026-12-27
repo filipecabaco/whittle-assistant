@@ -354,7 +354,7 @@ defmodule WhittleAssistant.ChatsTest do
       #!/bin/sh
       read -r _ || exit; echo "{\\"id\\":1,\\"result\\":{\\"agentCapabilities\\":{\\"promptCapabilities\\":{\\"image\\":$(cat #{home}/image)}}}}"
       read -r _ || exit; echo '{"id":2,"result":{"sessionId":"s"}}'
-      read -r line || exit; echo "$line" > #{home}/said
+      read -r line || exit; printf "%s\\n" "$line" > #{home}/said
       echo '{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}}}'
       echo '{"id":3,"result":{}}'
       """)
@@ -373,13 +373,13 @@ defmodule WhittleAssistant.ChatsTest do
         File.write!(Path.join(home, "image"), takes)
         assert {:ok, "ok"} = Large.ask("how to answer", files: Files.blocks(files), words: "read it")
 
-        assert %{"params" => %{"prompt" => [%{"text" => "how to answer"}, %{"text" => ^words}, %{"type" => _}]}} =
+        assert %{"params" => %{"prompt" => [%{"text" => "how to answer\n\nWhat they say now" <> _}, %{"text" => ^words}, %{"type" => _}]}} =
                  JSON.decode!(File.read!(Path.join(home, "said")))
       end
 
       assert {:ok, "ok"} = Large.ask("how to answer", words: "why?")
 
-      assert %{"params" => %{"prompt" => [%{"text" => "how to answer"}, %{"text" => "/large why?"}]}} =
+      assert %{"params" => %{"prompt" => [%{"text" => "how to answer\n\nWhat they say now" <> _}, %{"text" => "/large why?"}]}} =
                JSON.decode!(File.read!(Path.join(home, "said")))
 
       # Whittle reads only so much of what's asked, so a long prompt goes before it, whole.

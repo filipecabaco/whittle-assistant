@@ -39,8 +39,10 @@
     <nav aria-label="Sections">
       <a href="#panels">Panels</a>
       <a href="#chat">Chat</a>
+      <a href="#projects">Projects</a>
+      <a href="#scheduled">Scheduled</a>
       <a href="#widgets">Widgets</a>
-      <a href="#whittle">Whittle</a>
+      <a href="#whittle">Settings</a>
       <a href="#app">Mac app</a>
       <a href="#raycast">Raycast</a>
       <a href="#interfaces">Interfaces</a>
@@ -75,9 +77,9 @@ whittle-assistant open</pre>
     <section class="band tint shot-band" aria-label="What it looks like">
       <div class="wrap">
         <figure class="shot">
-          <img class="for-light" src="assets/shots/panel-light.webp" width="2000" height="988" alt="Whittle Assistant's My Machine panel: a sidebar with three chats, three panels and Whittle's own parts, and five widgets: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
-          <img class="for-dark" src="assets/shots/panel-dark.webp" width="2000" height="988" alt="The same My Machine panel in dark: CPU, memory and swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
-          <figcaption>A panel in the Mac app. The mac and timezone models answer its widgets, every 30 seconds.</figcaption>
+          <img class="for-light" src="assets/shots/panel-light.webp" width="2000" height="988" alt="Whittle Assistant's My Machine panel: a sidebar with a project, two chats and three panels, and five widgets: CPU and memory as gauges, with swap; the battery as a gauge; free disk space; the last restart; and the time in Tokyo and Lisbon.">
+          <img class="for-dark" src="assets/shots/panel-dark.webp" width="2000" height="988" alt="The same My Machine panel in dark.">
+          <figcaption>A panel in the Mac app. The mac and timezone models answer its widgets, and Glimmer, a large model on the same Mac, designed them when asked for "a gauge for each percentage, and swap as a big number" and the like. Clocks keep time by themselves.</figcaption>
         </figure>
       </div>
     </section>
@@ -118,8 +120,8 @@ whittle-assistant widget position containers first</pre>
           <h2>A chat that answers with widgets.</h2>
           <p>Each chat is in the sidebar, the last used first. Each message goes to the model Whittle would send it to, and the answer is drawn with the same components as a widget, so you see what it would look like on a panel before you pin it.</p>
           <figure class="shot small">
-            <img class="for-light" src="assets/shots/chat-light.webp" width="2000" height="988" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked what an attached picture is for, the large model answers.">
-            <img class="for-dark" src="assets/shots/chat-dark.webp" width="2000" height="988" loading="lazy" alt="The same chat in dark: the timezone model answers with three stats, and the large model says what an attached picture is for.">
+            <img class="for-light" src="assets/shots/chat-light.webp" width="2000" height="988" loading="lazy" alt="The chat: asked for the time in Tokyo and Lisbon, the timezone model answers with three stats and a Pin to My Machine button. Asked what the window in an attached picture is asking, the large model says it's whether to allow deleting a folder.">
+            <img class="for-dark" src="assets/shots/chat-dark.webp" width="2000" height="988" loading="lazy" alt="The same chat in dark.">
           </figure>
         </div>
         <ol class="rules">
@@ -137,13 +139,73 @@ whittle-assistant widget position containers first</pre>
           </li>
           <li>
             <h3>The large model answers the rest</h3>
-            <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It can use the small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. Its answer may hold a table or stats, checked to hold nothing that runs before it's drawn.</p>
+            <p>When no small model takes a message, Whittle's large model answers, through <code>whittle acp</code>. It can use the small models and run commands. It goes ahead, but for what could lose something, such as deleting a file: that shows in the chat first, with Allow once and Don't allow. Turn auto mode off in Settings and it asks before anything that changes something or goes online. Its answer may hold a table or stats, checked to hold nothing that runs before it's drawn.</p>
           </li>
           <li>
             <h3>Many chats, and files in them</h3>
             <p>Ask in one while another is still being answered. Drop a picture, a PDF or a text file on a chat to ask about it. Chats and files stay on this Mac, readable only by you, until you delete them.</p>
           </li>
         </ol>
+      </div>
+    </section>
+
+    <section id="projects" class="band">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Projects that remember.</h2>
+          <p>A project keeps a brief you write, its folders, and its chats and panels. Its chats start with the brief and what's remembered, so you don't explain it again.</p>
+        </div>
+        <ol class="rules">
+          <li>
+            <h3>It works in your folder</h3>
+            <p>Commands run in the project's folder, and the large model reads its files to answer.</p>
+          </li>
+          <li>
+            <h3>It saves what it settles</h3>
+            <p>A decision or a fact later chats will need goes to the memory every agent on this Mac shares. The chat shows what was saved, with Undo, and the project's page lists it all.</p>
+          </li>
+          <li>
+            <h3>There's a limit, and it says so</h3>
+            <p>The brief and memories it's given fit in 6,000 characters, the newest first. What was left out is said.</p>
+          </li>
+        </ol>
+      </div>
+      <div class="wrap">
+        <figure class="shot wide">
+          <img class="for-light" src="assets/shots/project-light.webp" width="2000" height="988" loading="lazy" alt="A chat in a project called Whittle. Asked where Whittle decides which model takes a request, the large model names lib/whittle/coordinator.ex and lib/whittle/decide.ex. Told to remember that every push to main is a release, it saves that, with an Undo button.">
+          <img class="for-dark" src="assets/shots/project-dark.webp" width="2000" height="988" loading="lazy" alt="The same project chat in dark.">
+          <figcaption>A chat in a project whose folder is Whittle's own code. Glimmer read the files on this Mac, then saved what it was told.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="scheduled" class="band tint">
+      <div class="wrap split">
+        <div class="head">
+          <h2>Do it later, or every week.</h2>
+          <p>Type "remind me to stretch every day at 15:00" in the chat, or press New job. You see what a job will do and its next three times before it's set.</p>
+        </div>
+        <ol class="rules">
+          <li>
+            <h3>A small model or the large one</h3>
+            <p>"open issues in elixir-lang/elixir" goes to a small model. "What's new in the latest SQLite release?" goes to the large one, which looks online.</p>
+          </li>
+          <li>
+            <h3>A job only looks</h3>
+            <p>It changes nothing. One for the large model reads a single folder or looks online, never both.</p>
+          </li>
+          <li>
+            <h3>What it said is kept</h3>
+            <p>The page has a job's latest 50 runs, and all each one said. The Mac app tells you when one's done.</p>
+          </li>
+        </ol>
+      </div>
+      <div class="wrap">
+        <figure class="shot wide">
+          <img class="for-light" src="assets/shots/scheduled-light.webp" width="2000" height="988" loading="lazy" alt="The Scheduled page with four jobs: open issues in elixir-lang/elixir every weekday, what's new in SQLite every Monday, a reminder to stretch every day, and this week's commits every Friday. Under them, the three that have run.">
+          <img class="for-dark" src="assets/shots/scheduled-dark.webp" width="2000" height="988" loading="lazy" alt="The same page in dark.">
+          <figcaption>Four jobs, with when each is next and how it last went.</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -180,19 +242,19 @@ whittle-assistant widget list</pre>
       </div>
       <div class="wrap">
         <figure class="shot wide">
-          <img class="for-light" src="assets/shots/widgets-light.webp" width="2000" height="1112" loading="lazy" alt="A panel called Whittle with three widgets: the latest CI runs in whittle as a table, with a search field, a Hide passed switch and a Branch menu; the time in Tokyo, Lisbon, New York and Sydney in big numbers; and this week's commits as a timeline, with a switch between this week and this month.">
-          <img class="for-dark" src="assets/shots/widgets-dark.webp" width="2000" height="1112" loading="lazy" alt="The same three widgets in dark: CI runs with filters, four clocks, and a timeline of commits.">
-          <figcaption>Three widgets designed by Glimmer, a large model running on a Mac, from answers the github and timezone models gave. It was asked "let me hide the ones that passed, and pick the branch", "show each city as a big number with its day under it, two to a row", and "make it a timeline, and let me switch between this week and this month, asking github again each time".</figcaption>
+          <img class="for-light" src="assets/shots/widgets-light.webp" width="2000" height="1225" loading="lazy" alt="A panel called Whittle with three widgets: the latest CI runs in whittle as a table, with a search field, a Hide passed switch and a Branch menu; the merged pull requests, each linked, with when it was merged; and this week's commits as a timeline.">
+          <img class="for-dark" src="assets/shots/widgets-dark.webp" width="2000" height="1225" loading="lazy" alt="The same three widgets in dark.">
+          <figcaption>Three widgets designed by Glimmer, a large model running on a Mac, from answers the github model gave. It was asked "let me hide the ones that passed, and pick the branch", "a list with only the title, linked, and when it was merged, with a search box", and "make it a timeline".</figcaption>
         </figure>
         <figure class="shot strip">
-          <img class="for-light" src="assets/shots/filter-light.webp" width="2000" height="356" loading="lazy" alt="The CI runs widget with sesion typed in its search field and Hide passed on: 2 of 15 runs are left, both failures.">
-          <img class="for-dark" src="assets/shots/filter-dark.webp" width="2000" height="356" loading="lazy" alt="The same widget in dark, with 2 of its 15 runs left.">
-          <figcaption>The first one in use. "sesion" finds "session", and the runs that passed are hidden.</figcaption>
+          <img class="for-light" src="assets/shots/filter-light.webp" width="2000" height="510" loading="lazy" alt="The CI runs widget with keychan typed in its search field: 4 of 15 runs are left, all with Keychain in their title.">
+          <img class="for-dark" src="assets/shots/filter-dark.webp" width="2000" height="510" loading="lazy" alt="The same widget in dark, with 4 of its 15 runs left.">
+          <figcaption>The first one in use. "keychan" finds "Keychain".</figcaption>
         </figure>
         <figure class="shot wide">
-          <img class="for-light" src="assets/shots/demo-light.webp" width="2000" height="1900" loading="lazy" alt="A panel called Demo with four widgets: a card for each of Lisbon, Tokyo, New York and Sydney with its day and time; the latest CI runs in whittle, with a choice between runs, merged pull requests and releases; the open issues in elixir-lang/elixir with a search field; and whittle-assistant's CI runs as a bar chart, 13 passed and 2 failed, with the runs under it.">
-          <img class="for-dark" src="assets/shots/demo-dark.webp" width="2000" height="1900" loading="lazy" alt="The same four widgets in dark: city times, CI runs with a three-way choice, open issues, and a chart of passed and failed runs.">
-          <figcaption>Four more by Glimmer. It was asked for "a card for each city with the time in big type", "let me switch between the latest CI runs, the merged pull requests and the releases of filipecabaco/whittle", "show only the title, linked, and when it was last updated, with a search box", and "show how many passed and how many failed as a chart, with the latest few under it". The city times took a second try, asked another way.</figcaption>
+          <img class="for-light" src="assets/shots/demo-light.webp" width="2000" height="1788" loading="lazy" alt="A panel called Demo with four widgets: the time in Lisbon, Tokyo, New York and Sydney; the latest CI runs in whittle, with a choice between runs, merged pull requests and releases; the open issues in elixir-lang/elixir with a search field; and whittle's CI runs as a bar chart, 13 passed and the rest failed, with the runs under it.">
+          <img class="for-dark" src="assets/shots/demo-dark.webp" width="2000" height="1788" loading="lazy" alt="The same four widgets in dark.">
+          <figcaption>Four more by Glimmer. It was asked for "only a clock for each city, side by side, nothing else", "let me switch between the latest CI runs, the merged pull requests and the releases of filipecabaco/whittle", "show only the title, linked, and when it was last updated, with a search box", and "show how many passed and how many failed as a chart, with the latest few under it". The clocks took a second try, asked another way.</figcaption>
         </figure>
       </div>
     </section>
@@ -200,8 +262,8 @@ whittle-assistant widget list</pre>
     <section id="whittle" class="band tint">
       <div class="wrap split">
         <div class="head">
-          <h2>Look after Whittle.</h2>
-          <p>The sidebar's Whittle part shows what Whittle has on this Mac and how it's doing. Each change shows what it will do and the command it runs, and waits for your yes. Downloads and teaching stay in the terminal: the page gives you the command.</p>
+          <h2>Settings, and looking after Whittle.</h2>
+          <p>The small icon at the bottom of the sidebar opens Settings, with a tab for each part of Whittle: what it has on this Mac and how it's doing. Each change shows what it will do and the command it runs, and waits for your yes. Downloads and teaching stay in the terminal: the page gives you the command.</p>
         </div>
         <ol class="rules">
           <li>
@@ -217,8 +279,12 @@ whittle-assistant widget list</pre>
             <p>What agents on this Mac remember, by day, and the requests no model was right for. Forget any of them.</p>
           </li>
           <li>
-            <h3>Settings</h3>
-            <p>The theme, Whittle's own settings, and the commands you've always allowed.</p>
+            <h3>Tokens</h3>
+            <p>Save a token once, and say which programs and sites it's for. It stays in your Keychain. The large model uses it by name and never sees it, and it's hidden in what a command prints.</p>
+          </li>
+          <li>
+            <h3>General and Commands</h3>
+            <p>The theme, Whittle's own settings, auto mode, and the commands you've always allowed.</p>
           </li>
         </ol>
       </div>
@@ -227,6 +293,11 @@ whittle-assistant widget list</pre>
           <img class="for-light" src="assets/shots/time-light.webp" width="2000" height="988" loading="lazy" alt="Where the time went, for one session of 2 minutes: 11 model calls, 6 tool calls and 3 agents, each a bar against time. The agents take 30, 34 and 49 seconds one after another, then Glimmer puts their answers together in 16.">
           <img class="for-dark" src="assets/shots/time-dark.webp" width="2000" height="988" loading="lazy" alt="The same session in dark: three agents, one after another, take most of its 2 minutes.">
           <figcaption>Where one session's time went. The three agents took most of its 2 minutes. Open one to see its own model calls and tools.</figcaption>
+        </figure>
+        <figure class="shot wide">
+          <img class="for-light" src="assets/shots/tokens-light.webp" width="2000" height="988" loading="lazy" alt="Settings, on its Tokens tab. Two tokens by name: GITHUB_TOKEN, given to gh and sent to api.github.com, and SHIPYARD_TOKEN, sent to api.shipyard.example. Each can be changed or removed.">
+          <img class="for-dark" src="assets/shots/tokens-dark.webp" width="2000" height="988" loading="lazy" alt="The same tab in dark.">
+          <figcaption>Two made-up tokens. The page shows a token's name and what it's for, never the token.</figcaption>
         </figure>
       </div>
     </section>
@@ -315,7 +386,7 @@ whittle-assistant widget list</pre>
           <article class="item">
             <div class="item-name"><h3>ACP</h3><p>For the large model</p></div>
             <div class="item-body">
-              <p><code>whittle acp</code>, started for each question and stopped when it's answered. A prompt that starts with <code>/large</code> goes to the large model. Its session opens in an empty folder, with a terminal lent by the assistant. Whittle asks before a command changes something or goes online, and the assistant puts that to you, or runs it if you've always allowed it.</p>
+              <p><code>whittle acp</code>, started for each question and stopped when it's answered. A prompt that starts with <code>/large</code> goes to the large model. Its session opens in an empty folder, with a terminal lent by the assistant. When Whittle asks before a command, the assistant puts that to you, or runs it if you've always allowed it.</p>
             </div>
           </article>
         </div>

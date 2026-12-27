@@ -264,7 +264,7 @@ The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, 
 
 ## The website
 
-`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast command it describes is read from `raycast/package.json`. `docs/` isn't committed. The pictures in `site/assets/shots/` are the Mac app's own window, in light and dark (`widgets`, `filter` and `demo` are its page, with widgets a large model on a Mac designed), and an answer as `raycast/widget.js` draws it. `site/og-card.html` says how to make the social card. The site shares Whittle's design (Whittle's `DESIGN.md`).
+`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast command it describes is read from `raycast/package.json`. `docs/` isn't committed. The pictures in `site/assets/shots/` are the Mac app's own window, in light and dark (`widgets`, `filter` and `demo` are its page, with widgets a large model on a Mac designed; the tokens in `tokens` are made up), and an answer as `raycast/widget.js` draws it. `site/og-card.html` says how to make the social card. The site shares Whittle's design (Whittle's `DESIGN.md`).
 
 ## CI
 

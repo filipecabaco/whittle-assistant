@@ -1747,7 +1747,7 @@
         ran.append(el("summary", "k-meta"));
         cards.push(ran);
       }
-      ran.append(el("p", "a-ran-title", step.command ? "Ran" : step.title), el("pre", "k-code", step.command || step.detail || ""));
+      ran.append(el("p", "a-ran-title", step.command ? (step.secrets ? `Ran with ${step.secrets.join(" and ")}` : "Ran") : step.title), el("pre", "k-code", step.command || step.detail || ""));
       const n = ran.querySelectorAll("pre").length;
       ran.firstChild.textContent = `Auto mode did ${n} ${n === 1 ? "thing" : "things"} without asking`;
     }
@@ -1784,7 +1784,8 @@
     card.append(el("h3", "k-card-title", ask.command && !ask.every ? "Run this?" : ask.title));
     if (ask.command) card.append(el("pre", "k-code", ask.command));
     else if (ask.detail) card.append(el("pre", "k-code", ask.detail));
-    if (ask.why) card.append(el("p", "k-meta", `Auto mode asks first: ${ask.why}.`));
+    if (ask.command && ask.secrets) card.append(el("p", "k-meta", `With ${ask.secrets.join(" and ")}, from your Keychain.`));
+    if (ask.why) card.append(el("p", "k-meta", `${ask.secrets ? "Whittle" : "Auto mode"} asks first: ${ask.why}.`));
     return card;
   }
 
@@ -1804,7 +1805,7 @@
     };
     bar.append(button(ask.every ? "Allow" : "Allow once", "", answer("once")));
     // What could lose something is asked about each time. A widget's command is allowed for that widget.
-    if (!ask.why && !ask.every) bar.append(button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
+    if (!ask.why && !ask.every) bar.append(button(ask.secrets ? `Always allow with ${ask.secrets.join(" and ")}` : ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
     bar.append(button("Don't allow", "ghost", answer("no")));
     card.append(bar);
     return card;

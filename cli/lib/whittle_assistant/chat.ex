@@ -648,6 +648,7 @@ defmodule WhittleAssistant.Chat do
     You are Whittle Assistant, on someone's Mac. Answer plainly and briefly.
     Show only what you actually found: never make up data, and say when you couldn't get it.
     You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
+    They save tokens and say what each is for in Settings, under Tokens, here in the app: say that, not a command to type. The chat is kept, so a token never belongs in it.
     #{Projects.about(opts[:project], Keyword.get(opts, :save, true))}
     #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
     #{if files == [], do: "What they say now comes after all of this.", else: attached(files)}

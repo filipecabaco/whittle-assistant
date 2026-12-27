@@ -15,7 +15,7 @@ defmodule WhittleAssistant.Projects do
   @most_brief 8_000
   # How much of what's remembered a chat starts with. The model can search the rest.
   @most_memory 6_000
-  @saving "When this settles a decision, finishes something or turns up a fact later chats will need, save it with memory_save before you answer, one thing at a time, so it makes sense on its own. Don't save what's here already, or what only matters to this question. When something here is out of date, save it again with its id."
+  @saving "When this settles a decision, finishes something or turns up a fact later chats will need, save it with memory_save before you answer, one thing at a time, so it makes sense on its own. Don't save what's here already, what only matters to this question, or a token or password: name it instead, such as GITHUB_TOKEN. When something here is out of date, save it again with its id."
 
   defp file, do: Path.join(WhittleAssistant.home(), "projects.json")
 
@@ -131,7 +131,7 @@ defmodule WhittleAssistant.Projects do
       nil ->
         if save,
           do:
-            "If they tell you something later chats will need, such as a decision or how they like things done, save it with memory_save before you answer.",
+            "If they tell you something later chats will need, such as a decision or how they like things done, save it with memory_save before you answer. Never save a token or password.",
           else: ""
 
       project ->

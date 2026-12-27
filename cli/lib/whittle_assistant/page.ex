@@ -141,6 +141,7 @@ defmodule WhittleAssistant.Page do
   @settings [
     settings: "General",
     commands: "Commands",
+    tokens: "Tokens",
     overview: "Overview",
     models: "Models",
     large: "Large models",
@@ -150,7 +151,7 @@ defmodule WhittleAssistant.Page do
 
   @doc """
   Settings: how it looks, Whittle's own, what the large model may run without
-  asking, and looking after Whittle: its health, models, memory and what it
+  asking, the tokens it may use, and looking after Whittle: its health, models, memory and what it
   missed. In the Mac app's menu bar it opens a window of its own (`window:
   true`), without the rail. `/whittle` is the same page, open on Overview.
   """

@@ -566,7 +566,79 @@
     ];
   }
 
-  const DRAW = { overview, models, large, settings, missed, memory, commands };
+  // ---- Tokens: what commands may use, by name ----
+
+  const said = (t) => [t.programs.length && `Given to ${t.programs.join(", ")}`, t.sites.length && `sent to ${t.sites.join(", ")}`].filter(Boolean).join(", ").replace(/^s/, "S");
+
+  function tokens({ tokens }) {
+    if (tokens.error) return [bad(tokens)];
+    return [
+      text("p", "w-muted", "Save a token once and the large model's commands can use it by name. It stays in your Keychain: no model sees it, and it's hidden in what a command prints and in what's remembered. For anything but the programs and sites you name, Whittle asks first."),
+      card("Tokens", list(tokens.map((t) => row(
+        node("div", "", text("strong", "", t.name), text("p", "w-muted", t.locked ? "The Keychain won't give it. Is it locked?" : said(t))),
+        t.locked ? null : button("Change…", "outline", () => tokenForm(t), `Change ${t.name}`),
+        button("Remove", "ghost", (e) => ask({ do: "remove_token", name: t.name }, e.target), `Remove ${t.name}`))), "Nothing yet. Never paste a token in the chat: a chat is kept."),
+        button("Add a token…", "outline", () => tokenForm())),
+    ];
+  }
+
+  function tokenForm(had) {
+    const dialog = $("w-ask");
+    const title = text("h2", "w-dialog-title", had ? `Change ${had.name}` : "Add a token");
+    title.id = "w-ask-title";
+    const input = (value, placeholder, type = "text") => {
+      const i = el("input", "k-input");
+      Object.assign(i, { type, value: value || "", placeholder: placeholder || "", spellcheck: false, autocomplete: "off" });
+      i.setAttribute("autocapitalize", "off");
+      return i;
+    };
+    const field = (label, i, help) => node("label", "p-field", text("span", "w-muted", label), i, help && text("span", "w-muted", help));
+    const name = input("", "GITHUB_TOKEN");
+    // Programs look for it in capitals, so it's typed that way.
+    name.oninput = () => { const at = name.selectionStart; name.value = name.value.toUpperCase().replace(/[\s-]/g, "_"); name.setSelectionRange(at, at); };
+    const value = input("", had ? "Leave empty to keep the one there" : "", "password");
+    // So a password manager doesn't offer to keep it, or fill one in.
+    value.autocomplete = "new-password";
+    const programs = input(had?.programs.join(" "), "gh");
+    const sites = input(had?.sites.join(" "), "api.github.com");
+    const header = input("", "Authorization");
+    const problem = text("p", "w-failed", "");
+    problem.setAttribute("role", "alert");
+    problem.hidden = true;
+    const shut = () => { value.value = ""; dialog.close(); };
+    const cancel = button("Cancel", "outline", shut);
+    const save = node("button", "k-button", document.createTextNode("Save"));
+    const form = node("form", "p-form",
+      had ? null : field("Name", name, "The name its program looks for."),
+      field(had ? "New token" : "Token", value),
+      field("Programs it can be given to", programs, "As you'd type them, with spaces between."),
+      field("Sites it can be sent to", sites),
+      had ? null : node("details", "", text("summary", "", "The site wants another header"), field("Header", header, "Without one, it's sent as Authorization: Bearer.")),
+      problem, node("div", "w-buttons", cancel, save));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      problem.hidden = true;
+      if (!had && !value.value) { problem.textContent = "Paste the token."; problem.hidden = false; value.focus(); return; }
+      save.disabled = cancel.disabled = true;
+      try {
+        const done = await api("POST", "/api/tokens", { name: had?.name || name.value, value: value.value, programs: programs.value, sites: sites.value, header: header.value });
+        shut();
+        await show("tokens");
+        note(done.said || "Saved.");
+      } catch (error) {
+        problem.textContent = error.message;
+        problem.hidden = false;
+      } finally {
+        save.disabled = cancel.disabled = false;
+      }
+    };
+    dialog.addEventListener("close", () => { value.value = ""; }, { once: true });
+    dialog.replaceChildren(title, form);
+    dialog.showModal();
+    (had ? programs : name).focus();
+  }
+
+  const DRAW = { overview, models, large, settings, missed, memory, commands, tokens };
 
   async function show(to) {
     const mine = ++turn;

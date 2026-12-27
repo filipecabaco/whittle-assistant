@@ -25,7 +25,8 @@ defmodule WhittleAssistant.Manage do
     "large" => [large: ["large", "--json"]],
     "settings" => [settings: ["settings", "--rows", "--json"]],
     "missed" => [retro: ["retro", "--json"], rules: ["rules", "--json"]],
-    "memory" => [memory: ["memory", "--json"]]
+    "memory" => [memory: ["memory", "--json"]],
+    "tokens" => [tokens: ["secret", "--json"]]
   }
 
   @doc """
@@ -123,6 +124,57 @@ defmodule WhittleAssistant.Manage do
   end
 
   def act(_), do: {:error, "Nothing was changed: it wasn't agreed to."}
+
+  @doc """
+  Saves a token the person typed on the page, or changes what one's for, once
+  they've pressed Save: `%{"name", "value", "programs", "sites", "header"}`, with
+  no value to keep the one there is. The value goes to Whittle on its input and
+  is kept nowhere here.
+  """
+  def token(%{"name" => name} = params) when is_binary(name) do
+    value = String.trim(to_string(params["value"]))
+    header = String.trim(to_string(params["header"]))
+
+    with true <-
+           name =~ ~r/\A[A-Z][A-Z0-9_]{1,63}\z/ ||
+             {:error, "Name it in capitals, such as GITHUB_TOKEN: programs look for it under that name."},
+         {:ok, programs} <- parts(params["programs"], ~r/\A[a-z0-9][a-z0-9._+-]{0,63}\z/, "program", "gh"),
+         {:ok, sites} <- parts(params["sites"], ~r<\A[a-z0-9][a-z0-9.-]{0,252}\z>, "site", "api.github.com"),
+         true <- (programs != [] or sites != []) || {:error, "Say which programs or sites it's for."},
+         true <- (header == "" or header =~ ~r/\A[A-Za-z][A-Za-z0-9-]{0,60}\z/) || {:error, "A header's name is such as X-Api-Key."},
+         for_what = Enum.flat_map(programs, &["--program", &1]) ++ Enum.flat_map(sites, &["--site", &1]),
+         {:ok, out} <- save(name, value, for_what, header) do
+      {:ok, %{"said" => String.trim(out)}}
+    else
+      {:error, why} -> {:error, if(older?(why), do: @update, else: why)}
+    end
+  end
+
+  def token(_), do: {:error, "Give it a name, such as GITHUB_TOKEN."}
+
+  defp save(name, "", for_what, _), do: Whittle.text(["secret", "allow", name, "--only", "--yes" | for_what])
+
+  defp save(name, value, for_what, header) do
+    # One line, so nothing after it is taken for something else.
+    if value =~ ~r/\A[!-~]{8,1000}\z/,
+      do: Whittle.given(["secret", "add", name, "--stdin"] ++ for_what ++ if(header != "", do: ["--header", header], else: []), value),
+      else: {:error, "A token is one line of 8 to 1000 characters, with no spaces."}
+  end
+
+  # What's typed, split at spaces and commas.
+  defp parts(typed, good, kind, example) do
+    parts =
+      typed
+      |> to_string()
+      |> String.downcase()
+      |> String.split(~r/[\s,]+/, trim: true)
+      |> Enum.map(&String.replace(&1, ~r"\Ahttps://|/.*\z", ""))
+
+    case Enum.find(parts, &(not (&1 =~ good))) do
+      nil -> {:ok, Enum.uniq(parts)}
+      bad -> {:error, "#{String.slice(bad, 0, 40)} isn't a #{kind}'s name, such as #{example}."}
+    end
+  end
 
   defp step(title, says, args, more \\ []) do
     command = "whittle " <> Enum.map_join(args, " ", &quoted/1)
@@ -266,6 +318,18 @@ defmodule WhittleAssistant.Manage do
       step("Forget memory #{id}?", "Every agent on this Mac shares it, and it can't be brought back.", ["memory", "forget", to_string(id)],
         danger: true
       )
+
+  defp planned("remove_token", %{"name" => name}) when is_binary(name) do
+    if name =~ ~r/\A[A-Z][A-Z0-9_]{1,63}\z/,
+      do:
+        step(
+          "Remove #{name}?",
+          "It's taken out of your Keychain, and commands can't use it any more. It still works where it was made, until you revoke it there.",
+          ["secret", "remove", name],
+          danger: true
+        ),
+      else: {:error, "That isn't a token's name."}
+  end
 
   defp planned(_, _), do: {:error, "That isn't something the page can do."}
 

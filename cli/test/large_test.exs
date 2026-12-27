@@ -58,6 +58,26 @@ defmodule WhittleAssistant.LargeTest do
     assert picked(Large.permission(risky.("rm -r build src"), @options, fn %{"why" => "it deletes files"} -> :once end)) == "allow_once"
   end
 
+  test "a command that's allowed isn't allowed a token" do
+    with_token = fn command, more -> Map.put(run(command), "_meta", %{"whittle" => Map.merge(%{"secrets" => ["GITHUB_TOKEN"]}, more)}) end
+    for command <- ["gh", "env"], do: Allow.add(command)
+    outside = %{"why" => "GITHUB_TOKEN isn't for env"}
+
+    assert picked(Large.permission(with_token.("gh pr list", %{}), @options, nil)) == "reject_once"
+    assert picked(Large.permission(with_token.("env", outside), @options, nil)) == "reject_once"
+
+    # Outside what it's for, nothing is remembered, whatever's answered.
+    ask = fn %{"secrets" => ["GITHUB_TOKEN"], "why" => _} -> :always end
+    assert picked(Large.permission(with_token.("env", outside), @options, ask)) == "allow_once"
+    assert Allow.list() == ["gh", "env"]
+
+    # For what it's for, a yes for good is for the token, by Whittle's name for that.
+    assert picked(Large.permission(with_token.("gh pr list", %{}), @options, fn _ -> :always end)) == "allow_once"
+    assert Allow.list() == ["gh", "env", "Always allow x here"]
+    assert picked(Large.permission(with_token.("gh issue list", %{}), @options, nil)) == "allow_once"
+    assert picked(Large.permission(with_token.("env", outside), @options, nil)) == "reject_once"
+  end
+
   test "what isn't a command is remembered by Whittle's name for it, and a question is left" do
     fetch = %{"kind" => "fetch", "title" => "Fetch example.com"}
     assert picked(Large.permission(fetch, @options, fn _ -> :always end)) == "allow_once"

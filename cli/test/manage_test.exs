@@ -80,8 +80,65 @@ defmodule WhittleAssistant.ManageTest do
     refute Page.assistant(board, "key") =~ ~s(href="/whittle)
 
     for page <- [Page.settings(board, "key"), Page.settings(board, "key", window: true)],
-        tab <- ~w(settings commands overview models large memory missed),
+        tab <- ~w(settings commands tokens overview models large memory missed),
         do: assert(page =~ ~s(data-tab="#{tab}"), tab)
+  end
+
+  describe "tokens" do
+    @value "made-up/Value+0123456789"
+
+    setup do
+      test = self()
+
+      Application.put_env(:whittle_assistant, :given, fn args, line ->
+        send(test, {:given, args, line})
+        {"GITHUB_TOKEN is saved in your Keychain, to be given to gh.\n", 0}
+      end)
+
+      on_exit(fn -> Application.delete_env(:whittle_assistant, :given) end)
+    end
+
+    test "one's saved on Whittle's input, and is in no argument and nothing kept" do
+      typed = %{"name" => "GITHUB_TOKEN", "value" => " #{@value}\n", "programs" => "gh, GLAB", "sites" => "https://api.github.com/user"}
+      assert {:ok, %{"said" => said}} = Manage.token(typed)
+      refute said =~ @value
+      assert_received {:given, args, @value}
+      assert args == ~w(secret add GITHUB_TOKEN --stdin --program gh --program glab --site api.github.com)
+      assert calls() == []
+      home = System.get_env("WHITTLE_ASSISTANT_HOME")
+      for file <- Path.wildcard(home <> "/**/*"), File.regular?(file), do: refute(File.read!(file) =~ @value)
+    end
+
+    test "with no token typed, only what it's for changes" do
+      assert {:ok, _} = Manage.token(%{"name" => "GITHUB_TOKEN", "value" => "", "programs" => "gh", "sites" => ""})
+      assert calls() == [~w(secret allow GITHUB_TOKEN --only --yes --program gh)]
+      refute_received {:given, _, _}
+    end
+
+    test "nothing typed can be an option, or a second line" do
+      good = %{"name" => "GITHUB_TOKEN", "value" => @value, "programs" => "gh", "sites" => ""}
+
+      for bad <- [
+            %{"name" => "--yes"},
+            %{"name" => "gh"},
+            %{"name" => nil},
+            %{"programs" => "--stdin"},
+            %{"programs" => "", "sites" => ""},
+            %{"sites" => "-x"},
+            %{"value" => "one\ntwo-more-words"},
+            %{"value" => "short"},
+            %{"header" => "A: b"}
+          ],
+          do: assert({:error, _} = Manage.token(Map.merge(good, bad)), inspect(bad))
+
+      refute_received {:given, _, _}
+      assert {:error, _} = Manage.plan(%{"do" => "remove_token", "name" => "--all"})
+
+      assert {:ok, %{"danger" => true, "command" => "whittle secret remove GITHUB_TOKEN"}} =
+               Manage.plan(%{"do" => "remove_token", "name" => "GITHUB_TOKEN"})
+
+      assert calls() == []
+    end
   end
 
   test "a section reads Whittle's commands, and an older Whittle is said for the parts it lacks" do

@@ -101,11 +101,19 @@ The assistant asks it only when a message says panel, dashboard or widget, or na
 
 ## Looking after Whittle
 
-**Settings**, the small icon at the bottom of the sidebar (⌘, in the Mac app, or http://127.0.0.1:4749/settings), has a tab for each part of Whittle. They show what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. General has the theme and every Whittle setting, and Commands has auto mode and the commands that are always allowed.
+**Settings**, the small icon at the bottom of the sidebar (⌘, in the Mac app, or http://127.0.0.1:4749/settings), has a tab for each part of Whittle. They show what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. General has the theme and every Whittle setting, Commands has auto mode and the commands that are always allowed, and Tokens has the [tokens](#tokens) commands may use.
 
 From there you can change the settings the TUI changes, add and remove shared models, choose the default large model and its effort, unload the models, and forget missed requests, rules and memories. Each change shows what it will do and the command first, and runs only when you say yes. The server has a fixed list of these actions and checks their arguments; the chat and the models can't run them. Downloads and teaching aren't run from the page: it shows the command. A model with a lab is only added in a terminal.
 
-It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory` and `add`). With an older one, each part says to update. The iPhone app doesn't show these pages.
+It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory`, `add` and `secret`). With an older one, each part says to update. The iPhone app doesn't show these pages.
+
+### Tokens
+
+When a command or a site's API needs a token of yours, save it in Settings, Tokens: its name, such as `GITHUB_TOKEN`, the programs it can be given to and the sites it can be sent to. It's kept in your Mac's Keychain. The large model uses it by name and never sees it, and Whittle hides it in what a command prints, in what agents remember and in the rest of what it keeps. Don't paste one in the chat: the chat is saved, and the large model won't use or remember it.
+
+For the programs and sites you named, auto mode doesn't ask. For anything else the chat asks each time, and says what the token isn't for. Having allowed a command in Commands doesn't allow it a token. **Change…** changes what one is for, or replaces it, and **Remove** takes it out of the Keychain.
+
+The page passes what you typed straight to `whittle secret add NAME --stdin`, never in an argument, and the assistant keeps nothing of it. A widget that refreshes itself, and a scheduled job, can't use a token.
 
 ## Widgets
 

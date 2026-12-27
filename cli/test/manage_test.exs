@@ -63,7 +63,7 @@ defmodule WhittleAssistant.ManageTest do
     {:ok, board} = WhittleAssistant.Panel.board()
     page = Page.assistant(board, "key")
 
-    for id <- ["panels", "whittle"] do
+    for id <- ["chats", "panels"] do
       assert page =~ ~s(id="#{id}-label" data-section="#{id}" aria-expanded="true")
       assert page =~ ~s(aria-labelledby="#{id}-label")
       assert Page.css() =~ ".fold-#{id} .a-rail"
@@ -71,6 +71,17 @@ defmodule WhittleAssistant.ManageTest do
 
     assert page =~ "whittle-assistant-fold-"
     assert Page.js() =~ "whittle-assistant-fold-"
+  end
+
+  test "looking after Whittle is in Settings, a tab for each part, from one icon at the sidebar's end" do
+    {:ok, board} = WhittleAssistant.Panel.board()
+    [_, rail_end] = board |> Page.assistant("key") |> String.split(~s(<div class="a-rail-icons">))
+    assert rail_end =~ ~s(href="/settings" title="Settings")
+    refute Page.assistant(board, "key") =~ ~s(href="/whittle)
+
+    for page <- [Page.settings(board, "key"), Page.settings(board, "key", window: true)],
+        tab <- ~w(settings commands overview models large memory missed),
+        do: assert(page =~ ~s(data-tab="#{tab}"), tab)
   end
 
   test "a section reads Whittle's commands, and an older Whittle is said for the parts it lacks" do

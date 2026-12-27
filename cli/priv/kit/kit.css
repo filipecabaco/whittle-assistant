@@ -258,7 +258,7 @@ html { scrollbar-color: var(--border) transparent; caret-color: var(--primary); 
 .a-rail-label:is(:hover, :focus-visible, [aria-expanded="false"]) .a-icon { opacity: 1; }
 .a-rail-label[aria-expanded="false"] .a-icon { transform: rotate(180deg); }
 @media (min-width: 761px) {
-  .fold-panels .a-rail :is(.a-panels:not(.a-parts, .a-chats), #add-panel), .fold-whittle .a-rail .a-parts, .fold-chats .a-rail .a-chats { display: none; }
+  .fold-panels .a-rail :is(.a-panels:not(.a-chats), #add-panel), .fold-chats .a-rail .a-chats { display: none; }
 }
 .a-panels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .a-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -280,6 +280,13 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 .a-rename { font-family: inherit; font-size: 14px; }
 .a-title-field { flex: 1 1 100%; margin: 0 6px 6px; font-family: inherit; font-size: 14px; }
 .a-rail-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+/* What's looked at least, as small icons in a row. On a phone they're in the bar with the rest, with their names. */
+.a-rail-icons { display: flex; gap: 4px; }
+.a-kept { padding: 4px 10px; list-style: none; }
+@media (min-width: 761px) {
+  .a-rail-icons .a-nav { flex: none; justify-content: center; width: 36px; padding: 0; }
+  .a-rail-icons .a-nav span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .a-titlebar { display: contents; }
 .a-tool, .a-mac-icon { display: none; }
 .a-tool.a-always { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted-foreground); cursor: pointer; }
@@ -411,7 +418,7 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
   .a-rail { position: fixed; inset: auto 0 0 0; z-index: 5; height: auto; flex-direction: row; justify-content: flex-start; gap: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
   .a-brand, .a-rail-theme, .a-rail-label, .a-add-form, #add-panel, .a-new-chat { display: none; }
   .a-rail-end, .a-rail-scroll { margin: 0; display: contents; }
-  .a-parts { display: none; }
+  .a-rail-icons { display: contents; }
   .a-nav { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-width: 68px; min-height: 52px; font-size: 11px; white-space: nowrap; }
   .a-panels { display: contents; }
   .a-panels li { display: flex; flex: 1 0 auto; }

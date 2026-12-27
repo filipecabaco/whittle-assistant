@@ -283,7 +283,13 @@ defmodule WhittleAssistant.Server do
   defp chat(p, text, files) do
     recent = if p["chat"], do: Files.get(Enum.map(History.recent_files(p["chat"]), & &1["id"])), else: []
     id = if String.trim(text) == "" and files == [], do: p["chat"], else: History.ask(p["chat"], text, files)
-    approve = fn ask -> ask |> Map.put("chat", id) |> Asks.wait() end
+
+    approve = fn ask ->
+      choice = ask |> Map.put("chat", id) |> Asks.wait()
+      if id, do: History.step(id, ask, choice)
+      choice
+    end
+
     said = Chat.say(text, p["history"], p["panel"], approve: approve, draws: p["draws"] == true, files: files, recent: recent)
 
     case said do

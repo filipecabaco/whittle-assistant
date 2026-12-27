@@ -88,6 +88,51 @@ defmodule WhittleAssistant.ChatsTest do
       assert %{"id" => 10} = List.last(History.page(chat: "first")["turns"])
     end
 
+    test "what was asked on the way to an answer is kept with the question, also before it's answered", %{key: key} do
+      %{"id" => id} = History.create("push it")
+      whole = String.duplicate("a long change\n", 1000)
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, {_, opts} ->
+          :once = opts[:approve].(%{"title" => "git", "command" => "git push", "detail" => nil})
+          :no = opts[:approve].(%{"title" => "Change a.txt", "command" => nil, "detail" => whole})
+          {:ok, "Pushed."}
+
+        :sees, nil ->
+          {:ok, false}
+
+        :models, nil ->
+          {:ok, []}
+      end)
+
+      task = Task.async(fn -> api(:post, "/api/chat", key, %{"text" => "push it", "chat" => id}) end)
+
+      answer = fn choice, title ->
+        ask =
+          Enum.find_value(1..200, fn _ ->
+            Process.sleep(5)
+            Enum.find(json(api(:get, "/api/asks", key))["asks"], &(&1["title"] == title))
+          end)
+
+        assert %{"chat" => ^id} = ask
+        assert %{status: 200} = api(:post, "/api/asks/" <> URI.encode_www_form(ask["id"]), key, %{"choice" => choice})
+      end
+
+      answer.("once", "git")
+      # The second is waiting by now, so the first was kept: coming back meanwhile shows it.
+      Enum.find(1..200, fn _ -> Process.sleep(5) && match?([%{"title" => "Change a.txt"}], json(api(:get, "/api/asks", key))["asks"]) end)
+      page = json(api(:get, "/api/chat?chat=" <> id, key))
+      assert %{"working" => true, "turns" => [%{"steps" => [%{"command" => "git push", "choice" => "once"}]}]} = page
+
+      answer.("no", "Change a.txt")
+      assert %{status: 200} = Task.await(task)
+
+      assert [%{"who" => "you", "steps" => [%{"title" => "git"}, %{"detail" => ^whole, "choice" => "no"}]}, %{"who" => "whittle"} = reply] =
+               History.page(chat: id)["turns"]
+
+      refute reply["steps"]
+    end
+
     test "they're renamed and deleted, with their files, and never by a path", %{home: home} do
       %{"id" => id} = History.create("one")
       {:ok, file} = Files.add("a.png", @png)

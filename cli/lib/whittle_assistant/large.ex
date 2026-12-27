@@ -320,7 +320,7 @@ defmodule WhittleAssistant.Large do
         false
 
       true ->
-        case approve.(%{"title" => tool["title"], "command" => command, "detail" => if(!command, do: String.slice(text, 0, 4000))}) do
+        case approve.(%{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text)}) do
           :once -> true
           :always -> if(entry, do: match?({:ok, _}, Allow.add(entry)), else: true)
           :no -> false

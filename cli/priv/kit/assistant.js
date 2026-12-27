@@ -1213,7 +1213,7 @@
     watch();
   }
 
-  function say(who, reply, { keep = true, before = null, attached = [], waits = keep } = {}) {
+  function say(who, reply, { keep = true, before = null, attached = [], steps = [], waits = keep } = {}) {
     $("log").querySelector(".a-welcome")?.remove();
     const n = el("div", `a-msg a-${who}`);
 
@@ -1251,6 +1251,12 @@
 
     if (keep) n.classList.add("a-arrive");
     $("log").insertBefore(n, before);
+    // What was asked on the way to the reply, and what was said to it.
+    for (const step of steps || []) {
+      const card = askedCard(step);
+      card.append(el("p", "k-meta", SAID[step.choice]));
+      $("log").insertBefore(card, before);
+    }
     if (!before) toEnd();
     return n;
   }
@@ -1290,8 +1296,8 @@
     $("log").replaceChildren();
     turns = page.turns.map(told);
     oldest = page.turns[0]?.id ?? null;
-    page.turns.forEach(({ who, reply, files: attached }, i) =>
-      say(who, reply, { keep: false, attached, waits: i === page.turns.length - 1 && !thread && unanswered.has(chat) }));
+    page.turns.forEach(({ who, reply, files: attached, steps }, i) =>
+      say(who, reply, { keep: false, attached, steps, waits: i === page.turns.length - 1 && !thread && unanswered.has(chat) }));
     if (page.more) earlier();
     if (thread) threadBar();
     else if (!page.turns.length) welcome();
@@ -1326,7 +1332,7 @@
       const next = b.nextSibling;
       const height = $("log").scrollHeight;
       if (at !== visit) return;
-      page.turns.forEach(({ who, reply, files: attached }) => say(who, reply, { keep: false, before: next, attached }));
+      page.turns.forEach(({ who, reply, files: attached, steps }) => say(who, reply, { keep: false, before: next, attached, steps }));
       oldest = page.turns[0]?.id ?? oldest;
       if (page.more) b.disabled = false;
       else b.remove();
@@ -1580,7 +1586,8 @@
     if (!line) return;
     const id = thread ? here()?.id : chat;
     for (const { chat: of, card } of asking.values()) {
-      if (of !== id || card.isConnected) continue;
+      // One that's been answered is kept with the question, which draws it when the chat is opened.
+      if (of !== id || card.isConnected || card.dataset.answered) continue;
       line.before(card);
       if (following) toEnd();
       else card.scrollIntoView({ block: "nearest" });
@@ -1666,15 +1673,24 @@
     return canvas.toDataURL("image/png");
   }
 
-  function askCard(ask) {
+  const SAID = { once: "Allowed this once.", always: "Allowed, and added to Commands.", no: "Not allowed." };
+
+  // What the person is asked to allow, without the buttons.
+  function askedCard(ask) {
     const card = el("div", "k-card k-ask a-permit");
     card.setAttribute("role", "group");
     card.setAttribute("aria-label", "Whittle asks before doing this");
     card.append(el("h3", "k-card-title", ask.command ? "Run this?" : ask.title));
     if (ask.command) card.append(el("pre", "k-code", ask.command));
     else if (ask.detail) card.append(el("pre", "k-code", ask.detail));
+    return card;
+  }
+
+  function askCard(ask) {
+    const card = askedCard(ask);
     const bar = el("div", "k-stack row wrap k-gap-sm");
-    const answer = (choice, said) => async () => {
+    const answer = (choice) => async () => {
+      let said = SAID[choice];
       bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
       try {
         await api("POST", `/api/asks/${encodeURIComponent(ask.id)}`, { choice });
@@ -1685,9 +1701,9 @@
       bar.replaceWith(el("p", "k-meta", said));
     };
     bar.append(
-      button("Allow once", "", answer("once", "Allowed this once.")),
-      button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always", "Allowed, and added to Commands.")),
-      button("Don't allow", "ghost", answer("no", "Not allowed.")),
+      button("Allow once", "", answer("once")),
+      button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")),
+      button("Don't allow", "ghost", answer("no")),
     );
     card.append(bar);
     return card;

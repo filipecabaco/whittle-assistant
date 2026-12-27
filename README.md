@@ -101,7 +101,7 @@ The assistant asks it only when a message says panel, dashboard or widget, or na
 
 ## Looking after Whittle
 
-The sidebar's **Whittle** part (or http://127.0.0.1:4749/whittle) shows what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. **Settings** (⌘, in the Mac app, or http://127.0.0.1:4749/settings) has the theme, every Whittle setting, and the commands that are always allowed.
+**Settings**, the small icon at the bottom of the sidebar (⌘, in the Mac app, or http://127.0.0.1:4749/settings), has a tab for each part of Whittle. They show what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. General has the theme and every Whittle setting, and Commands has auto mode and the commands that are always allowed.
 
 From there you can change the settings the TUI changes, add and remove shared models, choose the default large model and its effort, unload the models, and forget missed requests, rules and memories. Each change shows what it will do and the command first, and runs only when you say yes. The server has a fixed list of these actions and checks their arguments; the chat and the models can't run them. Downloads and teaching aren't run from the page: it shows the command. A model with a lab is only added in a terminal.
 
@@ -150,7 +150,7 @@ Each call opens a session in an empty folder, and the large model is lent a term
 
 ### Chats
 
-Each chat is listed in the sidebar, the last used first, named after what you asked first. New chat (⌥⌘N in the app) starts another. You can leave one while it's being answered and ask in another: a dot in the sidebar says which is being answered, which has a new answer, and, in orange, which is asking you something. Rename and delete them from the … button, or with a right click in the sidebar.
+Each chat is listed in the sidebar, the last used first, named after what you asked first: the latest 8, and Show older for 20 more at a time. The latest 200 are kept. New chat (⌥⌘N in the app) starts another. You can leave one while it's being answered and ask in another: a dot in the sidebar says which is being answered, which has a new answer, and, in orange, which is asking you something. Rename and delete them from the … button, or with a right click in the sidebar.
 
 They're kept in `chats/` in the assistant's folder, readable only by you: the last 200 turns of each, and the last 200 chats. A chat shows its last 10 turns, with Show earlier for the rest. The single chat of earlier versions becomes the first one. What you ask from Raycast goes to a chat called From Raycast.
 
@@ -162,7 +162,7 @@ Drop files on the chat, paste them, or pick them with the paperclip: pictures, P
 
 A widget shows only what was drawn. If the large model answers in words alone, or with a part the widget can't draw, it's asked once more. If it still draws nothing, the table is built from the JSON its last command printed.
 
-Memory, in the sidebar, shows what agents on this Mac remember, by day, with filters for effort and kind and what each follows on from.
+Memory, in Settings, shows what agents on this Mac remember, by day, with filters for effort and kind and what each follows on from.
 
 ### Tools in the chat
 

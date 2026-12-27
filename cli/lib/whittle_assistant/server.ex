@@ -156,13 +156,13 @@ defmodule WhittleAssistant.Server do
   get "/whittle" do
     with true <- WhittleAssistant.manage?(),
          {:ok, board} <- board(nil) do
-      html(conn, Page.whittle(board, key()))
+      html(conn, Page.settings(board, key()))
     else
       _ -> send_resp(conn, 404, "Not here.")
     end
   end
 
-  # In the Mac app these are a window of their own, which asks with ?window.
+  # From the Mac app's menu bar this is a window of its own, which asks with ?window.
   get "/settings" do
     with true <- WhittleAssistant.manage?(),
          {:ok, board} <- board(nil) do

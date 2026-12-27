@@ -50,9 +50,12 @@
   // its first message is sent. Any number can be being answered: `busy` has the ones this page
   // asked in, each with the lines that show while it waits.
   const CHATS = 8;
+  const OLDER = 20;
+  // As many as are kept (history.ex): the oldest goes when there's another.
+  const KEPT = 200;
   let chats = [];
   let chat = null;
-  let every = false;
+  let older = 0;
   let making = false;
   const busy = new Map();
   const unread = new Set();
@@ -1105,7 +1108,7 @@
     const fresh = document.querySelector('.a-rail [data-chat="new"]');
     if (view === "chat" && !chat && !thread) fresh.setAttribute("aria-current", "page");
     else fresh.removeAttribute("aria-current");
-    const shown = every ? chats : chats.filter((c, i) => i < CHATS || c.id === chat || doing(c.id));
+    const shown = chats.filter((c, i) => i < CHATS + older || c.id === chat || doing(c.id));
     const rows = shown.map((c) => {
       const li = el("li"), a = el("a", "a-nav");
       a.href = `/chat/${encodeURIComponent(c.id)}`;
@@ -1121,14 +1124,19 @@
       li.append(a);
       return li;
     });
-    if (chats.length > shown.length || (every && chats.length > CHATS)) {
-      const li = el("li");
-      const b = el("button", "a-nav a-add", every ? "Show fewer" : `Show all ${chats.length}`);
+    const more = chats.length - shown.length;
+    const link = (id, label, act) => {
+      const li = el("li"), b = el("button", "a-nav a-add", label);
       b.type = "button";
-      b.onclick = () => { every = !every; drawChats(); };
+      b.id = id;
+      // What was pressed may be gone once it's drawn again: the keyboard goes to the other.
+      b.onclick = () => { act(); drawChats(); ($(id) || $("older") || $("fewer"))?.focus({ preventScroll: true }); };
       li.append(b);
       rows.push(li);
-    }
+    };
+    if (more > 0) link("older", `Show ${Math.min(more, OLDER)} older`, () => { older += OLDER; });
+    else if (chats.length >= KEPT) rows.push(el("li", "k-meta a-kept", `The latest ${KEPT} chats are kept.`));
+    if (older > 0) link("fewer", "Show fewer", () => { older = 0; });
     $("chats").replaceChildren(...rows);
     $("chats-label").hidden = !chats.length;
 
@@ -1155,7 +1163,7 @@
     if (!c) return;
     WhittleKit.menu([
       { label: "Rename…", act: () => renameChat(c) },
-      ...(manages ? [{ label: "Where the time went", act: () => { location.href = `/whittle#chat=${encodeURIComponent(c.id)}`; } }] : []),
+      ...(manages ? [{ label: "Where the time went", act: () => { location.href = `/settings#chat=${encodeURIComponent(c.id)}`; } }] : []),
       { label: "Delete…", disabled: isBusy(c.id), act: () => deleteChat(c) },
     ], { x, y });
   }
@@ -1263,10 +1271,10 @@
   }
 
   // Where Whittle's page shows how long each part of an answer took. Only where that page is.
-  const manages = !!document.querySelector('.a-rail a[href^="/whittle"]');
+  const manages = !!document.querySelector('.a-rail a[href="/settings"]');
   function times(what) {
     const a = el("a", "k-button ghost a-small-button", "Where the time went");
-    a.href = `/whittle#${what}`;
+    a.href = `/settings#${what}`;
     return a;
   }
 

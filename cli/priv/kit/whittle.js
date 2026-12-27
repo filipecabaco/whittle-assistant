@@ -574,12 +574,7 @@
     document.querySelectorAll("[data-tab]").forEach((b) => {
       if (b.closest(".w-tabs")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
     });
-    // On a Mac each of Whittle's parts is in the sidebar, and the title says which one this is.
-    document.querySelectorAll(".a-rail [data-part]").forEach((a) => {
-      if (a.dataset.part === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    });
     const at = tab === "overview" && link();
-    if (byRail) { $("w-title").textContent = at ? "Where the time went" : $(`tab-${tab}`).textContent; $("w-sub").textContent = "Whittle"; }
     const body = $("w-body");
     body.setAttribute("aria-labelledby", `tab-${tab}`);
     body.replaceChildren(node("div", "k-skeleton", el("span"), el("span"), el("span")));
@@ -594,10 +589,8 @@
     if (mine === turn) body.replaceChildren(node("div", "w-stack", ...drawn));
   }
 
-  const byRail = document.documentElement.classList.contains("mac") && !!document.querySelector(".w-by-rail");
-  // Settings and Commands were parts of this page once; links to them still work.
-  if (location.pathname === "/whittle" && ["#settings", "#commands"].includes(location.hash)) location.replace(`/settings${location.hash}`);
-  const from = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : TABS[0]);
+  // Where an answer's or a chat's time went is part of Overview, which /whittle opens on.
+  const from = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : link() || location.pathname === "/whittle" ? "overview" : TABS[0]);
   document.querySelectorAll(".w-tabs [data-tab]").forEach((b) => (b.onclick = () => { location.hash = b.dataset.tab; }));
   window.addEventListener("hashchange", () => { note(""); show(from()); });
   $("w-refresh").onclick = () => { note(""); show(tab); };

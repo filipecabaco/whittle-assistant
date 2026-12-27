@@ -41,7 +41,7 @@ defmodule WhittleAssistant.Page do
   # too, but has a touch screen. In the app (Tauri sets window.isTauri before the page
   # runs) it also marks it "in-app": the window has no title bar, so the page makes room
   # for the window buttons and gives the window somewhere to be dragged from.
-  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}try{["chats","panels","whittle"].forEach(function(s){if(localStorage.getItem("whittle-assistant-fold-"+s))c.add("fold-"+s)})}catch(e){}})(document.documentElement.classList)|
+  @early_js ~s|try{var t=localStorage.getItem("whittle-assistant-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}(function(c){if(window.isTauri)c.add("in-app");if(/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints){c.add("mac");try{if(localStorage.getItem("whittle-assistant-sidebar")==="hidden")c.add("no-rail")}catch(e){}}try{["chats","panels"].forEach(function(s){if(localStorage.getItem("whittle-assistant-fold-"+s))c.add("fold-"+s)})}catch(e){}})(document.documentElement.classList)|
   @early "<script>" <> @early_js <> "</script>"
 
   @doc """
@@ -123,36 +123,22 @@ defmodule WhittleAssistant.Page do
     """)
   end
 
-  # The parts of looking after Whittle, each with its icon in the sidebar.
-  @parts [
-    overview: {"Overview", :gauge},
-    models: {"Models", :models},
-    large: {"Large models", :large},
-    memory: {"Memory", :memory},
-    missed: {"Missed", :missed}
+  # Settings, then the parts of looking after Whittle.
+  @settings [
+    settings: "General",
+    commands: "Commands",
+    overview: "Overview",
+    models: "Models",
+    large: "Large models",
+    memory: "Memory",
+    missed: "Missed"
   ]
 
-  @settings [settings: "General", commands: "Commands"]
-
-  @doc "Looking after Whittle: its health, models, memory and what it missed, beside the same rail."
-  def whittle(board, key) do
-    tabs = for {id, {name, _}} <- @parts, do: {id, name}
-
-    managing(
-      board,
-      key,
-      tabs,
-      :whittle,
-      "Whittle",
-      "What answers on this Mac, and how it's doing. Nothing changes until you say yes.",
-      "w-tabs w-by-rail",
-      ""
-    )
-  end
-
   @doc """
-  Settings: how it looks, Whittle's own, and what the large model may run without
-  asking. In the Mac app it's a window of its own (`window: true`), without the rail.
+  Settings: how it looks, Whittle's own, what the large model may run without
+  asking, and looking after Whittle: its health, models, memory and what it
+  missed. In the Mac app's menu bar it opens a window of its own (`window:
+  true`), without the rail. `/whittle` is the same page, open on Overview.
   """
   def settings(board, key, opts \\ []) do
     body = if opts[:window], do: "s-window", else: ""
@@ -198,8 +184,8 @@ defmodule WhittleAssistant.Page do
     )
   end
 
-  # The rail: the chat, the panels, Whittle's parts, and at its end what's looked at least.
-  # `here` is :chat, :whittle, :settings, :kit, or the id of the panel the page belongs to.
+  # The rail: the chat, the panels, and at its end, as small icons, what's looked at least.
+  # `here` is :chat, :settings, :kit, or the id of the panel the page belongs to.
   # On the assistant's own page (`live`) the chat and the panels change without a load, and
   # panels can be added; anywhere else every link loads a page.
   defp rail(board, here, live \\ false) do
@@ -221,12 +207,10 @@ defmodule WhittleAssistant.Page do
         #{section("panels", "Panels")}
         <ul class="a-panels#{if !live, do: " w-panels"}"#{if live, do: ~s( id="panels")} aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
         #{if live, do: ~s(<button type="button" class="a-nav a-add" id="add-panel">#{icon(:plus)}<span>New panel</span></button>)}
-        #{whittle_links(here)}
       </div>
       <div class="a-rail-end">
         #{Enum.map_join(WhittleAssistant.links(), &link/1)}
-        #{kit_link(here == :kit)}
-        #{settings_link(here == :settings)}
+        <div class="a-rail-icons">#{settings_link(here == :settings)}#{kit_link(here == :kit)}</div>
         <div class="a-rail-theme" data-kit-theme></div>
       </div>
     </nav>
@@ -244,33 +228,15 @@ defmodule WhittleAssistant.Page do
     do:
       ~s(<button type="button" class="a-tool a-show-rail" data-sidebar title="Show sidebar" aria-label="Show sidebar">#{icon(:sidebar)}</button>)
 
-  # Each part of Whittle in the sidebar. The bar at the bottom of a phone has room for one link.
-  defp whittle_links(here) do
-    if WhittleAssistant.manage?() do
-      parts =
-        Enum.map_join(@parts, fn {id, {name, icon}} ->
-          ~s(<li><a class="a-nav" href="/whittle##{id}" data-part="#{id}">#{icon(icon)}<span>#{name}</span></a></li>)
-        end)
-
-      """
-      #{section("whittle", "Whittle")}
-      <ul class="a-panels a-parts" aria-labelledby="whittle-label">#{parts}</ul>
-      <a class="a-nav a-phone" href="/whittle"#{current(here == :whittle)}>#{icon(:whittle)}<span>Whittle</span></a>
-      """
-    else
-      ""
-    end
-  end
-
   defp settings_link(here) do
     if WhittleAssistant.manage?(),
-      do: ~s(<a class="a-nav a-to-window" href="/settings"#{current(here)}>#{icon(:whittle)}<span>Settings</span></a>),
+      do: ~s(<a class="a-nav" href="/settings" title="Settings"#{current(here)}>#{icon(:whittle)}<span>Settings</span></a>),
       else: ""
   end
 
   defp kit_link(here) do
     if WhittleAssistant.components?(),
-      do: ~s(<a class="a-nav a-to-window" href="/kit"#{current(here)}>#{icon(:kit)}<span>Components</span></a>),
+      do: ~s(<a class="a-nav a-to-window" href="/kit" title="Components"#{current(here)}>#{icon(:kit)}<span>Components</span></a>),
       else: ""
   end
 
@@ -332,11 +298,6 @@ defmodule WhittleAssistant.Page do
     chevron: ~s(<path d="m14.5 5-7 7 7 7"/>),
     sidebar: ~s(<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>),
     refresh: ~s(<path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5v4.5h-4.5"/>),
-    gauge: ~s(<path d="M4 17a8.5 8.5 0 1 1 16 0"/><path d="m12 14 4-5"/>),
-    models: ~s(<path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8z"/><path d="M4.5 8 12 12.5 19.5 8M12 12.5v8"/>),
-    large: ~s(<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/>),
-    memory: ~s(<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>),
-    missed: ~s(<path d="M4 13.5 6.5 5h11L20 13.5V19H4z"/><path d="M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20"/>),
     back: ~s(<path d="M19 12H5M11 6l-6 6 6 6"/>),
     whittle:
       ~s(<path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>),

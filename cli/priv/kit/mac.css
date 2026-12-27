@@ -85,9 +85,13 @@
 .mac .a-titlebar { height: var(--toolbar); margin: 0 -10px; padding: 0 10px; flex: none; display: flex; align-items: center; justify-content: flex-end; }
 .mac .a-brand { display: none; }
 .mac .a-rail-theme { display: none; }
-/* The app has these in its menu bar: Settings, and Components under Help. */
+/* The app has Components in its menu bar, under Help. */
 .mac.in-app .a-to-window { display: none; }
 .mac .a-rail-end { gap: 1px; padding-top: 10px; }
+@media (min-width: 761px) { .mac .a-rail-icons .a-nav { width: 28px; padding: 0; } }
+.mac .a-rail-icons .a-nav .a-icon { color: var(--muted-foreground); }
+.mac .a-rail-icons .a-nav:is(:hover, [aria-current="page"]) .a-icon { color: var(--foreground); }
+.mac .a-kept { padding: 3px 8px; }
 .mac .a-rail-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -10px; padding: 0 10px; }
 .mac .a-panels { gap: 1px; overflow: visible; }
 .mac .a-nav { min-height: 28px; padding: 0 8px; gap: 7px; border-radius: 7px; font-size: 13px; font-weight: 400; color: var(--foreground); }
@@ -332,7 +336,6 @@
 /* ---- Looking after Whittle, and Settings: groups of rows. ---- */
 .mac .w-view > *:not(.a-head), .mac .i-view > *:not(.a-head) { max-width: 720px; margin-left: auto; margin-right: auto; }
 .mac :is(.w-view, .i-view) > .a-head { max-width: none; }
-.mac .w-tabs.w-by-rail { display: none; }
 .mac .w-stack { gap: 18px; }
 .mac .w-stack > .k-card { padding: 0; gap: 0; background: none; border-radius: 0; }
 .mac .w-stack > .k-card > .k-card-title { margin: 0 0 7px 12px; }

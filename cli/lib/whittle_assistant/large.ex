@@ -51,6 +51,8 @@ defmodule WhittleAssistant.Large do
   others it can use, and `effort:` what its memories are about: nothing in
   particular, unless said. `kept:` is told what it saved to Whittle's memory:
   `%{"memory", "detail", "title"}`, the memory's id and words.
+  `skills: true` has Whittle choose the skill that suits `words`, if any does, for
+  the model to read first.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
@@ -347,7 +349,9 @@ defmodule WhittleAssistant.Large do
   # With nobody there to say yes, such as a widget that refreshes itself, Whittle's auto mode isn't for it.
   defp new(folder, opts) do
     # The app keeps its own chats, so Whittle needn't list these among the person's.
-    says = Map.merge(%{"effort" => opts[:effort] || "", "listed" => false}, if(opts[:approve], do: %{}, else: %{"auto" => false}))
+    # Nor choose a skill for how a widget is to be made, only for what's said in a chat.
+    says = %{"effort" => opts[:effort] || "", "listed" => false, "skills" => opts[:skills] == true}
+    says = if opts[:approve], do: says, else: Map.put(says, "auto", false)
     also = if opts[:folders] in [nil, []], do: %{}, else: %{"additionalDirectories" => opts[:folders]}
     Map.merge(%{"cwd" => folder, "mcpServers" => [], "_meta" => %{"whittle" => says}}, also)
   end

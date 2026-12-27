@@ -561,7 +561,7 @@ defmodule WhittleAssistant.Chat do
     ref = make_ref()
 
     opts =
-      [follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++
+      [skills: true, follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++
         given ++ (opts[:place] || []) ++ Keyword.drop(opts, [:files, :recent, :attached, :place])
 
     with {:ok, said} <- Large.ask(large_prompt(history, files, project: opts[:project]), Keyword.delete(opts, :project)) do

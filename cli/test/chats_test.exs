@@ -239,7 +239,7 @@ defmodule WhittleAssistant.ChatsTest do
       %{"id" => id} = json(api(:post, "/api/chats", key, %{text: "why"}))
       assert %{"session" => "whittle-0a"} = json(api(:post, "/api/chat", key, %{text: "why", chat: id}))
       assert_receive {:large, "You are Whittle Assistant" <> prompt, opts}
-      assert opts[:words] == "why"
+      assert opts[:words] == "why" and opts[:skills] == true
       refute prompt =~ "They say: why"
       assert History.sessions() == %{"whittle-0a" => "why"}
       History.answer(id, %{"kind" => "answer", "session" => "whittle-0b", "view" => String.duplicate("x", 100_001)})
@@ -353,7 +353,7 @@ defmodule WhittleAssistant.ChatsTest do
       File.write!(Path.join(bin, "whittle"), """
       #!/bin/sh
       read -r _ || exit; echo "{\\"id\\":1,\\"result\\":{\\"agentCapabilities\\":{\\"promptCapabilities\\":{\\"image\\":$(cat #{home}/image)}}}}"
-      read -r _ || exit; echo '{"id":2,"result":{"sessionId":"s"}}'
+      read -r line || exit; printf "%s\\n" "$line" > #{home}/opened; echo '{"id":2,"result":{"sessionId":"s"}}'
       read -r line || exit; printf "%s\\n" "$line" > #{home}/said
       echo '{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}}}'
       echo '{"id":3,"result":{}}'
@@ -381,6 +381,12 @@ defmodule WhittleAssistant.ChatsTest do
 
       assert %{"params" => %{"prompt" => [%{"text" => "how to answer\n\nWhat they say now" <> _}, %{"text" => "/large why?"}]}} =
                JSON.decode!(File.read!(Path.join(home, "said")))
+
+      # A skill is chosen for what's said in a chat, not for how a widget is made.
+      opened = fn -> get_in(JSON.decode!(File.read!(Path.join(home, "opened"))), ["params", "_meta", "whittle", "skills"]) end
+      assert opened.() == false
+      assert {:ok, "ok"} = Large.ask("how to answer", words: "why?", skills: true)
+      assert opened.() == true
 
       # Whittle reads only so much of what's asked, so a long prompt goes before it, whole.
       long = String.duplicate("components ", 900) <> "the end"

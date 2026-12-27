@@ -11,10 +11,10 @@
 # When app/src-tauri changes, --check fails until there's a new window: app/README.md.
 
 defmodule PackApp do
-  @window "https://github.com/filipecabaco/whittle-assistant/releases/download/window-2/window.zip"
-  @sha256 "3691eaac3a850a0fe9a0de6255e30652f5c393e43023dedfb45d8eacf8832c7e"
+  @window "https://github.com/filipecabaco/whittle-assistant/releases/download/window-3/window.zip"
+  @sha256 "6f6be71e4a4335fe063bcda5e2bcdf55bd6455187487086a88bc88b4de13e179"
   # git rev-parse HEAD:app/src-tauri, for the source that window was built from.
-  @source "9a8f2f10509970429870c1ba787685b7353b1cf2"
+  @source "82a7a1ec9577cc97aea26f500fdaa108c6851321"
 
   @app "Whittle Assistant.app"
   @root Path.dirname(__DIR__)

@@ -380,21 +380,39 @@ defmodule WhittleAssistant.Large do
       end
 
     why = get_in(tool, ["_meta", "whittle", "why"])
-    %{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text), "why" => why}
+    shown = %{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text), "why" => why}
+
+    # The saved tokens it's given, by name.
+    case get_in(tool, ["_meta", "whittle", "secrets"]) do
+      [_ | _] = names -> Map.put(shown, "secrets", names)
+      _ -> shown
+    end
   end
 
   defp agreed?(tool, options, approve) do
     %{"command" => command} = shown = shown(tool)
 
     always = Enum.find_value(options, &(&1["optionId"] == "allow_always" && &1["name"]))
-    entry = command || always
+    secrets? = is_map_key(shown, "secrets")
+    # A command allowed before isn't allowed a token: that's its own entry, by Whittle's name for it.
+    entry = if secrets?, do: always, else: command || always
 
     cond do
-      # What could lose something is only allowed word for word: more words after it could be more to lose.
-      command && shown["why"] && command in Allow.list() ->
+      # Something the token isn't for is asked each time.
+      secrets? && shown["why"] ->
+        approve != nil and approve.(shown) in [:once, :always]
+
+      secrets? && entry in Allow.list() ->
         true
 
-      command && !shown["why"] && Allow.allowed?(command) ->
+      secrets? && !approve ->
+        false
+
+      # What could lose something is only allowed word for word: more words after it could be more to lose.
+      !secrets? && command && shown["why"] && command in Allow.list() ->
+        true
+
+      !secrets? && command && !shown["why"] && Allow.allowed?(command) ->
         true
 
       !command && entry && entry in Allow.list() ->

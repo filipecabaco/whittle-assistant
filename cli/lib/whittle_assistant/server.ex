@@ -201,6 +201,11 @@ defmodule WhittleAssistant.Server do
     managed(conn, fn -> Manage.act(conn.body_params) end)
   end
 
+  # A token typed in Settings, or what one's for. The page never reads one back.
+  post "/api/tokens" do
+    managed(conn, fn -> Manage.token(conn.body_params) end)
+  end
+
   get("/jobs.js", do: asset(conn, "text/javascript", Page.jobs_js(), Page.version(:jobs_js)))
   get("/project.js", do: asset(conn, "text/javascript", Page.project_js(), Page.version(:project_js)))
   get("/whittle.js", do: asset(conn, "text/javascript", Page.whittle_js(), Page.version(:whittle_js)))

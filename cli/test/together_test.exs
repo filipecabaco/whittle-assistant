@@ -9,7 +9,7 @@ defmodule WhittleAssistant.TogetherTest do
   use ExUnit.Case, async: false
   @moduletag :whittle
 
-  alias WhittleAssistant.{Chat, Jobs, Large, Projects, Widgets}
+  alias WhittleAssistant.{Allow, Chat, Jobs, Large, Manage, Projects, Widgets}
 
   # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
   defmodule Model do
@@ -56,17 +56,29 @@ defmodule WhittleAssistant.TogetherTest do
     end
   end
 
+  @keychain ~S"""
+  Application.put_env(:whittle, :secrets_keychain, fn what ->
+    at = &Path.join(System.fetch_env!("WHITTLE_HOME"), "keychain-" <> &1)
+    case what do
+      {:get, n} -> with {:error, _} <- File.read(at.(n)), do: :error
+      {:put, n, kept} -> File.write!(at.(n), kept)
+      {:delete, n} -> File.rm(at.(n))
+    end
+  end)
+  """
+
   setup do
     dir = Path.join(System.tmp_dir!(), "whittle-together-#{System.unique_integer([:positive])}")
     bin = Path.join(dir, "bin")
     File.mkdir_p!(bin)
     source = Path.expand(System.fetch_env!("WHITTLE_SOURCE"))
 
-    # Whittle as it's compiled there, with a home of its own.
+    # Whittle as it's compiled there, with a home of its own, and a folder in place of the Keychain.
     File.write!(Path.join(bin, "whittle"), """
     #!/bin/sh
     export WHITTLE_HOME='#{dir}/whittle'
-    exec elixir -pa '#{source}/_build/dev/lib/*/ebin' -e 'Logger.configure(level: :none); {:ok, _} = Application.ensure_all_started(:whittle); Whittle.CLI.main(System.argv())' -- "$@"
+    exec elixir -pa '#{source}/_build/dev/lib/*/ebin' -e 'Logger.configure(level: :none); {:ok, _} = Application.ensure_all_started(:whittle)
+    #{@keychain}Whittle.CLI.main(System.argv())' -- "$@"
     """)
 
     File.chmod!(Path.join(bin, "whittle"), 0o755)
@@ -171,6 +183,47 @@ defmodule WhittleAssistant.TogetherTest do
     assert {:ok, "Done."} = Large.ask("go")
     refute File.exists?(Path.join(Path.dirname(kept), "new.txt"))
     assert File.read!(kept) == "kept"
+  end
+
+  test "a token saved on the page is used by its name, asked about past what it's for, and kept nowhere" do
+    {_, 0} = System.cmd("whittle", ~w(auto on))
+    home = System.get_env("WHITTLE_ASSISTANT_HOME")
+    bin = Path.join(Path.dirname(home), "bin")
+    File.write!(Path.join(bin, "shipyard"), "#!/bin/sh\necho \"signed in with $SHIPYARD_TOKEN, 3 apps\"\n")
+    File.chmod!(Path.join(bin, "shipyard"), 0o755)
+    value = "madeup-" <> Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
+    me = self()
+
+    assert {:ok, _} = Manage.token(%{"name" => "SHIPYARD_TOKEN", "value" => value, "programs" => "shipyard", "sites" => ""})
+    given = &{:call, "run_command", %{command: &1, secrets: ["SHIPYARD_TOKEN"]}}
+
+    model([
+      {given.("shipyard apps"), nil},
+      {given.("printenv SHIPYARD_TOKEN"), nil},
+      {{:call, "memory_save", %{text: "The shop deploys with shipyard. Its token is #{value}", kind: "fact"}}, nil},
+      {"3 apps.", "stop"}
+    ])
+
+    # Allowing it before, without a token, isn't allowing it one.
+    {:ok, _} = Allow.add("printenv SHIPYARD_TOKEN")
+
+    approve = fn ask ->
+      send(me, {:asked, ask})
+      :no
+    end
+
+    assert {:ok, _} = Chat.say("how many apps do I have", [], nil, approve: approve, ran: &send(me, {:ran, &1}))
+    assert_received {:ran, %{"command" => "shipyard apps", "secrets" => ["SHIPYARD_TOKEN"]}}
+    assert_received {:asked, %{"command" => "printenv SHIPYARD_TOKEN", "secrets" => ["SHIPYARD_TOKEN"], "why" => _}}
+    refute_received {:ran, %{"command" => "printenv" <> _}}
+
+    asked()
+    assert asked() =~ "signed in with [SHIPYARD_TOKEN, hidden by Whittle], 3 apps"
+
+    # The test's own Keychain is the one place that has it.
+    for file <- Path.wildcard(Path.join(Path.dirname(home), "**"), match_dot: true),
+        File.regular?(file) and not (Path.basename(file) =~ "keychain-"),
+        do: refute(File.read!(file) =~ value, "it's in #{file}")
   end
 
   test "a project's chat works in its folder, starts with what's remembered, and says what it saved" do

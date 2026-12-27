@@ -49,6 +49,15 @@ defmodule WhittleAssistant.LargeTest do
     assert picked(Large.permission(run("gh pr list"), @options, nil)) == "allow_once"
   end
 
+  test "what Whittle says could lose something is only allowed word for word" do
+    risky = fn command -> Map.put(run(command), "_meta", %{"whittle" => %{"why" => "it deletes files"}}) end
+    Allow.add("rm -r build")
+
+    assert picked(Large.permission(risky.("rm -r build"), @options, nil)) == "allow_once"
+    assert picked(Large.permission(risky.("rm -r build src"), @options, nil)) == "reject_once"
+    assert picked(Large.permission(risky.("rm -r build src"), @options, fn %{"why" => "it deletes files"} -> :once end)) == "allow_once"
+  end
+
   test "what isn't a command is remembered by Whittle's name for it, and a question is left" do
     fetch = %{"kind" => "fetch", "title" => "Fetch example.com"}
     assert picked(Large.permission(fetch, @options, fn _ -> :always end)) == "allow_once"

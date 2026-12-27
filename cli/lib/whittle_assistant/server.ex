@@ -290,14 +290,18 @@ defmodule WhittleAssistant.Server do
       choice
     end
 
-    said = Chat.say(text, p["history"], p["panel"], approve: approve, draws: p["draws"] == true, files: files, recent: recent)
+    ran = fn did -> if id, do: History.step(id, did, :auto) end
+    said = Chat.say(text, p["history"], p["panel"], approve: approve, ran: ran, draws: p["draws"] == true, files: files, recent: recent)
+
+    ran? = id != nil and History.ran?(id)
 
     case said do
       {:ok, reply} -> History.answer(id, reply)
       {:error, why} -> if id, do: History.answer(id, %{"kind" => "answer", "text" => why})
     end
 
-    said
+    # The page then draws what was done with it.
+    with {:ok, reply} when ran? <- said, do: {:ok, Map.put(reply, "ran", true)}
   end
 
   # ---- The chats, and what's attached in them ----

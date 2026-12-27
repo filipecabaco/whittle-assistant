@@ -1252,11 +1252,7 @@
     if (keep) n.classList.add("a-arrive");
     $("log").insertBefore(n, before);
     // What was asked on the way to the reply, and what was said to it.
-    for (const step of steps || []) {
-      const card = askedCard(step);
-      card.append(el("p", "k-meta", SAID[step.choice]));
-      $("log").insertBefore(card, before);
-    }
+    for (const card of stepCards(steps || [])) $("log").insertBefore(card, before);
     if (!before) toEnd();
     return n;
   }
@@ -1516,7 +1512,10 @@
     busy.delete(id);
     asked.waiting.remove();
     if (reply.kind === "confirm") unanswered.add(id);
-    if (on && !asked.drawn) {
+    if (on && !asked.drawn && reply.ran) {
+      // What auto mode did goes between the question and the answer, and it's all kept by now.
+      await load();
+    } else if (on && !asked.drawn) {
       turns.push(told({ who: "you", reply: text, files: attached }), told({ who: "whittle", reply }));
       turns = turns.slice(-12);
       say("whittle", reply);
@@ -1675,6 +1674,30 @@
 
   const SAID = { once: "Allowed this once.", always: "Allowed, and added to Commands.", no: "Not allowed." };
 
+  // What was asked, and what was said to it. What auto mode did without asking goes together, folded.
+  function stepCards(steps) {
+    const cards = [];
+    let ran = null;
+    for (const step of steps) {
+      if (step.choice !== "auto") {
+        const card = askedCard(step);
+        card.append(el("p", "k-meta", SAID[step.choice]));
+        cards.push(card);
+        ran = null;
+        continue;
+      }
+      if (!ran) {
+        ran = el("details", "a-ran");
+        ran.append(el("summary", "k-meta"));
+        cards.push(ran);
+      }
+      ran.append(el("p", "a-ran-title", step.command ? "Ran" : step.title), el("pre", "k-code", step.command || step.detail || ""));
+      const n = ran.querySelectorAll("pre").length;
+      ran.firstChild.textContent = `Auto mode did ${n} ${n === 1 ? "thing" : "things"} without asking`;
+    }
+    return cards;
+  }
+
   // What the person is asked to allow, without the buttons.
   function askedCard(ask) {
     const card = el("div", "k-card k-ask a-permit");
@@ -1683,6 +1706,7 @@
     card.append(el("h3", "k-card-title", ask.command ? "Run this?" : ask.title));
     if (ask.command) card.append(el("pre", "k-code", ask.command));
     else if (ask.detail) card.append(el("pre", "k-code", ask.detail));
+    if (ask.why) card.append(el("p", "k-meta", `Auto mode asks first: ${ask.why}.`));
     return card;
   }
 
@@ -1700,11 +1724,10 @@
       card.dataset.answered = "yes";
       bar.replaceWith(el("p", "k-meta", said));
     };
-    bar.append(
-      button("Allow once", "", answer("once")),
-      button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")),
-      button("Don't allow", "ghost", answer("no")),
-    );
+    bar.append(button("Allow once", "", answer("once")));
+    // What could lose something is asked about each time.
+    if (!ask.why) bar.append(button(ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
+    bar.append(button("Don't allow", "ghost", answer("no")));
     card.append(bar);
     return card;
   }
@@ -1912,6 +1935,8 @@
     follow();
     attaching();
     if (chats.some((c) => c.working)) watch();
+    // A Whittle too old for it, or none, says nothing of auto mode.
+    if (manages) api("GET", "/api/whittle/settings").then(({ settings }) => { $("auto").hidden = !settings?.auto; }).catch(() => {});
     const loaded = load();
 
     // Opened on the chat, it pins to the panel last looked at.

@@ -133,6 +133,61 @@ defmodule WhittleAssistant.ChatsTest do
       refute reply["steps"]
     end
 
+    test "what auto mode did is kept with the question, and the page is told to draw it", %{key: key} do
+      %{"id" => id} = History.create("tidy up")
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, {_, opts} ->
+          opts[:ran].(%{"title" => "Run ls", "command" => "ls", "detail" => nil, "why" => nil})
+          {:ok, "Done."}
+
+        :sees, nil ->
+          {:ok, false}
+
+        :models, nil ->
+          {:ok, []}
+      end)
+
+      assert %{"ran" => true} = json(api(:post, "/api/chat", key, %{"text" => "tidy up", "chat" => id}))
+
+      assert [%{"steps" => [%{"command" => "ls", "choice" => "auto"}]}, %{"reply" => reply}] = History.page(chat: id)["turns"]
+      refute Map.has_key?(reply, "ran")
+    end
+
+    test "a small model's change goes ahead when auto mode says so, exactly as it was shown", %{key: key} do
+      me = self()
+
+      Application.put_env(:whittle_assistant, :exec, fn args, _ ->
+        send(me, {:whittle, args})
+
+        said =
+          cond do
+            "--why" in args ->
+              %{"model" => "docker", "why" => "x"}
+
+            "--yes" in args ->
+              %{"status" => "done", "model" => "docker", "output" => "web"}
+
+            true ->
+              %{
+                "status" => "ask",
+                "auto" => "start it" in args,
+                "model" => "docker",
+                "command" => "start",
+                "target" => "web",
+                "shown" => "docker start web"
+              }
+          end
+
+        {JSON.encode!(said), 0}
+      end)
+
+      assert %{"result" => %{"status" => "done"}} = json(api(:post, "/api/chat", key, %{"text" => "start it"}))
+      assert_received {:whittle, ["run", "--json", "--model", "docker", "--command=start", "--target=web", "--yes", "--", "start it"]}
+
+      assert %{"result" => %{"status" => "ask"}} = json(api(:post, "/api/chat", key, %{"text" => "remove it"}))
+    end
+
     test "they're renamed and deleted, with their files, and never by a path", %{home: home} do
       %{"id" => id} = History.create("one")
       {:ok, file} = Files.add("a.png", @png)

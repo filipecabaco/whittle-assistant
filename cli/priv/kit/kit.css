@@ -106,6 +106,7 @@ code, pre, kbd, .k-mono, .k-input, .k-textarea { font-family: ui-monospace, "Jet
 .k-tone-muted { color: var(--muted-foreground); } .k-tone-success { color: var(--success); } .k-tone-warning { color: var(--warning); } .k-tone-danger { color: var(--danger); }
 
 .k-badge { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; line-height: 1; padding: 4px 9px; border-radius: 999px; border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); white-space: nowrap; }
+a.k-badge { text-decoration: none; }
 .k-badge.secondary { background: var(--secondary); color: var(--secondary-foreground); }
 .k-badge.outline { background: transparent; color: var(--foreground); border-color: var(--border); }
 .k-badge.t-success, .k-badge.t-warning, .k-badge.t-danger, .k-badge.t-muted { background: var(--muted); }
@@ -653,6 +654,10 @@ details[open] > .w-request .w-text { white-space: normal; }
 /* A question from the large model before it runs something. */
 .a-permit .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .a-permit h3 { overflow-wrap: anywhere; }
+/* What auto mode did without asking, folded. */
+.a-ran summary { cursor: default; width: fit-content; }
+.a-ran .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.a-ran-title { margin: 10px 0 4px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 
 /* The Memory page's filters. */
 /* A session's steps against its time. Each kind of step has a shape of its own, so it's never told by colour alone. */

@@ -140,6 +140,18 @@ defmodule WhittleAssistant.Manage do
         on_off(on)
       ])
 
+  defp planned("auto", %{"on" => true}),
+    do:
+      step(
+        "Turn auto mode on?",
+        "Commands and changes go ahead without asking, here and in every app that uses Whittle. It still asks before what could lose something: deleting, writing over a file, dropping data, sudo, reading keys, publishing. What a script does isn't read, so one could do any of those.",
+        ["auto", "on"],
+        danger: true
+      )
+
+  defp planned("auto", %{"on" => false}),
+    do: step("Turn auto mode off?", "Whittle asks before each command or change again.", ["auto", "off"])
+
   defp planned("specialists", %{"on" => on}) when is_boolean(on),
     do:
       step("Turn specialists in whittle serve #{on_off(on)}?", "Whether small models may answer short /v1 requests first.", [

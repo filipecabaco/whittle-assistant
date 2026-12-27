@@ -85,6 +85,8 @@ The large model may add a `kit` block after its words: a tree of the kit's compo
 
 ### Arranging panels in the chat
 
+In the chat, the large model runs commands and changes things without asking, but for what could lose something, such as deleting a file. The chat shows what it did. That's Whittle's auto mode: with it off, in Settings, Commands, it asks each time, but for what's listed there. Widgets that refresh themselves never use it.
+
 `models/assistant.json` is a Whittle model that knows the assistant: "a new panel called Work", "move containers to the Docker dashboard", "make battery 3 by 2", "refresh the clock every minute", "put the clock last", "hide weather", "show battery as a gauge", "rename the battery widget to Power", "remove the Travel panel". It only writes one action as JSON, such as `{"do": "position", "widget": "clock", "position": "last"}`, and runs nothing. For a size, a look or how often, it copies the person's words (`"3 by 2"`, `"bar chart"`, `"5 minutes"`), and the assistant turns them into columns and rows, a component and seconds, because Whittle only lets a writer use what's in the message. The assistant does the action, with the same checks as the page and the command, and asks before it removes anything. It passes its 41 tests on Whittle's medium model, with no training.
 
 Add it once, and agree to it in the terminal:
@@ -162,7 +164,7 @@ Memory, in the sidebar, shows what agents on this Mac remember, by day, with fil
 
 ### Tools in the chat
 
-The large model can use Whittle's small models and run commands. Anything that changes something or goes online shows in the chat first: Allow once, Always allow, or Don't allow. What is always allowed is listed in Settings under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
+The large model can use Whittle's small models and run commands. With auto mode on, only what could lose something shows in the chat first; with it off, anything that changes something or goes online does. You answer Allow once, Always allow (not for what could lose something), or Don't allow. What is always allowed is listed in Settings under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
 
 ### Components and themes
 

@@ -31,9 +31,26 @@ defmodule WhittleAssistant.TogetherTest do
 
       said = &"data: #{JSON.encode!(%{choices: [%{delta: &1, finish_reason: &2}]})}\n\n"
 
+      # `{:run, command}` is a call of run_command.
+      {first, why} =
+        case text do
+          {:run, command} ->
+            call = %{
+              index: 0,
+              id: "c#{System.unique_integer([:positive])}",
+              type: "function",
+              function: %{name: "run_command", arguments: JSON.encode!(%{command: command})}
+            }
+
+            {%{tool_calls: [call]}, "tool_calls"}
+
+          _ ->
+            {%{content: text}, why}
+        end
+
       conn
       |> put_resp_content_type("text/event-stream")
-      |> send_resp(200, said.(%{content: text}, nil) <> said.(%{}, why) <> "data: [DONE]\n\n")
+      |> send_resp(200, said.(first, nil) <> said.(%{}, why) <> "data: [DONE]\n\n")
     end
   end
 
@@ -122,6 +139,36 @@ defmodule WhittleAssistant.TogetherTest do
     assert said =~ "say what these are in the heading"
     assert asked() =~ "cut off"
     assert {:ok, %{"view" => [%{"props" => %{"title" => "Builds"}}]}} = Widgets.get(name)
+  end
+
+  test "in auto mode a command goes ahead and says so, one that deletes still asks, and with nobody there all of them do" do
+    {_, 0} = System.cmd("whittle", ~w(auto on))
+    kept = Path.join([System.get_env("WHITTLE_ASSISTANT_HOME"), "large", "kept.txt"])
+    File.mkdir_p!(Path.dirname(kept))
+    File.write!(kept, "kept")
+    me = self()
+
+    steps = [{{:run, "echo one > new.txt"}, nil}, {{:run, "ls && rm kept.txt"}, nil}, {"Done.", "stop"}]
+    model(steps ++ steps)
+
+    approve = fn ask ->
+      send(me, {:asked, ask})
+      :no
+    end
+
+    assert {:ok, "Done."} = Large.ask("go", approve: approve, ran: &send(me, {:ran, &1}))
+    assert_received {:ran, %{"command" => "echo one > new.txt"}}
+    assert_received {:asked, %{"command" => "ls && rm kept.txt", "why" => "it deletes files"}}
+    refute_received {:asked, _}
+    refute_received {:ran, _}
+    assert File.read!(Path.join(Path.dirname(kept), "new.txt")) == "one\n"
+    assert File.read!(kept) == "kept"
+
+    # A widget that refreshes itself has nobody to say yes, so nothing runs.
+    File.rm!(Path.join(Path.dirname(kept), "new.txt"))
+    assert {:ok, "Done."} = Large.ask("go")
+    refute File.exists?(Path.join(Path.dirname(kept), "new.txt"))
+    assert File.read!(kept) == "kept"
   end
 
   defp widget do

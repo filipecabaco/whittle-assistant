@@ -390,7 +390,7 @@
   // ---- Settings ----
 
   // The settings the page changes, and the action for each.
-  const ACTIONS = { orchestrator: "orchestrator", serve_specialists: "specialists", stats: "stats", stats_keep: "stats_keep", engine_idle: "engine_idle", large_default: "large_default", large_effort: "large_effort", websearch: "websearch" };
+  const ACTIONS = { auto: "auto", orchestrator: "orchestrator", serve_specialists: "specialists", stats: "stats", stats_keep: "stats_keep", engine_idle: "engine_idle", large_default: "large_default", large_effort: "large_effort", websearch: "websearch" };
 
   function settings({ settings }) {
     if (settings.error) return [bad(settings)];
@@ -552,10 +552,17 @@
       show("commands");
     };
     form.onsubmit = (e) => { e.preventDefault(); if (entry.value.trim()) change("POST", entry.value); };
+    // Whether it asks at all, above what it needn't ask about.
+    const auto = node("div", "");
+    api("GET", "/api/whittle/settings").then(({ settings }) => {
+      const s = settings?.rows?.find((r) => r.key === "auto");
+      if (s) auto.append(card("Auto mode", list([row(node("div", "", text("strong", "", s.on ? "On" : "Off"), text("p", "w-muted", s.about)), control(s, settings))], "")));
+    }).catch(() => {});
     return [
-      text("p", "w-muted", "The large model asks in the chat before it changes anything or goes online. What's here it does without asking. An entry also allows more words after it (gh pr list --limit 5), unless the command could run a second one. A shell, an interpreter or git can do a lot more than it looks: allow the exact command."),
+      auto,
+      text("p", "w-muted", "With auto mode off, the large model asks in the chat before it changes anything or goes online. What's here it does without asking, either way. An entry also allows more words after it (gh pr list --limit 5), unless the command could run a second one or, in auto mode, lose something. A shell, an interpreter or git can do a lot more than it looks: allow the exact command."),
       form,
-      card("Allowed", list(allowed.map((a) => row(node("div", "", command(a)), button("Remove", "ghost", () => change("DELETE", a), `Remove ${a}`))), "Nothing yet: it asks every time.")),
+      card("Allowed", list(allowed.map((a) => row(node("div", "", command(a)), button("Remove", "ghost", () => change("DELETE", a), `Remove ${a}`))), "Nothing yet.")),
     ];
   }
 

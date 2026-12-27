@@ -30,6 +30,8 @@ defmodule WhittleAssistant.Large do
   The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
   `approve:` puts what isn't on the list to the person: given
   `%{"title", "command", "detail"}`, it answers `:once`, `:always` or `:no`.
+  `ran:` is told, the same way, what Whittle's auto mode did without asking.
+  Without `approve:` nobody is there, so auto mode isn't used.
   `follow:` looks at the answer: given it, what the commands printed and
   whether it's the last chance, it gives `{:ask, prompt}` to ask once more in
   the same session, `{:done, text}` to answer with that instead, or nil.
@@ -104,14 +106,14 @@ defmodule WhittleAssistant.Large do
 
       deadline = System.monotonic_time(:millisecond) + opening()
       opts = with {_, opts} <- what, do: opts, else: (_ -> [])
-      state = %{models: [], pictures: false, text: "", folder: folder, approve: opts[:approve], terminals: %{}}
+      state = %{models: [], pictures: false, text: "", folder: folder, approve: opts[:approve], ran: opts[:ran], terminals: %{}}
 
       try do
         send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
 
         with {:ok, said, state} <- await(port, 1, deadline, state),
              state = %{state | pictures: get_in(said, ["agentCapabilities", "promptCapabilities", "image"]) == true},
-             :ok <- send_msg(port, 2, "session/new", %{"cwd" => folder, "mcpServers" => []}),
+             :ok <- send_msg(port, 2, "session/new", Map.merge(%{"cwd" => folder, "mcpServers" => []}, alone(opts[:approve]))),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           case what do
             {prompt, opts} ->
@@ -239,6 +241,11 @@ defmodule WhittleAssistant.Large do
       %{"availableCommands" => commands} when is_list(commands) ->
         %{state | models: Enum.map(commands, &%{name: &1["name"], about: &1["description"], hint: get_in(&1, ["input", "hint"])})}
 
+      # In auto mode, what would have asked and didn't.
+      %{"_meta" => %{"whittle" => %{"auto" => true}}} = tool ->
+        if state.ran, do: state.ran.(shown(tool))
+        state
+
       _ ->
         state
     end
@@ -295,7 +302,12 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  defp agreed?(tool, options, approve) do
+  # With nobody there to say yes, such as a widget that refreshes itself, Whittle's auto mode isn't for it.
+  defp alone(nil), do: %{"_meta" => %{"whittle" => %{"auto" => false}}}
+  defp alone(_), do: %{}
+
+  # What a tool would do: its command, or else what it says of itself, and why auto mode asks first, if it does.
+  defp shown(tool) do
     text = Enum.map_join(List.wrap(tool["content"]), "\n", &to_string(get_in(&1, ["content", "text"]) || diff(&1)))
 
     command =
@@ -306,11 +318,22 @@ defmodule WhittleAssistant.Large do
         _ -> nil
       end
 
+    why = get_in(tool, ["_meta", "whittle", "why"])
+    %{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text), "why" => why}
+  end
+
+  defp agreed?(tool, options, approve) do
+    %{"command" => command} = shown = shown(tool)
+
     always = Enum.find_value(options, &(&1["optionId"] == "allow_always" && &1["name"]))
     entry = command || always
 
     cond do
-      command && Allow.allowed?(command) ->
+      # What could lose something is only allowed word for word: more words after it could be more to lose.
+      command && shown["why"] && command in Allow.list() ->
+        true
+
+      command && !shown["why"] && Allow.allowed?(command) ->
         true
 
       !command && entry && entry in Allow.list() ->
@@ -320,7 +343,7 @@ defmodule WhittleAssistant.Large do
         false
 
       true ->
-        case approve.(%{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text)}) do
+        case approve.(shown) do
           :once -> true
           :always -> if(entry, do: match?({:ok, _}, Allow.add(entry)), else: true)
           :no -> false

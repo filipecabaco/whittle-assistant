@@ -149,13 +149,13 @@ defmodule WhittleAssistant.History do
 
   @doc """
   Keeps what the person was asked to allow while chat `id` is being answered, and
-  what they said (`:once`, `:always` or `:no`), with the question it was for.
+  what they said (`:once`, `:always` or `:no`, or `:auto` for what auto mode did without asking), with the question it was for.
   """
   def step(id, ask, choice) do
     locked(fn ->
       case List.pop_at(turns(id), -1) do
         {%{"who" => "you"} = asked, before} ->
-          step = ask |> Map.take(~w(title command detail)) |> Map.put("choice", to_string(choice))
+          step = ask |> Map.take(~w(title command detail why)) |> Map.put("choice", to_string(choice))
           save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
 
         _ ->
@@ -163,6 +163,9 @@ defmodule WhittleAssistant.History do
       end
     end)
   end
+
+  @doc "Whether auto mode did anything for what's being answered in chat `id`."
+  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] == "auto"))
 
   @doc "Keeps the reply to the last thing asked in chat `id`."
   def answer(id, reply) do

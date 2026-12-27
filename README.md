@@ -160,6 +160,8 @@ Each call opens a session in an empty folder, and the large model is lent a term
 
 **Projects** keep related chats and panels together. New project, in the sidebar, makes one. Its page has a brief you write (up to 8,000 characters), its folders, what's remembered of it, and its chats and panels. When the large model answers in one of its chats, it's given the brief and what's remembered, as much as fits in 6,000 characters, the newest first, and told how much was left out. Commands and the small models run in the first folder, and so does anything you pin from there. A chat or a panel moves in or out from its menu. Removing a project leaves everything else.
 
+The large model can read the skills your other agents have, Claude Code's plugins included. Whittle chooses the one that suits what you ask, if any does, when its orchestrator is on (`whittle orchestrator on`), and the chat shows which it read.
+
 When an answer settles something, the large model saves it to the memory every agent on this Mac shares, tagged with the project, and the chat shows what it saved, with Undo. A chat outside a project can save things too, without a tag.
 
 **Scheduled**, in the sidebar, has everything set to happen later, or again and again: when each is next, how it last went, and all it said. New job sets one, and its menu changes it, does it now, pauses it or cancels it. You see what a job will do and its next three times before it's set. Asking in the chat works too, such as "remind me in 20 minutes to stretch". They're Whittle's own jobs, so `whittle jobs` and its TUI list the same ones, and they go on when the app is closed.

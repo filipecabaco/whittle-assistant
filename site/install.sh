@@ -112,6 +112,11 @@ if [ "$with_app" = yes ]; then
   mkdir -p "$tmp/app"
   ditto -x -k "$tmp/$app_zip" "$tmp/app" || fail "Couldn't unpack $app_zip, so the app wasn't installed."
   [ -x "$tmp/app/$app_name/Contents/MacOS/whittle_assistant_app" ] || fail "$app_zip has no $app_name in it, so it wasn't installed."
+  # Signed here, for this Mac only, with no account: macOS shows notifications only from an app that's signed whole.
+  if ! { codesign --force -s - "$tmp/app/$app_name/Contents/MacOS/whittle_assistant_app" &&
+    codesign --force -s - "$tmp/app/$app_name"; } >/dev/null 2>&1; then
+    echo "Couldn't sign the app, so notifications for scheduled jobs come from Whittle instead, and can't be clicked."
+  fi
 fi
 
 # whittle-apps kept everything in ~/.local/share/whittle-apps, with widgets in

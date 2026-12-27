@@ -674,6 +674,12 @@ a.a-project { text-decoration: none; max-width: 220px; overflow: hidden; text-ov
 .p-field { display: grid; gap: 5px; }
 .p-field :is(.k-input, .k-textarea) { font-family: inherit; font-size: 14px; }
 .p-form .w-buttons { margin-top: 0; }
+.p-field[hidden] { display: none; }
+.j-what.k-textarea { min-height: 0; resize: vertical; }
+.j-said { padding: 10px 0 4px; }
+.j-said > :is(.k-alert, .w-muted) { margin-top: 10px; }
+.j-said .k-alert p { font-size: 13px; }
+.w-side .j-last { font-weight: 400; font-size: 13px; }
 .p-end { display: flex; }
 .p-end .k-button { color: var(--danger); }
 .a-ran summary { cursor: default; width: fit-content; }

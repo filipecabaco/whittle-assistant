@@ -1287,6 +1287,7 @@
     "new-widget": () => location.assign("/chat/new#new-widget"),
     "new-panel": () => location.assign("/#new-panel"),
     components: () => location.assign("/kit"),
+    scheduled: () => location.assign("/scheduled"),
     refresh: () => { const b = document.getElementById("w-refresh"); b ? b.click() : location.reload(); },
     sidebar: toggleSidebar,
   };
@@ -1311,7 +1312,8 @@
   let pageKey;
   if (inMacApp) document.addEventListener("click", async (e) => {
     const a = e.target.closest("a.k-link");
-    if (!a) return;
+    // A page of the assistant's own opens here.
+    if (!a || a.origin === location.origin) return;
     e.preventDefault();
     const res = await fetch("/api/open", {
       method: "POST",

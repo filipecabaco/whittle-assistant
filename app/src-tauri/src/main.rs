@@ -1,5 +1,5 @@
 // The Mac app's window. It came from ex_tauri's template; the parts this app
-// doesn't use (Windows, Burrito, the tray, notifications, desktop commands from
+// doesn't use (Windows, Burrito, the tray, its notifications, desktop commands from
 // the backend, the launch token) are left out.
 use tauri::webview::PageLoadEvent;
 use tauri::Manager;
@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+mod jobs;
 mod mac;
 
 const APP_NAME: &str = "Whittle Assistant";
@@ -108,6 +109,7 @@ fn main() {
             let port = resolve_port();
             let handle = app.handle().clone();
             mac::dress(&handle);
+            jobs::start(&handle);
             // Everything after this runs on a worker thread. `setup` runs on the
             // main thread inside applicationDidFinishLaunching, so waiting for
             // the backend here froze the event loop until it bound its port — a
@@ -244,6 +246,20 @@ fn launch_backend(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     Ok(())
 }
 
+// An app opened from the Finder gets only the system's PATH. This adds where
+// whittle is installed (~/.local/bin) and Homebrew's folders.
+fn search_path() -> String {
+    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
+    let mut dirs: Vec<String> = path.split(':').map(String::from).collect();
+    let home = std::env::var("HOME").ok().map(|home| format!("{home}/.local/bin"));
+    for dir in home.into_iter().chain(["/opt/homebrew/bin".to_string(), "/usr/local/bin".to_string()]) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs.join(":")
+}
+
 fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     if !HEARTBEAT_ACTIVE.load(Ordering::SeqCst) {
         return Err("the app is quitting".to_string());
@@ -257,19 +273,8 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
         ("EX_TAURI_HEARTBEAT_SOCKET".to_string(), heartbeat_socket().to_string_lossy().into_owned()),
     ]);
 
-    // An app opened from the Finder gets only the system's PATH, and Ampoule
-    // looks up the programs the backend may run (`whittle`, see ampoule.toml)
-    // on it. Add where whittle is installed (~/.local/bin) and Homebrew's folders.
-    if let Ok(home) = std::env::var("HOME") {
-        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
-        let mut dirs: Vec<String> = path.split(':').map(String::from).collect();
-        for dir in [format!("{home}/.local/bin"), "/opt/homebrew/bin".to_string(), "/usr/local/bin".to_string()] {
-            if !dirs.contains(&dir) {
-                dirs.push(dir);
-            }
-        }
-        env.insert("PATH".to_string(), dirs.join(":"));
-    }
+    // Ampoule looks up the programs the backend may run (`whittle`, see ampoule.toml) on it.
+    env.insert("PATH".to_string(), search_path());
 
     // The BEAM writes erl_crash.dump to its working directory, and an app
     // launched from Finder runs in `/`, which it cannot write: a backend that
@@ -618,12 +623,8 @@ fn answers_health(addr: &str) -> bool {
 // port (production), the compile-time URL in tauri.conf.json is wrong — and
 // even in dev this reload recovers the webview if it raced the server boot.
 fn navigate_main_window(app: &tauri::AppHandle, port: u16) {
-    if let Some(window) = app.get_webview_window("main") {
-        if let Ok(url) = format!("http://127.0.0.1:{}/", port).parse() {
-            let _ = window.navigate(url);
-            mac::serving_on(port);
-        }
-    }
+    mac::serving_on(port);
+    mac::open(app, &jobs::opening());
 }
 
 // Stops the backend: SIGTERM to the BEAM itself so it shuts down cleanly, then

@@ -20,17 +20,17 @@ defmodule WhittleAssistant.Whittle do
   def text(args, opts \\ []) do
     folder = opts[:folder] || Path.expand("~/.whittle")
     if !opts[:folder], do: File.mkdir_p(folder)
-    if File.dir?(folder), do: ran(args, folder), else: {:error, "The folder #{folder} isn't there any more."}
+    if File.dir?(folder), do: ran(args, folder, opts[:longest] || @timeout), else: {:error, "The folder #{folder} isn't there any more."}
   end
 
-  defp ran(args, folder) do
+  defp ran(args, folder, longest) do
     task = Task.async(fn -> exec().(args, folder) end)
 
-    case Task.yield(task, @timeout) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, longest) || Task.shutdown(task, :brutal_kill) do
       {:ok, {:error, why}} -> {:error, why}
       {:ok, {out, 0}} -> {:ok, out}
       {:ok, {out, _}} -> {:error, said(out, "Whittle stopped without saying why.")}
-      nil -> {:error, "Whittle took longer than two minutes, so it was stopped."}
+      nil -> {:error, "Whittle took longer than #{div(longest, 60_000)} minutes, so it was stopped."}
     end
   end
 

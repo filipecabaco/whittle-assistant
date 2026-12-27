@@ -62,6 +62,61 @@ defmodule WhittleAssistant.KitTest do
     assert {:error, "view[0] has script" <> _} = Kit.check([%{"type" => "text", "script" => "x"}, @result])
   end
 
+  test "rows can be searched and filtered, in a reply too, and what's wrong with a filter is said" do
+    list = fn filters -> %{"type" => "list", "props" => %{"rows" => [%{"title" => "a"}], "search" => true, "filters" => filters}} end
+    ok = [%{"label" => "Only failing", "key" => "tag", "is" => "failed"}, %{"label" => "State", "key" => "field.State"}]
+    assert Kit.check([list.(ok), @result]) == :ok
+    assert Kit.check_display([list.(ok)]) == :ok
+
+    assert {:error, "view[0] (list).filters[0] takes one of" <> _} =
+             Kit.check([list.([%{"label" => "x", "key" => "tag", "is" => "a", "not" => "b"}]), @result])
+
+    # A field has the name its command gave it.
+    assert :ok = Kit.check([list.([%{"label" => "Branch", "key" => "field.Head branch"}]), @result])
+    assert {:error, _} = Kit.check([list.([%{"label" => "Branch", "key" => "field.{{x}}"}]), @result])
+
+    assert {:error, "view[0] (list).filters[0].key should be a path" <> _} =
+             Kit.check([list.([%{"label" => "x", "key" => "a b"}]), @result])
+
+    assert {:error, "view[0] (list).filters[0] has run" <> _} =
+             Kit.check([list.([%{"label" => "x", "key" => "tag", "run" => "y"}]), @result])
+
+    assert {:error, "view[0] (list).filters should be" <> _} = Kit.check([list.("{{result.filters}}"), @result])
+  end
+
+  test "a board asks one of its tree's choices, and nothing else a page sends" do
+    test = self()
+
+    Application.put_env(:whittle_assistant, :exec, fn
+      ["list", "--json"], _ ->
+        {~s([{"name":"docker","kind":"cli"}]), 0}
+
+      ["run", "--why", "--json" | _], _ ->
+        {~s({"model":"docker","why":"rules"}), 0}
+
+      ["run", "--json" | args], _ ->
+        send(test, {:asked, List.last(args)})
+        {~s({"model":"docker","answer":"ok"}), 0}
+    end)
+
+    choice = &%{"type" => "choice", "props" => %{"options" => &1}}
+    two = [%{"label" => "Running", "request" => "which run"}, %{"label" => "All", "request" => "list all"}]
+    {:ok, _} = Widgets.make("which run", name: "boxes", plain: true)
+    {:ok, app} = Widgets.put_view("boxes", [%{"type" => "card", "children" => [choice.(two)]}, @result])
+
+    for {input, asked} <- [{"list all", "list all"}, {"remove them all", "which run"}, {nil, "which run"}] do
+      {:ok, _} = Widgets.run(app, %{"input" => input})
+      assert_received {:asked, ^asked}
+    end
+
+    assert {:error, "A reply can't hold a choice."} = Kit.check_display([choice.(two)])
+    assert {:error, "The view has more than one choice" <> _} = Kit.check([choice.(two), choice.(two), @result])
+    assert {:error, "view[0] (choice).options should be" <> _} = Kit.check([choice.([hd(two)]), @result])
+    # What it asks can't come from an answer.
+    said = %{"label" => "x", "request" => "{{result.answer}}"}
+    assert {:error, "view[0] (choice).options[1].request should be" <> _} = Kit.check([choice.([hd(two), said]), @result])
+  end
+
   test "a view must show Whittle's answer, so a change is never run unseen" do
     assert {:error, "The view needs a" <> _} = Kit.check([%{"type" => "button", "props" => %{"label" => "Go"}}])
     assert Kit.check([%{"type" => "card", "children" => [@result]}]) == :ok

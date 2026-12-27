@@ -281,6 +281,13 @@ defmodule WhittleAssistant.ChatsTest do
 
       assert %{"params" => %{"prompt" => [%{"text" => "how to answer"}, %{"text" => "/large why?"}]}} =
                JSON.decode!(File.read!(Path.join(home, "said")))
+
+      # Whittle reads only so much of what's asked, so a long prompt goes before it, whole.
+      long = String.duplicate("components ", 900) <> "the end"
+      assert {:ok, "ok"} = Large.ask(long)
+
+      assert %{"params" => %{"prompt" => [%{"text" => ^long}, %{"text" => "/large Do what's asked above."}]}} =
+               JSON.decode!(File.read!(Path.join(home, "said")))
     end
   end
 end

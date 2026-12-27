@@ -259,6 +259,7 @@
     n.style.setProperty("--c", w.columns || 3);
     n.style.setProperty("--cm", Math.max(w.columns || 3, 3));
     n.style.setProperty("--r", w.rows || 1);
+    n.classList.toggle("a-short", (w.rows || 1) === 1);
     n.dataset.name = w.name;
     n.setAttribute("aria-label", w.title);
 
@@ -281,6 +282,7 @@
       mounted.set(w.name, WhittleKit.mount(body, w.view, {
         app: w,
         key,
+        remember: w.name,
         url: `/api/widgets/${encodeURIComponent(w.name)}/run`,
         result: kept.result ?? w.answer,
         refresh: w.block === "answer" ? () => change(w.name).then(() => send("refresh")) : null,

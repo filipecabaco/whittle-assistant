@@ -1,0 +1,131 @@
+defmodule WhittleAssistant.TogetherTest do
+  @moduledoc """
+  The assistant with the real `whittle acp`, and a model server that only
+  writes down what reaches it. Each side passes its own tests with the other
+  made up, so this is what says they still work together. No model runs.
+
+      WHITTLE_SOURCE=~/whittle mix test --only whittle
+  """
+  use ExUnit.Case, async: false
+  @moduletag :whittle
+
+  alias WhittleAssistant.{Chat, Large, Widgets}
+
+  # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
+  defmodule Model do
+    import Plug.Conn
+    def init(opts), do: opts
+
+    def call(%{method: "GET"} = conn, _),
+      do: conn |> put_resp_content_type("application/json") |> send_resp(200, ~s({"data":[{"id":"big"}]}))
+
+    def call(conn, {test, answers}) do
+      {:ok, body, conn} = read_body(conn, length: 10_000_000)
+      send(test, {:model, JSON.decode!(body)})
+
+      {text, why} =
+        Agent.get_and_update(answers, fn
+          [last] -> {last, [last]}
+          [next | rest] -> {next, rest}
+        end)
+
+      said = &"data: #{JSON.encode!(%{choices: [%{delta: &1, finish_reason: &2}]})}\n\n"
+
+      conn
+      |> put_resp_content_type("text/event-stream")
+      |> send_resp(200, said.(%{content: text}, nil) <> said.(%{}, why) <> "data: [DONE]\n\n")
+    end
+  end
+
+  setup do
+    dir = Path.join(System.tmp_dir!(), "whittle-together-#{System.unique_integer([:positive])}")
+    bin = Path.join(dir, "bin")
+    File.mkdir_p!(bin)
+    source = Path.expand(System.fetch_env!("WHITTLE_SOURCE"))
+
+    # Whittle as it's compiled there, with a home of its own.
+    File.write!(Path.join(bin, "whittle"), """
+    #!/bin/sh
+    export WHITTLE_HOME='#{dir}/whittle'
+    exec elixir -pa '#{source}/_build/dev/lib/*/ebin' -e 'Logger.configure(level: :none); {:ok, _} = Application.ensure_all_started(:whittle); Whittle.CLI.main(System.argv())' -- "$@"
+    """)
+
+    File.chmod!(Path.join(bin, "whittle"), 0o755)
+    was = Map.new(~w(PATH WHITTLE_ASSISTANT_HOME WHITTLE_WIDGETS_HOME), &{&1, System.get_env(&1)})
+    large = Application.get_env(:whittle_assistant, :large)
+    System.put_env("PATH", bin <> ":" <> was["PATH"])
+    System.put_env("WHITTLE_ASSISTANT_HOME", Path.join(dir, "assistant"))
+    System.put_env("WHITTLE_WIDGETS_HOME", Path.join(dir, "widgets"))
+    Application.delete_env(:whittle_assistant, :large)
+
+    on_exit(fn ->
+      for {key, value} <- was, do: if(value, do: System.put_env(key, value), else: System.delete_env(key))
+      Application.put_env(:whittle_assistant, :large, large)
+      File.rm_rf(dir)
+    end)
+
+    :ok
+  end
+
+  defp model(answers) do
+    {:ok, answers} = Agent.start_link(fn -> answers end)
+    server = start_supervised!({Bandit, plug: {Model, {self(), answers}}, port: 0, ip: :loopback, startup_log: false})
+    {:ok, {_, port}} = ThousandIsland.listener_info(server)
+    {_, 0} = System.cmd("whittle", ~w(large add big openai big --at http://127.0.0.1:#{port}/v1), stderr_to_stdout: true)
+  end
+
+  defp asked do
+    assert_receive {:model, %{"messages" => messages}}, 5_000
+    List.last(messages)["content"]
+  end
+
+  @tree [
+    %{
+      "type" => "card",
+      "props" => %{"title" => "Runs"},
+      "children" => [%{"type" => "result"}]
+    }
+  ]
+
+  test "a prompt of any length reaches the model whole, and its answer comes back" do
+    model([{"ok", "stop"}])
+
+    for size <- [10, 3_400, 3_600, 4_100, 15_000] do
+      prompt = "START " <> String.duplicate("é", size) <> " END"
+      assert {:ok, "ok"} = Large.ask(prompt)
+      assert asked() =~ prompt
+      assert {:ok, "ok"} = Large.ask(prompt, words: "make it so")
+      assert (said = asked()) =~ prompt
+      assert said =~ "make it so"
+    end
+  end
+
+  test "one that's more than the model reads keeps its start and end, and says what's missing" do
+    model([{"ok", "stop"}])
+    assert {:ok, "ok"} = Large.ask("START " <> String.duplicate("word ", 60_000) <> " END", words: "make it so")
+    said = asked()
+    assert said =~ "START" and said =~ "END" and said =~ "make it so"
+    assert said =~ "The middle is left out to make room"
+    assert String.length(said) < 100_000
+  end
+
+  test "a widget's change reaches the model with every instruction, and is made" do
+    change = JSON.encode!(%{"change" => "card", "props" => %{"title" => "Builds"}})
+    # The first is cut off, so it isn't used, and it's asked for again.
+    model([{String.slice(change, 0, 30), "length"}, {change, "stop"}])
+    name = widget()
+
+    assert {:ok, _} = Chat.say("@#{name} say what these are in the heading")
+    said = asked()
+    # The end of what the kit offers, and the forms a reply takes.
+    assert said =~ "filters" and said =~ "JSON only" and said =~ ~s({"cant")
+    assert said =~ "say what these are in the heading"
+    assert asked() =~ "cut off"
+    assert {:ok, %{"view" => [%{"props" => %{"title" => "Builds"}}]}} = Widgets.get(name)
+  end
+
+  defp widget do
+    {:ok, widget} = Widgets.make("which runs failed", model: "large", as: "ask", view: @tree)
+    widget["name"]
+  end
+end

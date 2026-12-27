@@ -170,13 +170,25 @@ whittle-assistant widget list</pre>
           </li>
           <li>
             <h3>Made of components</h3>
-            <p>Every widget is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges and alerts. Give one your own tree with <code>whittle-assistant widget view</code>; it's checked before it's kept. <code>127.0.0.1:4749/kit</code> shows every component, in light and dark.</p>
+            <p>Every widget is a tree of components, like shadcn/ui's: cards, tabs, tables, stats, badges and alerts. Long tables and lists have a search field that forgives a typo, and can have filters. Give one your own tree with <code>whittle-assistant widget view</code>; it's checked before it's kept. <code>127.0.0.1:4749/kit</code> shows every component, in light and dark.</p>
           </li>
           <li>
             <h3>Asks before it changes anything</h3>
             <p>When a command would change something, the widget shows what would run and waits for you. The server answers only this Mac, and runs nothing without a key it makes each time it starts.</p>
           </li>
         </ol>
+      </div>
+      <div class="wrap">
+        <figure class="shot wide">
+          <img class="for-light" src="assets/shots/widgets-light.webp" width="2000" height="1112" loading="lazy" alt="A panel called Whittle with three widgets: the latest CI runs in whittle as a table, with a search field, a Hide passed switch and a Branch menu; the time in Tokyo, Lisbon, New York and Sydney in big numbers; and this week's commits as a timeline, with a switch between this week and this month.">
+          <img class="for-dark" src="assets/shots/widgets-dark.webp" width="2000" height="1112" loading="lazy" alt="The same three widgets in dark: CI runs with filters, four clocks, and a timeline of commits.">
+          <figcaption>Three widgets designed by Glimmer, a large model running on a Mac, from answers the github and timezone models gave. It was asked "let me hide the ones that passed, and pick the branch", "show each city as a big number with its day under it, two to a row", and "make it a timeline, and let me switch between this week and this month, asking github again each time".</figcaption>
+        </figure>
+        <figure class="shot strip">
+          <img class="for-light" src="assets/shots/filter-light.webp" width="2000" height="356" loading="lazy" alt="The CI runs widget with sesion typed in its search field and Hide passed on: 2 of 15 runs are left, both failures.">
+          <img class="for-dark" src="assets/shots/filter-dark.webp" width="2000" height="356" loading="lazy" alt="The same widget in dark, with 2 of its 15 runs left.">
+          <figcaption>The first one in use. "sesion" finds "session", and the runs that passed are hidden.</figcaption>
+        </figure>
       </div>
     </section>
 

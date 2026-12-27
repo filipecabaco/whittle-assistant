@@ -44,6 +44,20 @@ defmodule WhittleAssistant.DesignTest do
   defp find_in(%{} = n, type), do: find(n["children"] || [], type)
   defp find_in(_, _), do: nil
 
+  test "a column is named after the field it holds in every row, not one that's the same in the first" do
+    rows =
+      for {title, flow} <- [{"macOS", "macOS"}, {"Fix the menu", "CI"}],
+          do: %{
+            "title" => title,
+            "group" => flow,
+            "tag" => "success",
+            "fields" => [["Display title", title], ["Workflow name", flow], ["Conclusion", "success"]]
+          }
+
+    {tree, _} = Design.board(@app, %{"status" => "done", "view" => %{"rows" => rows}})
+    assert ["Display title", "Conclusion", "Workflow name"] = for(c <- find(tree, "table")["props"]["columns"], do: c["label"])
+  end
+
   test "a list is a count and a table, its columns named as the command named them" do
     {tree, about} = Design.board(@app, @containers)
 

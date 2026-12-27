@@ -245,4 +245,6 @@ pre.code:has(.copy) { padding-right: 76px; }
 }
 .shot figcaption { margin-top: 12px; color: var(--ink-2); font-size: var(--t-small); }
 .shot.small { margin-top: 24px; }
+.shot.strip { margin-top: 32px; }
+.shot.strip img { border-radius: .8% / 4.5%; }
 .shot.wide { margin-top: clamp(32px, 5vw, 64px); }

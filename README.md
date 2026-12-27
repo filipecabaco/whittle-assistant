@@ -119,7 +119,7 @@ Making one writes no code. Whittle picks the model, with `whittle run --why --js
 
 - `board`, for a model that runs commands (`cli`): runs the request it was made from, and again every 30 seconds (`--every`).
 - `ask`, for a model that answers (`text`, `writer`, `chain`): what you type goes to it.
-- `paste`, for a model that reads text (`tool`, such as `leak-guard` or `jq`): the text goes to Whittle as a file in a folder of its own, removed afterwards.
+- `paste`, for a model that reads text (`tool`, such as `leak-guard` or `jq`): the text goes to Whittle as a file in a folder of its own, removed afterwards. If Whittle didn't read or check all of it, the answer ends with what it left.
 
 A board is designed from its first answer. While it's made, the assistant asks the model once, as the panel would, without `--yes`, so nothing changes. It reads the answer's shape and composes the components below, writing no code and asking no other model:
 
@@ -166,7 +166,7 @@ The large model can use Whittle's small models and run commands. Anything that c
 
 ### Components and themes
 
-Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `gauge`, `chart`, `parts`, `heatmap`, `table`, `list`, `kanban`, `timeline`, `steps`, `checklist`, `tags`, `fields`, `clock`, `countdown`, `accordion`, `markdown`, `json`, `diff`, `tree`, `empty`, `skeleton`, `input`, `textarea`, `select`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
+Each widget is a tree of components, like [shadcn/ui](https://ui.shadcn.com)'s: `stack`, `grid`, `card`, `separator`, `tabs`, `heading`, `text`, `badge`, `alert`, `code`, `kbd`, `stat`, `progress`, `gauge`, `chart`, `parts`, `heatmap`, `table`, `list`, `kanban`, `timeline`, `steps`, `checklist`, `tags`, `fields`, `clock`, `countdown`, `accordion`, `markdown`, `json`, `diff`, `tree`, `empty`, `skeleton`, `input`, `textarea`, `select`, `choice`, `button`, `result`, `updated` and `theme`. A tree is JSON: `{"type": "card", "props": {"title": "Containers"}, "children": [...]}`. Props can read the model's answer with `{{result.view.rows.length}}`, an `each` repeats a part for every row, and an `if` shows it only when a value is there.
 
 ```sh
 whittle-assistant widget components                      # every component, its props and an example
@@ -176,6 +176,10 @@ whittle-assistant widget check tree.json                 # check a tree without 
 ```
 
 A tree is data, never code: the assistant checks every type, prop and path before keeping it, and the page draws text as text. Every widget's tree needs a `result`, so the model's answer always has somewhere to go. The gallery at `http://127.0.0.1:4749/kit` shows every component.
+
+A `table`, `list`, `kanban` or `timeline` with `"search": true` has a search field once it has 8 rows, in a widget at least two rows tall. It finds rows with every word you type; when none has them, it shows close ones, so `ngx` finds nginx and `psotgres` postgres. `filters` adds up to 6 controls: `{"label": "Only failing", "key": "tag", "is": "failed"}` is a switch (`not` and `has` work too), and `{"label": "State", "key": "tag"}` is a menu of what the rows have there. Both work on the rows already on the page, so no model is asked, and answers in the chat can have them too. New tables, lists, kanbans and timelines have search; `whittle-assistant widget design NAME` gives it to one made before.
+
+A board can have one `choice`, a switch between 2 to 8 requests: `{"type": "choice", "props": {"options": [{"label": "Running", "request": "which containers are running"}, {"label": "All", "request": "list all containers"}]}}`. All go to the widget's own model, and the server takes only those in the tree. Your filters and choice are remembered in that browser or app; what you search for isn't.
 
 A web address in an answer is a link, and opens in your browser. A row that comes with an address, such as a pull request, is opened from its title, which has a small arrow, and a column that only repeats the address is left out. Right-click a link in a widget to open or copy it. Only `http` and `https` addresses are links, the real one shows when you point at it, and a label that names another site is replaced by the address. The Mac app's window shows only the assistant's pages, so its server opens the link (`POST /api/open`, with the page's key).
 
@@ -238,7 +242,7 @@ The Raycast extension uses `run --json` (with `--model`, `--file`, `--command`, 
 
 ## The website
 
-`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast command it describes is read from `raycast/package.json`. `docs/` isn't committed. The pictures in `site/assets/shots/` are the Mac app's own window, in light and dark, and an answer as `raycast/widget.js` draws it. `site/og-card.html` says how to make the social card. The site shares Whittle's design (Whittle's `DESIGN.md`).
+`site/` builds into `docs/` with `elixir site/build.exs`; the Raycast command it describes is read from `raycast/package.json`. `docs/` isn't committed. The pictures in `site/assets/shots/` are the Mac app's own window, in light and dark (`widgets` and `filter` are its page, with widgets a large model on a Mac designed), and an answer as `raycast/widget.js` draws it. `site/og-card.html` says how to make the social card. The site shares Whittle's design (Whittle's `DESIGN.md`).
 
 ## CI
 

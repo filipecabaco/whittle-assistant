@@ -69,6 +69,15 @@
   const truthy = (v) => (Array.isArray(v) ? v.length > 0 : !!v && v !== "0");
   const shown = (v) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
+  // A moment as a program writes it, such as 2026-12-27T00:39:38Z, as someone reads it.
+  const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
+  function dated(v) {
+    const at = MOMENT.test(v) ? new Date(v) : null;
+    if (!at || isNaN(at)) return v;
+    const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+    return at.toLocaleString([], { day: "numeric", month: "short", ...year, hour: "2-digit", minute: "2-digit" });
+  }
+
   // A tag's tone from what it says.
   const GOOD = /^(up|running|success|succeeded|passed|pass|completed|ready|active|open|on|connected|latest|bound|healthy|ok)\b/i;
   const BAD = /^(fail|failed|error|exited|crash|cancel|dead|unhealthy|evicted|off\b|down|closed)/i;
@@ -171,6 +180,148 @@
     return null;
   };
 
+  // ---- Rows someone can search and filter, on the page: nothing is asked again. ----
+  const SEARCHED = 8;
+  const plain = (v) => shown(v).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+  // One letter wrong, missing, extra, or two swapped.
+  function near(a, b) {
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const [x, y] = [a.slice(i), b.slice(i)];
+    return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+  }
+
+  // "ngx" is nginx and "dokcer" docker: a word's letters in order from its first, or one slip.
+  function like(word, typed) {
+    if (typed.length < 2 || word[0] !== typed[0]) return false;
+    let i = 0;
+    for (const c of word) if (c === typed[i]) i++;
+    if (i === typed.length) return true;
+    return typed.length > 3 && [-1, 0, 1].some((d) => near(word.slice(0, typed.length + d), typed));
+  }
+
+  // The rows with every word typed. Only when none has them as typed are close ones shown.
+  function search(rows, typed, keys) {
+    const words = plain(typed).split(/\s+/).filter(Boolean);
+    if (!words.length) return rows;
+    const texts = rows.map((r) => plain(keys.map((k) => shown(typeof r === "object" ? get(r, k) : r)).join(" ")));
+    const exact = rows.filter((_, i) => words.every((w) => texts[i].includes(w)));
+    if (exact.length) return exact;
+    const parts = texts.map((t) => t.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    return rows.filter((_, i) => words.every((w) => texts[i].includes(w) || parts[i].some((p) => like(p, w))));
+  }
+
+  // A filter with a value is on or off; one with none is a menu of what the rows have.
+  const RULES = { is: (v, x) => v === x, not: (v, x) => v !== x, has: (v, x) => v.includes(x) };
+  const ruleOf = (f) => Object.keys(RULES).find((k) => f[k] != null);
+  function passes(row, f, on) {
+    if (!on) return true;
+    const rule = ruleOf(f), v = plain(get(row, f.key));
+    return rule ? RULES[rule](v, plain(f[rule])) : v === plain(on);
+  }
+
+  // What's chosen in a widget is kept in this browser, by its name. A search isn't.
+  const CHOSEN_KEY = "whittle-assistant-chosen";
+  // Which request a widget asks, beside its filters, which go by their labels.
+  const ASKS = "asks:";
+  const chosen = {
+    all() { try { return JSON.parse(localStorage.getItem(CHOSEN_KEY)) || {}; } catch { return {}; } },
+    get: (name) => (name && chosen.all()[name]) || {},
+    set(name, what, value) {
+      if (!name) return;
+      const all = chosen.all();
+      all[name] = { ...all[name], [what]: value };
+      if (!value) delete all[name][what];
+      if (!Object.keys(all[name]).length) delete all[name];
+      try { localStorage.setItem(CHOSEN_KEY, JSON.stringify(all)); } catch {}
+    },
+  };
+
+  // The controls of each part, kept while the page is open, so a widget that
+  // refreshes doesn't lose what's being typed.
+  const sifts = new WeakMap();
+
+  // `rows` drawn by `show`, under a search field and filters if `p` has them.
+  function sift(p, rows, keys, ctx, node, show) {
+    const filters = list(p.filters).filter((f) => f && f.key);
+    const at = node || ctx?.app;
+    let s = at && sifts.get(at);
+    if (!filters.length && !(p.search === true && (rows.length >= SEARCHED || s?.typed))) return show(rows);
+    if (!s) {
+      s = { typed: "", on: { ...chosen.get(ctx?.remember) }, menus: new Map(), bar: el("div", "k-sift") };
+      if (at) sifts.set(at, s);
+    }
+    const body = el("div", "k-sifted");
+    const count = s.count || (s.count = el("span", "k-meta"));
+    count.setAttribute("role", "status");
+
+    s.draw = () => {
+      const found = search(rows.filter((r) => filters.every((f) => passes(r, f, s.on[f.label]))), s.typed, keys);
+      const some = s.typed.trim() || filters.some((f) => s.on[f.label]);
+      count.textContent = some && rows.length ? `${found.length} of ${rows.length}` : "";
+      body.replaceChildren(found.length || !some || !rows.length ? show(found) : C.empty({ title: "Nothing matches" }));
+    };
+    const choose = (f, value) => {
+      s.on[f.label] = value;
+      chosen.set(ctx?.remember, f.label, value);
+      s.draw();
+    };
+
+    if (p.search === true && !s.field) {
+      const i = s.field = el("input", "k-input");
+      i.type = "search";
+      i.placeholder = "Search";
+      i.autocomplete = "off";
+      i.spellcheck = false;
+      i.setAttribute("aria-label", "Search");
+      i.oninput = () => { s.typed = i.value; s.draw(); };
+      i.onkeydown = (e) => {
+        if (e.key !== "Escape" || !i.value) return;
+        e.preventDefault();
+        e.stopPropagation();
+        i.value = s.typed = "";
+        s.draw();
+      };
+      s.bar.append(i);
+    }
+    if (s.field) s.field.hidden = rows.length < SEARCHED && !s.typed;
+    for (const f of filters) {
+      if (ruleOf(f)) {
+        if (s.menus.has(f.label)) continue;
+        const b = el("button", "k-toggle", shown(f.label));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(!!s.on[f.label]));
+        b.onclick = () => { choose(f, !s.on[f.label]); b.setAttribute("aria-pressed", String(!!s.on[f.label])); };
+        s.menus.set(f.label, b);
+        s.bar.append(b);
+        continue;
+      }
+      let m = s.menus.get(f.label);
+      if (!m) {
+        m = el("select", "k-select");
+        m.setAttribute("aria-label", shown(f.label));
+        s.menus.set(f.label, m);
+        s.bar.append(m);
+      }
+      m.onchange = () => choose(f, m.value);
+      const on = typeof s.on[f.label] === "string" ? s.on[f.label] : "";
+      const values = [...new Set(rows.map((r) => shown(get(r, f.key))).filter(Boolean))].slice(0, 50);
+      // What's chosen stays there when no row has it now, so it can be seen and changed.
+      if (on && !values.includes(on)) values.push(on);
+      const options = ["", ...values];
+      if (options.join("\n") !== [...m.options].map((o) => o.value).join("\n")) {
+        m.replaceChildren(...options.map((v) => { const o = el("option", null, v || `${shown(f.label)}: all`); o.value = v; return o; }));
+      }
+      m.value = on;
+    }
+    s.bar.append(count);
+    const n = el("div", "k-stack k-gap-sm");
+    n.append(s.bar, body);
+    s.draw();
+    return n;
+  }
+
   // ---- Components: (props, kids, ctx) -> Node. kids() draws the children. ----
   const C = {
     stack(p, kids) {
@@ -271,7 +422,7 @@
       n.append(top, bar);
       return n;
     },
-    table(p) {
+    table(p, _k, ctx, node) {
       const rows = rowsOf(p.rows);
       if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
       let columns = Array.isArray(p.columns) && p.columns.length ? p.columns : Object.keys(rows[0]).filter((k) => typeof rows[0][k] !== "object").map((key) => ({ key, label: key }));
@@ -282,47 +433,51 @@
       const without = columns.filter((c) => !same(c));
       if (without.some((c) => !c.badge)) columns = without;
       const names = columns.find(title) || columns.find((c) => !c.badge);
-      const wrap = el("div", "k-table-wrap");
-      const t = el("table", "k-table");
-      const head = el("tr");
-      columns.forEach((c) => head.append(el("th", null, c.label ?? c.key)));
-      const thead = el("thead");
-      thead.append(head);
-      const body = el("tbody");
-      rows.forEach((r) => {
-        const to = leads(r);
-        const tr = el("tr");
-        columns.forEach((c) => {
-          const v = shown(get(r, c.key));
-          const td = el("td");
-          if (c.badge && v) td.append(C.badge({ text: v }));
-          else linked(td, v, c === names && !web(v) ? to : null);
-          tr.append(td);
-        });
-        body.append(tr);
+      return sift(p, rows, columns.map((c) => c.key), ctx, node, (rows) => {
+        const wrap = el("div", "k-table-wrap");
+        const t = el("table", "k-table");
+        const head = el("tr");
+        columns.forEach((c) => head.append(el("th", null, c.label ?? c.key)));
+        const thead = el("thead");
+        thead.append(head);
+        const body = el("tbody");
+        rows.forEach((r) => {
+          const to = leads(r);
+          const tr = el("tr");
+          columns.forEach((c) => {
+            const v = dated(shown(get(r, c.key)));
+            const td = el("td");
+            if (c.badge && v) td.append(C.badge({ text: v }));
+            else linked(td, v, c === names && !web(v) ? to : null);
+            tr.append(td);
+          });
+          body.append(tr);
       });
       t.append(thead, body);
       wrap.append(t);
       return wrap;
+      });
     },
-    list(p) {
+    list(p, _k, ctx, node) {
       const rows = rowsOf(p.rows);
       if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
-      const n = el("div");
-      const groups = [...new Set(rows.map((r) => r.group ?? ""))];
-      for (const g of groups) {
-        if (g) n.append(el("p", "k-group", g));
-        const ul = el("ul", "k-list");
-        rows.filter((r) => (r.group ?? "") === g).forEach((r) => {
-          const li = el("li");
-          li.append(linked(el("span", "t"), r.title, leads(r)), linked(el("span", "s"), r.subtitle));
-          if (r.tag) li.append(C.badge({ text: r.tag }));
-          if (Array.isArray(r.fields) && r.fields.length) li.title = r.fields.map(([k, v]) => `${k}: ${v}`).join("\n");
-          ul.append(li);
-        });
-        n.append(ul);
-      }
-      return n;
+      return sift(p, rows, ["title", "subtitle", "tag", "group"], ctx, node, (rows) => {
+        const n = el("div");
+        const groups = [...new Set(rows.map((r) => r.group ?? ""))];
+        for (const g of groups) {
+          if (g) n.append(el("p", "k-group", g));
+          const ul = el("ul", "k-list");
+          rows.filter((r) => (r.group ?? "") === g).forEach((r) => {
+            const li = el("li");
+            li.append(linked(el("span", "t"), r.title, leads(r)), linked(el("span", "s"), r.subtitle));
+            if (r.tag) li.append(C.badge({ text: r.tag }));
+            if (Array.isArray(r.fields) && r.fields.length) li.title = r.fields.map(([k, v]) => `${k}: ${v}`).join("\n");
+            ul.append(li);
+          });
+          n.append(ul);
+        }
+        return n;
+      });
     },
     fields(p) {
       const dl = el("dl", "k-fields");
@@ -369,6 +524,36 @@
       });
       if (p.value != null) s.value = shown(p.value);
       return labelled(s, p.label);
+    },
+    // Which of a few requests the widget asks. The server takes only those in its tree.
+    choice(p, _k, ctx) {
+      const options = list(p.options).filter((o) => o && o.request);
+      const pick = (request) => ctx.choose?.(request);
+      if (options.length > 4) {
+        const s = el("select", "k-select");
+        for (const o of options) {
+          const opt = el("option", null, shown(o.label ?? o.request));
+          opt.value = o.request;
+          s.append(opt);
+        }
+        if (ctx.chose) s.value = ctx.chose;
+        s.onchange = () => pick(s.value);
+        return labelled(s, p.label || "Show");
+      }
+      const n = el("div", "k-tabs-list k-choice");
+      n.setAttribute("role", "group");
+      n.setAttribute("aria-label", shown(p.label || "Show"));
+      for (const o of options) {
+        const b = el("button", null, shown(o.label ?? o.request));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(o.request === (ctx.chose ?? options[0].request)));
+        b.onclick = () => {
+          for (const other of n.children) other.setAttribute("aria-pressed", String(other === b));
+          pick(o.request);
+        };
+        n.append(b);
+      }
+      return n;
     },
     button(p, _k, ctx) {
       // Running again is an icon; its label is what a screen reader says and the tooltip shows.
@@ -447,53 +632,57 @@
       fig.append(grid, ends);
       return fig;
     },
-    timeline(p) {
-      const items = rowsOf(p.items);
-      if (!items.length) return C.empty({ title: p.empty || "Nothing to show" });
-      const n = el("ol", "k-timeline");
-      for (const item of items.slice(0, 200)) {
-        const li = el("li");
-        const what = el("div");
-        const top = linked(el("p", "t"), item?.title ?? item, leads(item));
-        if (item?.tag) top.append(" ", C.badge({ text: item.tag }));
-        what.append(top);
-        const detail = item?.detail ?? item?.subtitle;
-        if (detail) what.append(linked(el("p", "s"), detail));
-        li.append(el("span", "when", shown(item?.time ?? item?.date)), what);
-        n.append(li);
-      }
-      return n;
-    },
-    kanban(p) {
-      const rows = rowsOf(p.rows);
-      if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
-      const groups = new Map();
-      for (const r of rows) {
-        const state = shown(get(r, p.by || "tag")) || "No state";
-        if (!groups.has(state)) groups.set(state, []);
-        groups.get(state).push(r);
-      }
-      const n = el("div", "k-kanban");
-      // It scrolls sideways when it's narrow, so the keyboard has to reach it.
-      n.tabIndex = 0;
-      n.setAttribute("role", "group");
-      n.setAttribute("aria-label", "Columns by state");
-      for (const [state, cards] of groups) {
-        const column = el("section");
-        const head = el("p", "k-kanban-head");
-        head.append(C.badge({ text: state }), el("span", null, String(cards.length)));
-        const ul = el("ul");
-        for (const r of cards.slice(0, 50)) {
+    timeline(p, _k, ctx, node) {
+      const all = rowsOf(p.items);
+      if (!all.length) return C.empty({ title: p.empty || "Nothing to show" });
+      return sift(p, all, ["time", "date", "title", "detail", "subtitle", "tag"], ctx, node, (items) => {
+        const n = el("ol", "k-timeline");
+        for (const item of items.slice(0, 200)) {
           const li = el("li");
-          li.append(linked(el("p", "t"), r.title, leads(r)));
-          if (r.subtitle) li.append(linked(el("p", "s"), r.subtitle));
-          ul.append(li);
+          const what = el("div");
+          const top = linked(el("p", "t"), item?.title ?? item, leads(item));
+          if (item?.tag) top.append(" ", C.badge({ text: item.tag }));
+          what.append(top);
+          const detail = item?.detail ?? item?.subtitle;
+          if (detail) what.append(linked(el("p", "s"), detail));
+          li.append(el("span", "when", dated(shown(item?.time ?? item?.date))), what);
+          n.append(li);
         }
-        column.append(head, ul);
-        if (cards.length > 50) column.append(el("p", "k-meta", `And ${cards.length - 50} more`));
-        n.append(column);
-      }
-      return n;
+        return n;
+      });
+    },
+    kanban(p, _k, ctx, node) {
+      const all = rowsOf(p.rows);
+      if (!all.length) return C.empty({ title: p.empty || "Nothing to show" });
+      return sift(p, all, ["title", "subtitle", p.by || "tag"], ctx, node, (rows) => {
+        const groups = new Map();
+        for (const r of rows) {
+          const state = shown(get(r, p.by || "tag")) || "No state";
+          if (!groups.has(state)) groups.set(state, []);
+          groups.get(state).push(r);
+        }
+        const n = el("div", "k-kanban");
+        // It scrolls sideways when it's narrow, so the keyboard has to reach it.
+        n.tabIndex = 0;
+        n.setAttribute("role", "group");
+        n.setAttribute("aria-label", "Columns by state");
+        for (const [state, cards] of groups) {
+          const column = el("section");
+          const head = el("p", "k-kanban-head");
+          head.append(C.badge({ text: state }), el("span", null, String(cards.length)));
+          const ul = el("ul");
+          for (const r of cards.slice(0, 50)) {
+            const li = el("li");
+            li.append(linked(el("p", "t"), r.title, leads(r)));
+            if (r.subtitle) li.append(linked(el("p", "s"), r.subtitle));
+            ul.append(li);
+          }
+          column.append(head, ul);
+          if (cards.length > 50) column.append(el("p", "k-meta", `And ${cards.length - 50} more`));
+          n.append(column);
+        }
+        return n;
+      });
     },
     tags(p) {
       const items = list(p.items).slice(0, 100);
@@ -886,7 +1075,7 @@
       return n;
     }
     const rows = r.view && Array.isArray(r.view.rows) ? r.view.rows : [];
-    n.append(rows.length ? C.list({ rows }) : linked(el("pre", "k-code"), r.output ?? r.answer ?? ""));
+    n.append(rows.length ? C.list({ rows, search: true }, null, ctx) : linked(el("pre", "k-code"), r.output ?? r.answer ?? ""));
     n.append(el("p", "k-meta", r.shown ? `${r.model} ran: ${r.shown}` : `Answered by ${r.model}. Read it: small models get things wrong.`));
     return n;
   }
@@ -932,16 +1121,45 @@
   // What an each put in scope stays in scope when its part is drawn again.
   const scope = (ctx, now) => Object.fromEntries(Object.entries(ctx).filter(([k]) => !(k in now)));
 
+  // The first choice of request in a tree, if it has one.
+  function choiceIn(nodes) {
+    for (const node of [nodes].flat()) {
+      if (!node || typeof node !== "object") continue;
+      if (node.type === "choice") return list(node.props?.options).map((o) => o?.request).filter(Boolean);
+      const found = choiceIn([node.children || [], node.else || []].flat());
+      if (found) return found;
+    }
+    return null;
+  }
+
   // ---- An app: draws its view, and runs it through whittle-assistant. ----
   function mount(root, view, options = {}) {
     const state = { result: options.result ?? null, updated: options.updated ?? null, busy: false };
     const watch = { parts: [], ctx: () => ({ ...base, ...state }) };
-    const base = { app: options.app || {}, run, refresh: options.refresh || (() => run({ fresh: true })), set };
-    let busy = false, timer;
+    const base = { app: options.app || {}, run, refresh: options.refresh || (() => run({ fresh: true })), set, choose, remember: options.remember };
+    const choices = choiceIn(view);
+    if (choices) base.chose = [chosen.get(options.remember)[ASKS], base.app.request].find((r) => choices.includes(r)) || choices[0];
+    let busy = false, again = false, timer;
+
+    // Another request is asked at once, or as soon as the one under way is back.
+    function choose(request) {
+      if (request === base.chose) return;
+      base.chose = request;
+      chosen.set(options.remember, ASKS, request);
+      if (busy) again = true;
+      else run({ fresh: true, input: request });
+    }
 
     function set(change) {
       Object.assign(state, change);
+      // The search field is the same one after, but taking it off the page takes the keyboard from it.
+      const typing = document.activeElement?.closest?.(".k-sift") && root.contains(document.activeElement) ? document.activeElement : null;
+      const from = typing?.type === "search" ? [typing.selectionStart, typing.selectionEnd] : null;
       watch.parts.forEach((redraw) => redraw());
+      if (typing?.isConnected && document.activeElement !== typing) {
+        typing.focus({ preventScroll: true });
+        if (from) typing.setSelectionRange(...from);
+      }
       root.querySelectorAll(".k-button").forEach((b) => (b.disabled = state.busy));
     }
 
@@ -949,6 +1167,8 @@
       if (!options.key || busy) return;
       const body = { ...options.params };
       if (!extra.fresh) root.querySelectorAll("[data-name]").forEach((f) => (body[f.dataset.name] = f.value));
+      if (base.chose && base.app.block === "board") body.input = base.chose;
+      if (extra.input) body.input = extra.input;
       if (extra.settle) body.settle = extra.settle;
       if (extra.yes) body.yes = true;
       busy = true;
@@ -969,6 +1189,8 @@
         reply = { status: "error", why: `whittle-assistant isn't running. Start it again: whittle-assistant open` };
       }
       busy = false;
+      // What came back is for the request before: the one chosen since is asked now.
+      if (again) { again = false; return run({ fresh: true, input: base.chose }); }
       if (reply.view && Array.isArray(reply.view.rows)) reply.view.rows = rowsOf(reply.view.rows);
       set({ busy: false, result: reply, updated: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) });
       options.done?.(reply, state.updated);
@@ -1115,6 +1337,7 @@
     if (page.app) mount(document.getElementById("app"), page.app.view, {
       app: page.app,
       key: page.key,
+      remember: page.app.name,
       result: page.app.answer,
       refresh: page.app.block === "answer" ? () => location.assign(`/chat?ask=${encodeURIComponent(`@${page.app.name} refresh`)}`) : null,
     });

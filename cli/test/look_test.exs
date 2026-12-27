@@ -111,6 +111,66 @@ defmodule WhittleAssistant.LookTest do
     assert {:ok, %{"view" => @first}} = Widgets.get(name)
   end
 
+  test "what no component can do is said, and the widget stays as it was" do
+    name = widget()
+    {:ok, %{"view" => before}} = Widgets.get(name)
+    page()
+    large(true, [~s({"cant": "A button can't restart one container."}), "not asked"])
+
+    assert {:error, why} = Chat.say("@#{name} add a restart button to each", [], nil, draws: true)
+    assert why == "#{name} didn't change. A button can't restart one container."
+    assert_received {:asked, _, @png}
+    refute_received {:asked, _, _}
+    assert {:ok, %{"view" => ^before}} = Widgets.get(name)
+  end
+
+  test "the model is told every value the rows have, and may change only a component's props" do
+    rows =
+      for {state, i} <- Enum.with_index(~w(OPEN OPEN OPEN DRAFT MERGED)),
+          do: %{"title" => "PR #{i}", "tag" => state, "fields" => [["Repo", "web"]]}
+
+    exec = Application.get_env(:whittle_assistant, :exec)
+
+    on_exit(fn ->
+      if exec, do: Application.put_env(:whittle_assistant, :exec, exec), else: Application.delete_env(:whittle_assistant, :exec)
+    end)
+
+    Application.put_env(:whittle_assistant, :exec, fn
+      ["list" | _], _ -> {~s([{"name":"github","kind":"cli"}]), 0}
+      ["run", "--why" | _], _ -> {~s({"model":"github","why":"rules"}), 0}
+      _, _ -> {JSON.encode!(%{status: "done", view: %{rows: rows}}), 0}
+    end)
+
+    {:ok, %{"name" => name}} = Widgets.make("my pull requests")
+    {:ok, %{"view" => before}} = Widgets.get(name)
+
+    menu = fn key, more ->
+      JSON.encode!(%{"change" => "table", "props" => %{"filters" => [Map.merge(%{"label" => "State", "key" => key}, more)]}})
+    end
+
+    # A field no row has, then a value none has, then a menu.
+    large(false, [menu.("field.Owner", %{}), menu.("tag", %{"is" => "all"}), menu.("tag", %{})])
+    assert {:ok, _} = Chat.say("@#{name} filter by state")
+    assert_received {:asked, prompt, nil}
+    assert prompt =~ "- title: 5 different\n- tag: OPEN (3), DRAFT (1), MERGED (1)\n- field.Repo: web (5)"
+    assert_received {:asked, "That wouldn't work. The filter \"State\" reads field.Owner, which no row has." <> _, nil}
+
+    assert_received {:asked,
+                     "That wouldn't work. The filter \"State\" looks for \"all\" in tag, which no row has: they have OPEN, DRAFT, MERGED." <>
+                       _, nil}
+
+    # The rest of the widget is as it was.
+    {:ok, %{"view" => view}} = Widgets.get(name)
+    assert JSON.encode!(view) =~ ~s("filters":[{"key":"tag","label":"State"}])
+    assert length(view) == length(before)
+
+    large(false, [~s({"change": "gauge", "props": {}}), ~s({"change": "table", "props": {}, "children": []}), "no"])
+    assert {:error, _} = Chat.say("@#{name} filter by repo")
+    assert_received {:asked, "That tree can't be used. The tree has no \"gauge\" to change." <> _, nil}
+    assert_received {:asked, "That tree can't be used. A change takes only props." <> _, nil}
+    assert {:ok, %{"view" => ^view}} = Widgets.get(name)
+  end
+
   test "with one that can't see, no page to draw, or no picture, it's changed as before" do
     name = widget()
 

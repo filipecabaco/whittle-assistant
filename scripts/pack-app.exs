@@ -12,9 +12,9 @@
 
 defmodule PackApp do
   @window "https://github.com/filipecabaco/whittle-assistant/releases/download/window-3/window.zip"
-  @sha256 "6f6be71e4a4335fe063bcda5e2bcdf55bd6455187487086a88bc88b4de13e179"
+  @sha256 "9f2da6299d890c39d92ef5c5d8229df01c1b72f3d56e9d59b943c0c25cf6c189"
   # git rev-parse HEAD:app/src-tauri, for the source that window was built from.
-  @source "82a7a1ec9577cc97aea26f500fdaa108c6851321"
+  @source "346832b310fd4fb4255526e88cc2f61f163f4130"
 
   @app "Whittle Assistant.app"
   @root Path.dirname(__DIR__)

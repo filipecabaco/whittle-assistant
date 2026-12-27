@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Kit, Links, Look, Manage, Page, Panel, Projects, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Links, Look, Manage, Page, Panel, Projects, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -164,6 +164,10 @@ defmodule WhittleAssistant.Server do
     end
   end
 
+  # What's scheduled, and with a run's id, open on that one, as from its notification.
+  get("/scheduled", do: scheduled(conn, nil))
+  get("/scheduled/:id", do: scheduled(conn, id))
+
   # Looking after Whittle: see `WhittleAssistant.Manage`. Not where Whittle isn't a program here.
   get "/whittle" do
     with true <- WhittleAssistant.manage?(),
@@ -197,6 +201,7 @@ defmodule WhittleAssistant.Server do
     managed(conn, fn -> Manage.act(conn.body_params) end)
   end
 
+  get("/jobs.js", do: asset(conn, "text/javascript", Page.jobs_js(), Page.version(:jobs_js)))
   get("/project.js", do: asset(conn, "text/javascript", Page.project_js(), Page.version(:project_js)))
   get("/whittle.js", do: asset(conn, "text/javascript", Page.whittle_js(), Page.version(:whittle_js)))
 
@@ -369,6 +374,34 @@ defmodule WhittleAssistant.Server do
 
   delete "/api/projects/:id" do
     managed(conn, fn -> Projects.remove(id) end)
+  end
+
+  # ---- What's scheduled ----
+
+  get "/api/jobs" do
+    managed(conn, &Jobs.page/0)
+  end
+
+  # What it would do, as Whittle says it. Nothing is set.
+  post "/api/jobs/preview" do
+    managed(conn, fn -> Jobs.set(conn.body_params) end)
+  end
+
+  # Sets it, or changes one, once the person has seen that and agreed.
+  post "/api/jobs" do
+    managed(conn, fn -> Jobs.set(conn.body_params, true) end)
+  end
+
+  post "/api/jobs/widget" do
+    managed(conn, fn -> Jobs.widget(conn.body_params["which"]) end)
+  end
+
+  get "/api/jobs/:id" do
+    managed(conn, fn -> Jobs.run(id) end)
+  end
+
+  post "/api/jobs/:id/:act" do
+    managed(conn, fn -> Jobs.act(id, act) end)
   end
 
   # A folder, chosen in the Mac's own window.
@@ -659,6 +692,15 @@ defmodule WhittleAssistant.Server do
   # The panel a widget is on; nil, so the first, if it is on none.
   defp panel_of(widget),
     do: {:ok, Enum.find_value(Panel.placed(), &(&1["name"] == widget["name"] && &1["panel"]))}
+
+  defp scheduled(conn, run) do
+    with true <- WhittleAssistant.manage?(),
+         {:ok, board} <- board(nil) do
+      html(conn, Page.scheduled(board, key(), run))
+    else
+      _ -> send_resp(conn, 404, "Not here.")
+    end
+  end
 
   defp assistant(conn, id, view, chat \\ nil) do
     case board(id) do

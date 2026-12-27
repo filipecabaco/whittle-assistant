@@ -9,7 +9,7 @@ defmodule WhittleAssistant.TogetherTest do
   use ExUnit.Case, async: false
   @moduletag :whittle
 
-  alias WhittleAssistant.{Chat, Large, Projects, Widgets}
+  alias WhittleAssistant.{Chat, Jobs, Large, Projects, Widgets}
 
   # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
   defmodule Model do
@@ -203,6 +203,45 @@ defmodule WhittleAssistant.TogetherTest do
 
     assert {:ok, _} = Projects.forget(n)
     assert {:ok, []} = Projects.memories(Projects.get(id))
+  end
+
+  # Nothing is set here, as that asks macOS's own scheduler: a job is put where Whittle keeps them.
+  test "what's scheduled is listed, shown before it's set, done now and read" do
+    model([{"3.52 is out.", "stop"}])
+    assert {:ok, %{"jobs" => [], "runs" => []}} = Jobs.page()
+
+    new = %{"when" => "every friday at 16:00", "what" => "--what's new in SQLite this week"}
+    assert {:ok, %{"agreed" => false, "does" => does}} = Jobs.set(new)
+    assert does =~ "--what's new in SQLite this week" and does =~ "look online"
+
+    work = System.get_env("WHITTLE_ASSISTANT_HOME")
+    File.mkdir_p!(work)
+    assert {:ok, %{"does" => does}} = Jobs.set(Map.put(new, "folder", work))
+    assert does =~ "It can read "
+    assert {:error, "Say when" <> _} = Jobs.set(%{new | "when" => "whenever"})
+    assert {:ok, %{"jobs" => []}} = Jobs.page()
+
+    job = %{
+      "id" => "4a3edb39",
+      "kind" => "remind",
+      "what" => "stretch",
+      "when" => %{"each" => [%{"Hour" => 9, "Minute" => 0}], "says" => "every day at 9:00"}
+    }
+
+    File.write!(Path.join([Path.dirname(work), "whittle", "jobs.json"]), JSON.encode!([job]))
+    assert {:ok, %{"agreed" => false, "does" => does}} = Jobs.set(%{"id" => "4a3edb39", "when" => "every day at 8"})
+    assert does =~ "every day at 8:00"
+
+    assert {:ok, _} = Jobs.act("4a3edb39", "now")
+    assert %{"jobs" => [%{"next" => <<_::binary>>}], "runs" => [%{"id" => id, "state" => "done", "timed" => false}]} = ran(50)
+    assert {:ok, %{"said" => "stretch"}} = Jobs.run(id)
+  end
+
+  defp ran(tries) do
+    case Jobs.page() do
+      {:ok, %{"runs" => [%{"state" => "done"} | _]} = page} -> page
+      _ when tries > 0 -> Process.sleep(200) && ran(tries - 1)
+    end
   end
 
   defp widget do

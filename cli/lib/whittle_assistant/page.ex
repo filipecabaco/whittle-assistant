@@ -17,6 +17,7 @@ defmodule WhittleAssistant.Page do
   @external_resource Path.expand("../../priv/kit/assistant.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/whittle.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/project.js", __DIR__)
+  @external_resource Path.expand("../../priv/kit/jobs.js", __DIR__)
   # One file on the page: the kit, then what a Mac changes.
   @css Enum.map_join(["kit.css", "mac.css"], "\n", &File.read!(Path.expand("../../priv/kit/" <> &1, __DIR__)))
   @js File.read!(Path.expand("../../priv/kit/kit.js", __DIR__))
@@ -29,14 +30,23 @@ defmodule WhittleAssistant.Page do
   def whittle_js, do: @whittle_js
   @project_js File.read!(Path.expand("../../priv/kit/project.js", __DIR__))
   def project_js, do: @project_js
+  @jobs_js File.read!(Path.expand("../../priv/kit/jobs.js", __DIR__))
+  def jobs_js, do: @jobs_js
 
   # Each file's version, from what's in it: the pages ask for /kit.js?v=VERSION,
   # so a browser keeps a file until whittle-assistant ships a new one.
-  @versions for {name, body} <- [css: @css, js: @js, assistant_js: @assistant_js, whittle_js: @whittle_js, project_js: @project_js],
+  @versions for {name, body} <- [
+                  css: @css,
+                  js: @js,
+                  assistant_js: @assistant_js,
+                  whittle_js: @whittle_js,
+                  project_js: @project_js,
+                  jobs_js: @jobs_js
+                ],
                 into: %{},
                 do: {name, :sha256 |> :crypto.hash(body) |> Base.url_encode64(padding: false) |> binary_part(0, 16)}
 
-  @doc "The version of `:css`, `:js`, `:assistant_js`, `:whittle_js` or `:project_js`, as the pages ask for it."
+  @doc "The version of `:css`, `:js`, `:assistant_js`, `:whittle_js`, `:project_js` or `:jobs_js`, as the pages ask for it."
   def version(file), do: Map.fetch!(@versions, file)
 
   # Sets the theme before anything is drawn, so a dark page never flashes light.
@@ -228,8 +238,37 @@ defmodule WhittleAssistant.Page do
     """)
   end
 
+  @doc "What's scheduled, how each went, and setting more. `run` is one to open, by its id, or a job's."
+  def scheduled(board, key, run) do
+    shell("Scheduled · Whittle Assistant", """
+    <div class="a-app">
+      #{rail(board, :scheduled)}
+      <main class="a-main">
+        <div class="a-drag" data-tauri-drag-region aria-hidden="true"></div>
+        <section class="a-view w-view" aria-labelledby="w-title">
+          <header class="a-head" data-tauri-drag-region>
+            #{show_rail()}
+            <div data-tauri-drag-region>
+              <h1 id="w-title" data-tauri-drag-region>Scheduled</h1>
+              <p class="a-sub" data-tauri-drag-region>Reminders, and questions asked again and again. A job only looks, and never changes anything.</p>
+            </div>
+            <div class="a-actions">
+              <button type="button" class="k-button" id="j-new" title="New job">#{icon(:plus, "a-mac-icon")}<span>New job</span></button>
+            </div>
+          </header>
+          <p id="w-note" class="w-note" role="status" aria-live="polite" hidden></p>
+          <div id="w-body"></div>
+        </section>
+      </main>
+    </div>
+    <dialog id="w-ask" class="w-dialog" aria-labelledby="w-ask-title"></dialog>
+    #{data(%{jobs: %{"projects" => Enum.map(Projects.list(), &Map.take(&1, ~w(id name folders))), "open" => run}, key: key})}
+    <script src="/jobs.js?v=#{@versions.jobs_js}" defer></script>
+    """)
+  end
+
   # The rail: the chat, the panels, and at its end, as small icons, what's looked at least.
-  # `here` is :chat, :settings, :kit, {:project, its id}, or the id of the panel the page belongs to.
+  # `here` is :chat, :scheduled, :settings, :kit, {:project, its id}, or the id of the panel the page belongs to.
   # On the assistant's own page (`live`) the chat and the panels change without a load, and
   # panels can be added; anywhere else every link loads a page.
   defp rail(board, here, live \\ false) do
@@ -245,6 +284,7 @@ defmodule WhittleAssistant.Page do
       <div class="a-rail-scroll" data-tauri-drag-region>
         <a class="a-nav a-phone" href="/chat"#{view.("chat")} data-tab="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
         <a class="a-nav a-new-chat" href="/chat/new"#{view.("chat")} data-chat="new">#{icon(:write)}<span>New chat</span></a>
+        #{scheduled_link(here == :scheduled)}
         #{projects(here)}
         #{section("chats", "Chats")}
         <ul class="a-panels a-chats"#{if live, do: ~s( id="chats")} aria-labelledby="chats-label">#{History.list() |> Enum.take(@chats) |> Enum.map_join(&chat_link/1)}</ul>
@@ -288,6 +328,12 @@ defmodule WhittleAssistant.Page do
   defp show_rail,
     do:
       ~s(<button type="button" class="a-tool a-show-rail" data-sidebar title="Show sidebar" aria-label="Show sidebar">#{icon(:sidebar)}</button>)
+
+  defp scheduled_link(here) do
+    if WhittleAssistant.manage?(),
+      do: ~s(<a class="a-nav a-scheduled" href="/scheduled"#{current(here)}>#{icon(:clock)}<span>Scheduled</span></a>),
+      else: ""
+  end
 
   defp settings_link(here) do
     if WhittleAssistant.manage?(),
@@ -355,6 +401,7 @@ defmodule WhittleAssistant.Page do
     write:
       ~s(<path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12"/><path d="m9.5 14.5.6-3L17.7 4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.5z"/>),
     folder: ~s(<path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.5h7.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>),
+    clock: ~s(<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 2"/>),
     clip: ~s(<path d="m19.5 11.5-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5l7.9-7.9a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.9a1.6 1.6 0 0 1-2.2-2.2l7.2-7.2"/>),
     more: ~s(<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/>),
     chevron: ~s(<path d="m14.5 5-7 7 7 7"/>),

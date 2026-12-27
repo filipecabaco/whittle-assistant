@@ -27,6 +27,15 @@ pub fn serving_on(port: u16) {
     PORT.store(port, Ordering::SeqCst);
 }
 
+// Sends the main window to one of the assistant's pages. False before the backend answers.
+pub fn open(app: &AppHandle, page: &str) -> bool {
+    let port = PORT.load(Ordering::SeqCst);
+    let (Some(window), Ok(url)) = (app.get_webview_window("main"), format!("http://127.0.0.1:{port}/{page}").parse()) else {
+        return false;
+    };
+    port != 0 && window.navigate(url).is_ok()
+}
+
 // ---- The menu bar ----
 
 pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -96,6 +105,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         &[
             &page("chat", "Chat", Some("CmdOrCtrl+K"))?,
+            &page("scheduled", "Scheduled", None)?,
             &page("next", "Next Panel", Some("CmdOrCtrl+Shift+]"))?,
             &page("previous", "Previous Panel", Some("CmdOrCtrl+Shift+["))?,
             &line()?,

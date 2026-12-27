@@ -343,6 +343,10 @@
 .mac .w-stack > .k-card > .w-list ~ :is(.w-muted, details, .k-button) { margin: 8px 12px 0; }
 .mac .w-stack > .k-card > .p-form { padding: 12px; border-radius: 10px; background: var(--card); }
 .mac .p-field .k-textarea { min-height: 150px; padding: 6px 8px; }
+.mac .p-field .j-what { min-height: 60px; }
+.mac .p-field .k-select { justify-self: start; max-width: 100%; }
+.mac .w-side .j-last { font-size: 12px; color: var(--muted-foreground); }
+.mac .j-said { padding: 6px 0 2px; }
 .mac .w-stack > .k-card > .w-list ~ .w-form { margin: 8px 12px 0; }
 .mac .a-kept-step { border: 0; background: var(--card); border-radius: 10px; padding: 8px 12px; }
 .mac .a-kept-step p { font-size: 13px; }

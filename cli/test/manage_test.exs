@@ -122,6 +122,12 @@ defmodule WhittleAssistant.ManageTest do
     assert calls() == [["orchestrator", "off"]]
   end
 
+  test "turning auto mode on says what it still asks before, and is marked as a risk" do
+    assert {:ok, %{"command" => "whittle auto on", "danger" => true, "says" => says}} = Manage.plan(%{"do" => "auto", "on" => true})
+    assert says =~ "deleting"
+    assert {:ok, %{"command" => "whittle auto off", "danger" => false}} = Manage.plan(%{"do" => "auto", "on" => false})
+  end
+
   test "only the actions it has, with arguments it has checked" do
     for bad <- [
           %{"do" => "run", "args" => ["clean"]},

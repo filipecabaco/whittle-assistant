@@ -90,6 +90,7 @@ defmodule WhittleAssistant.Page do
             #{show_rail()}
             <div data-tauri-drag-region>
               <h1 id="chat-title" data-tauri-drag-region>New chat</h1>
+              <a id="auto" class="k-badge outline" href="/settings#commands" title="Commands go ahead without asking, but for what could lose something" hidden>Auto mode</a>
             </div>
             <div class="a-actions">
               <button type="button" class="a-tool a-always" id="chat-more" title="Rename or delete this chat" aria-label="Rename or delete this chat" aria-haspopup="menu" hidden>#{icon(:more)}</button>

@@ -440,7 +440,7 @@ defmodule WhittleAssistant.Chat do
   end
 
   defp small(model, text) do
-    case Whittle.run(["run", "--json", "--model", model, "--", text]) do
+    case small_run(model, text) do
       {:ok, %{} = result} ->
         {:ok,
          %{
@@ -464,6 +464,18 @@ defmodule WhittleAssistant.Chat do
            "result" => %{"status" => "error", "why" => why},
            "view" => [%{"type" => "result"}]
          }}
+    end
+  end
+
+  # In auto mode Whittle says which changes needn't ask. A person just typed this one, so it goes ahead:
+  # exactly what Whittle said it would run. A widget that asks by itself never comes this way.
+  defp small_run(model, text) do
+    case Whittle.run(["run", "--json", "--model", model, "--", text]) do
+      {:ok, %{"status" => "ask", "auto" => true} = asked} ->
+        Widgets.run(%{"model" => model, "block" => "ask"}, %{"input" => text, "yes" => true, "settle" => asked})
+
+      said ->
+        said
     end
   end
 

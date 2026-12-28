@@ -55,10 +55,17 @@ defmodule WhittleAssistant.Feed do
   defp keep(app, seconds, {command, tree, data}) do
     with {:ok, now} <- Widgets.get(app["name"]) do
       now
+      |> own()
       |> Map.merge(%{"feed" => %{"command" => command, "tree" => tree}, "every" => seconds, "answer" => answer(tree, data)})
       |> Widgets.keep()
     end
   end
+
+  # A board that gets a command of its own no longer asks its small model, nor has the look designed for that.
+  defp own(%{"block" => "board"} = app),
+    do: app |> Map.drop(~w(designed look note)) |> Map.merge(%{"block" => "answer", "model" => "large", "kind" => "large"})
+
+  defp own(app), do: app
 
   defp answer(tree, data), do: %{"status" => "done", "model" => "large", "text" => "", "tree" => tree, "data" => data}
 
@@ -208,8 +215,8 @@ defmodule WhittleAssistant.Feed do
            do: Enum.filter(rows, &is_map/1),
            else: (_ -> [])
 
-    keys = for %{"key" => key} <- List.wrap(props["columns"]) ++ List.wrap(props["filters"]), do: key
-    gone = rows != [] && Enum.find(keys, fn key -> Enum.all?(rows, &(get(&1, key) == nil)) end)
+    keys = for prop <- ~w(columns filters sort group), %{"key" => key} <- List.wrap(props[prop]), do: key
+    gone = rows != [] && Enum.find(keys, fn key -> not Enum.any?(rows, &there?(&1, String.split(key, "."))) end)
 
     if gone,
       do: "The #{node["type"]} reads #{gone}, which no row has. They have #{rows |> hd() |> Map.keys() |> Enum.join(", ")}.",
@@ -217,6 +224,12 @@ defmodule WhittleAssistant.Feed do
   end
 
   defp columns(_, _), do: nil
+
+  # Whether a row has a path, though nothing may be at it yet, such as who reviewed what nobody has.
+  defp there?(nil, _), do: true
+  defp there?(_, []), do: true
+  defp there?(%{} = row, [key | rest]), do: is_map_key(row, key) and there?(row[key], rest)
+  defp there?(row, path), do: get(row, Enum.join(path, ".")) != nil
 
   # As the page reads a path.
   defp get(value, path) do
@@ -234,10 +247,16 @@ defmodule WhittleAssistant.Feed do
 
   defp prompt(app, wanted) do
     now =
-      case app["feed"] do
+      case app["feed"] || app["answer"] do
         %{"command" => command, "tree" => tree} ->
           "It runs this now:\n#{command}\nand draws it with this tree:\n#{JSON.encode!(tree)}\nThe start of what it printed:\n" <>
             Widgets.start(JSON.encode!(app["answer"]["data"]), @shown)
+
+        %{"now" => _} ->
+          "It draws rows with this tree, from {{result.view.rows}}:\n#{JSON.encode!(app["answer"]["tree"])}\n" <>
+            if(app["answer"]["shown"], do: "They come from this command, which a small model chose:\n#{app["answer"]["shown"]}\n", else: "") <>
+            "The start of what it gets:\n#{app["answer"]["now"]}\n" <>
+            "Yours prints rows of its own, so change every path in the tree to match. Run again, how often and when it last ran are drawn above the tree already: leave those and `result` out."
 
         _ ->
           "It shows this now, written out once:\n" <>

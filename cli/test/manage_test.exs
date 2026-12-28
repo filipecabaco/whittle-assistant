@@ -247,6 +247,13 @@ defmodule WhittleAssistant.ManageTest do
     assert {:ok, %{"command" => "whittle auto off", "danger" => false}} = Manage.plan(%{"do" => "auto", "on" => false})
   end
 
+  test "web searches go back to Parallel, saying what it gets" do
+    assert {:ok, %{"command" => "whittle websearch parallel", "says" => says}} =
+             Manage.plan(%{"do" => "websearch", "value" => "parallel"})
+
+    assert says =~ "what agents search for"
+  end
+
   test "only the actions it has, with arguments it has checked" do
     for bad <- [
           %{"do" => "run", "args" => ["clean"]},

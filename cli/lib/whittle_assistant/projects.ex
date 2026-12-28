@@ -194,7 +194,8 @@ defmodule WhittleAssistant.Projects do
       nil ->
         if save,
           do:
-            "If they tell you something later chats will need, such as a decision or how they like things done, save it with memory_save before you answer. Never save a token or password.",
+            "If they tell you something later chats will need, such as a decision or how they like things done, save it with memory_save before you answer. Never save a token or password. " <>
+              "What other chats saved is there too: when they mention something that isn't in this one, look for it with memory_search.",
           else: ""
 
       project ->

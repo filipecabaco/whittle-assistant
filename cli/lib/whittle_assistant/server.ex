@@ -415,6 +415,8 @@ defmodule WhittleAssistant.Server do
   # Asks, and keeps both what was asked, at once, and what was answered.
   defp chat(p, text, files, begun \\ fn -> :ok end) do
     recent = if p["chat"], do: Files.get(Enum.map(History.recent_files(p["chat"]), & &1["id"])), else: []
+    # All of it, before this is added. Without a chat's id, as from Raycast, there's only what was sent along.
+    thread = if p["chat"], do: History.said(p["chat"], :all)
     id = if String.trim(text) == "" and files == [], do: p["chat"], else: History.ask(p["chat"], text, files)
     begun.()
 
@@ -444,6 +446,7 @@ defmodule WhittleAssistant.Server do
         draws: p["draws"] == true,
         files: files,
         recent: recent,
+        thread: thread,
         kept: kept,
         pictured: pictured,
         project: project,

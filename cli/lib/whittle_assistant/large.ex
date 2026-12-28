@@ -61,6 +61,11 @@ defmodule WhittleAssistant.Large do
   the step's title and the picture's bytes.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
+  `system:` is how to answer, kept apart from what's said, so a session that's opened
+  again doesn't have it once for each question. A Whittle that takes none has it first in the prompt.
+  `resume: %{session: id, prompt: text, files: blocks}` opens that session again, with all that
+  was said and done in it, and sends that prompt and those files instead. If it's gone, or Whittle
+  can't, a new one has `prompt` and `files:`.
   """
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
@@ -146,8 +151,7 @@ defmodule WhittleAssistant.Large do
 
         with {:ok, said, state} <- await(port, 1, deadline, state),
              state = %{state | pictures: get_in(said, ["agentCapabilities", "promptCapabilities", "image"]) == true},
-             :ok <- send_msg(port, 2, "session/new", new(folder, opts)),
-             {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
+             {:ok, id, what, state} <- opened(port, folder, what, said["agentCapabilities"] || %{}, deadline, state) do
           case what do
             # Skills are looked for once it's open, and all of them are listed again then.
             {:commands, _} ->
@@ -166,6 +170,58 @@ defmodule WhittleAssistant.Large do
       end
     end
   end
+
+  # The session it was asked to go on with, or else a new one: `{:ok, id, what's sent there, state}`.
+  defp opened(port, folder, {prompt, opts}, can, deadline, state) when prompt != :commands do
+    system? = is_map_key(can["sessionCapabilities"] || %{}, "systemPrompt")
+    first = &if(opts[:system] && !system?, do: String.trim_trailing(opts[:system]) <> "\n\n" <> &1, else: &1)
+    params = new(folder, opts)
+
+    params =
+      if opts[:system] && system?,
+        do: Map.put(params, "systemPrompt", %{"mode" => "append", "content" => [%{"type" => "text", "text" => opts[:system]}]}),
+        else: params
+
+    case if(can["loadSession"] == true, do: resumed(port, opts[:resume], params, deadline, state), else: :new) do
+      {:ok, id, state} ->
+        {:ok, id, {first.(opts[:resume].prompt), Keyword.put(opts, :files, opts[:resume][:files])}, state}
+
+      :new ->
+        with {:ok, id, state} <- started(port, params, deadline, state), do: {:ok, id, {first.(prompt), opts}, state}
+
+      error ->
+        error
+    end
+  end
+
+  defp opened(port, folder, {:commands, opts} = what, _, deadline, state),
+    do: with({:ok, id, state} <- started(port, new(folder, opts), deadline, state), do: {:ok, id, what, state})
+
+  defp started(port, params, deadline, state) do
+    send_msg(port, 2, "session/new", params)
+
+    with {:ok, said, state} <- await(port, 2, deadline, state) do
+      case said do
+        %{"sessionId" => id} -> {:ok, id, state}
+        _ -> {:error, "Whittle's ACP didn't open a session."}
+      end
+    end
+  end
+
+  # Whittle says all of a session again as it opens it. The chat has shown that already, so nothing's told of it.
+  defp resumed(port, %{session: id}, params, deadline, state) when is_binary(id) do
+    quiet = Map.merge(state, %{approve: nil, ran: nil, saw: nil, kept: nil, pictured: nil})
+    send_msg(port, 2, "session/load", Map.put(params, "sessionId", id))
+
+    case await(port, 2, deadline, quiet) do
+      {:ok, _, heard} -> {:ok, id, %{state | skills: heard.skills}}
+      # Gone, or not one Whittle can open. Any other error is Whittle's own, and a new session would have it too.
+      {:error, "Whittle said: " <> _} -> :new
+      error -> error
+    end
+  end
+
+  defp resumed(_, _, _, _, _), do: :new
 
   defp opening, do: Application.get_env(:whittle_assistant, :opening, @opening)
 
@@ -201,10 +257,13 @@ defmodule WhittleAssistant.Large do
     text = &%{"type" => "text", "text" => &1}
     to = opts[:named] || "/large "
     before = if opts[:words], do: String.trim_trailing(prompt) <> "\n\nWhat they say now, to answer or act on:", else: prompt
+    # With nothing before them, as in a chat that goes on, the words are all there is.
+    alone? = String.trim(prompt) == ""
 
     case opts[:files] do
       files when files in [nil, []] ->
         cond do
+          opts[:words] && alone? -> [text.(to <> opts[:words])]
           opts[:words] -> [text.(before), text.(to <> opts[:words])]
           String.length(prompt) > @whole -> [text.(prompt), text.("/large Do what's asked above.")]
           true -> [text.("/large " <> prompt)]

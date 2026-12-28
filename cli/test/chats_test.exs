@@ -314,7 +314,8 @@ defmodule WhittleAssistant.ChatsTest do
     test "an answer keeps which of Whittle's sessions it was, even when it's too long to keep", %{key: key} do
       %{"id" => id} = json(api(:post, "/api/chats", key, %{text: "why"}))
       assert %{"session" => "whittle-0a"} = json(api(:post, "/api/chat", key, %{text: "why", chat: id}))
-      assert_receive {:large, "You are Whittle Assistant" <> prompt, opts}
+      assert_receive {:large, prompt, opts}
+      assert "You are Whittle Assistant" <> _ = opts[:system]
       assert opts[:words] == "why" and opts[:skills] == true
       refute prompt =~ "They say: why"
       assert History.sessions() == %{"whittle-0a" => "why"}
@@ -390,6 +391,43 @@ defmodule WhittleAssistant.ChatsTest do
       assert %{"model" => "large"} = say.("back to the keyboard")
       picks.(%{model: "mac"})
       assert %{"model" => "mac"} = say.("still seeing the default keyboard")
+    end
+
+    test "the large model goes on in the chat's session, told only what it missed, and a new one has the whole chat", %{key: key} do
+      %{"id" => id} = History.create("doors")
+      say = fn text -> json(api(:post, "/api/chat", key, %{"text" => text, "chat" => id})) end
+      for n <- 1..10, do: History.add_both("question #{n}", %{"kind" => "answer", "model" => "mac", "text" => "reply #{n}"}, id)
+
+      say.("/large first")
+      assert_received {:large, prompt, opts}
+      assert opts[:resume] == nil and opts[:system] =~ "You are Whittle Assistant"
+      refute opts[:system] =~ "question"
+      # More than the last few, and what's asked now isn't in it.
+      assert prompt =~ "Person: question 1\nYou: reply 1\n" and prompt =~ "You: reply 10"
+      refute prompt =~ "first"
+
+      say.("/large second")
+      assert_received {:large, prompt, opts}
+      assert opts[:resume] == %{session: "whittle-0a", prompt: "", files: []}
+      assert prompt =~ "Person: /large first\nYou: An answer."
+
+      History.add_both("battery", %{"kind" => "answer", "model" => "mac", "text" => "80 percent"}, id)
+      say.("/large third")
+      assert_received {:large, _, opts}
+      assert opts[:resume].prompt =~ "since your last answer" and opts[:resume].prompt =~ "Person: battery\nYou: 80 percent"
+      refute opts[:resume].prompt =~ "second"
+      assert %{"whittle-0a" => "/large first"} = History.sessions()
+    end
+
+    test "what doesn't fit of a long chat is said to be missing" do
+      long = String.duplicate("a", 5_000)
+      %{"id" => id} = History.create("long")
+      for n <- 1..10, do: History.add_both("question #{n}", %{"kind" => "answer", "model" => "mac", "text" => "#{n}: " <> long}, id)
+      assert {:ok, _} = WhittleAssistant.Chat.say("/large go on", [], nil, thread: History.said(id, :all))
+      assert_received {:large, prompt, _}
+      assert prompt =~ "more characters, not shown here" and prompt =~ ~r/\(\d+ earlier messages, not shown here\)/
+      assert prompt =~ "question 10" and not (prompt =~ "question 1\n")
+      assert String.length(prompt) < 25_000
     end
 
     test "a title from a chat is text on the page, never HTML", %{key: key} do

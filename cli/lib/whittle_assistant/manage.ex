@@ -80,12 +80,12 @@ defmodule WhittleAssistant.Manage do
   defp known(_, got), do: got
 
   # Whittle has the whole prompt the assistant sent it, which starts the same each
-  # time. A chat's session is called what the person asked instead.
+  # time, but for a chat's. A chat's session is called what the person asked first.
   defp titled(sessions) do
-    asked = if Enum.any?(sessions, &ours?/1), do: History.sessions(), else: %{}
+    asked = History.sessions()
 
     Enum.map(sessions, fn s ->
-      if ours?(s),
+      if ours?(s) or is_map_key(asked, s["id"]),
         do: Map.merge(s, %{"title" => asked[s["id"]] || "A question from Whittle Assistant", "client" => "Whittle Assistant"}),
         else: s
     end)

@@ -332,30 +332,44 @@ defmodule WhittleAssistant.History do
     }
   end
 
-  @doc "What was asked in each of Whittle's sessions an answer kept: `%{session => question}`."
+  @doc "What was asked first in each of Whittle's sessions an answer kept: `%{session => question}`. A chat goes on in the same one."
   def sessions do
     for chat <- index()["chats"],
         [%{"who" => "you", "reply" => asked}, %{"reply" => %{"session" => id}}] <- Enum.chunk_every(turns(chat["id"]), 2, 1, :discard),
-        into: %{},
-        do: {id, if(asked in [nil, ""], do: "About a file", else: asked)}
+        reduce: %{},
+        do: (all -> Map.put_new(all, id, if(asked in [nil, ""], do: "About a file", else: asked)))
   end
 
-  @doc "What was said last in a chat, as `WhittleAssistant.Chat.say/4` takes it. The page says the same of what it shows."
-  def said(id) do
-    for turn <- Enum.take(turns(id), -6) do
-      reply = turn["reply"]
+  @doc """
+  What was said last in a chat, as `WhittleAssistant.Chat.say/4` takes it. The page says the same of what it shows.
+  With `:all`, everything that's kept of it, for `thread:`, with each large answer's `"session"` and the ids of what was attached.
+  """
+  def said(id, last \\ 6)
 
-      text =
-        cond do
-          turn["who"] == "you" -> Enum.join([reply | attached(turn["files"])] |> Enum.reject(&(&1 in [nil, ""])), "\n")
-          is_map(reply) -> Enum.find([reply["text"], reply["result"]["answer"], reply["result"]["output"]], "", &(&1 not in [nil, ""]))
-          true -> ""
-        end
+  def said(id, :all) do
+    turns = turns(id)
 
-      # Which model answered says who the next message is likely for.
-      said = %{"role" => turn["who"], "text" => to_string(text)}
-      if is_map(reply) and is_binary(reply["model"]), do: Map.put(said, "model", reply["model"]), else: said
+    for {turn, said} <- Enum.zip(turns, Enum.map(turns, &words/1)) do
+      session = if is_map(turn["reply"]) and is_binary(turn["reply"]["session"]), do: %{"session" => turn["reply"]["session"]}, else: %{}
+      said |> Map.merge(session) |> Map.put("files", Enum.map(turn["files"] || [], & &1["id"]))
     end
+  end
+
+  def said(id, last), do: id |> turns() |> Enum.take(-last) |> Enum.map(&words/1)
+
+  defp words(turn) do
+    reply = turn["reply"]
+
+    text =
+      cond do
+        turn["who"] == "you" -> Enum.join([reply | attached(turn["files"])] |> Enum.reject(&(&1 in [nil, ""])), "\n")
+        is_map(reply) -> Enum.find([reply["text"], reply["result"]["answer"], reply["result"]["output"]], "", &(&1 not in [nil, ""]))
+        true -> ""
+      end
+
+    # Which model answered says who the next message is likely for.
+    said = %{"role" => turn["who"], "text" => to_string(text)}
+    if is_map(reply) and is_binary(reply["model"]), do: Map.put(said, "model", reply["model"]), else: said
   end
 
   defp attached(files) when files in [nil, []], do: []

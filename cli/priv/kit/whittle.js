@@ -267,8 +267,11 @@
       return [card(s.title || "Where the time went", node("div", "w-panel", text("p", "w-muted", `${did(s)} · ${took(s.ms)}`), ...timelines(s)))];
     }
     const { turns } = await api("GET", `/api/chat?limit=200&chat=${encodeURIComponent(id)}`);
-    const asked = turns.flatMap((t, i) => (t.reply?.session ? [{ said: turns[i - 1]?.who === "you" && turns[i - 1].reply, at: t.at, ref: t.reply.session }] : [])).reverse();
-    return [card("Each answer in this chat, the latest first",
+    // A chat goes on in the same session, so each is here once, by what was asked first.
+    const seen = new Set();
+    const first = (ref) => ref && !seen.has(ref) && seen.add(ref);
+    const asked = turns.flatMap((t, i) => (first(t.reply?.session) ? [{ said: turns[i - 1]?.who === "you" && turns[i - 1].reply, at: t.at, ref: t.reply.session }] : [])).reverse();
+    return [card("Where the time went in this chat, the latest first",
       list(asked.map((a, i) => session(a.said || "About a file", new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), null, a.ref, i === 0)),
         "Nothing to show. Only the large model's answers are here, from when the assistant started keeping which session each was."))];
   }

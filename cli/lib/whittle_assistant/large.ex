@@ -61,15 +61,8 @@ defmodule WhittleAssistant.Large do
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
   @doc """
-  The small models a request could go to, as ACP lists them: `[%{name, about, hint, kind}]`,
-  where `hint` is a request it takes, and `kind` is `"model"`, or `"large"` for the
-  large one. Nil is from a Whittle that didn't say. Asks no model.
-  """
-  def models, do: impl().(:models, nil)
-
-  @doc """
-  What a message can start with after a `/`, in the folders `opts` has (`folder:`,
-  `folders:`): those `models/0` gives, and the skills there, whose kind is `"skill"`.
+  The skills a message can name after a `/`, in the folders `opts` has (`folder:`,
+  `folders:`): `[%{name, about, kind}]`, where `kind` is `"skill"`. Asks no model.
   """
   def commands(opts \\ []), do: impl().(:commands, opts)
 
@@ -79,7 +72,7 @@ defmodule WhittleAssistant.Large do
   """
   def sees?, do: impl().(:sees, nil) == {:ok, true}
 
-  # Tests swap these for a fake: a function of (:ask, {prompt, opts}), (:models, nil), (:commands, opts) and (:sees, nil).
+  # Tests swap these for a fake: a function of (:ask, {prompt, opts}), (:commands, opts) and (:sees, nil).
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
   defp real(:ask, {prompt, opts}) do
@@ -90,16 +83,9 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  defp real(:models, nil) do
-    case session(:models) do
-      {:ok, %{models: models}} -> {:ok, models}
-      error -> error
-    end
-  end
-
   defp real(:commands, opts) do
     case session({:commands, Keyword.take(opts, [:folder, :folders])}) do
-      {:ok, %{models: found}} -> {:ok, found}
+      {:ok, %{skills: found}} -> {:ok, found || []}
       error -> error
     end
   end
@@ -133,8 +119,7 @@ defmodule WhittleAssistant.Large do
       deadline = System.monotonic_time(:millisecond) + opening()
 
       state = %{
-        models: [],
-        finding: false,
+        skills: nil,
         pictures: false,
         text: "",
         folder: folder,
@@ -157,15 +142,11 @@ defmodule WhittleAssistant.Large do
           case what do
             # Skills are looked for once it's open, and all of them are listed again then.
             {:commands, _} ->
-              {:ok, wait_models(port, %{state | finding: true}, deadline, true)}
+              {:ok, wait_skills(port, state, deadline)}
 
             {prompt, opts} ->
               if opts[:opened], do: opts[:opened].(id)
               turn(port, id, 3, prompt, opts, state)
-
-            # The models are listed right after the session opens.
-            :models ->
-              {:ok, wait_models(port, state, deadline)}
           end
         else
           {:error, _} = error -> error
@@ -271,17 +252,15 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  # Until the models are listed, and with `all?`, until the skills found are too.
-  defp wait_models(port, state, deadline, all? \\ false)
-
-  defp wait_models(port, %{models: models, finding: finding} = state, deadline, all?) when models == [] or (all? and finding) do
+  # Until the skills are listed, which is nil before that.
+  defp wait_skills(port, %{skills: nil} = state, deadline) do
     case next(port, min(deadline, System.monotonic_time(:millisecond) + 5_000)) do
-      {:ok, msg} -> wait_models(port, handle(port, msg, state), deadline, all?)
+      {:ok, msg} -> wait_skills(port, handle(port, msg, state), deadline)
       _ -> state
     end
   end
 
-  defp wait_models(_, state, _, _), do: state
+  defp wait_skills(_, state, _), do: state
 
   defp handle(_port, %{"method" => "session/update", "params" => %{"update" => update}}, state) do
     case update do
@@ -289,16 +268,16 @@ defmodule WhittleAssistant.Large do
         %{state | text: state.text <> text}
 
       %{"availableCommands" => commands} when is_list(commands) ->
-        models =
-          for c <- commands,
-              do: %{
-                name: c["name"],
-                about: c["description"],
-                hint: get_in(c, ["input", "hint"]),
-                kind: get_in(c, ["_meta", "whittle", "kind"])
-              }
+        # Whittle lists them again once it has looked for skills, and says so until then.
+        if get_in(update, ["_meta", "whittle", "finding"]) == true do
+          state
+        else
+          skills =
+            for %{"_meta" => %{"whittle" => %{"kind" => "skill"}}} = c <- commands,
+                do: %{name: c["name"], about: c["description"], kind: "skill"}
 
-        %{state | models: models, finding: get_in(update, ["_meta", "whittle", "finding"]) == true}
+          %{state | skills: skills}
+        end
 
       # In auto mode, what would have asked and didn't.
       %{"_meta" => %{"whittle" => %{"auto" => true}}} = tool ->

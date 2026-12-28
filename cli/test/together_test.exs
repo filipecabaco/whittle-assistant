@@ -70,6 +70,8 @@ defmodule WhittleAssistant.TogetherTest do
   setup do
     dir = Path.join(System.tmp_dir!(), "whittle-together-#{System.unique_integer([:positive])}")
     bin = Path.join(dir, "bin")
+    # The number starts again each run, so an earlier one's may still be there.
+    File.rm_rf!(dir)
     File.mkdir_p!(bin)
     source = Path.expand(System.fetch_env!("WHITTLE_SOURCE"))
 
@@ -127,10 +129,7 @@ defmodule WhittleAssistant.TogetherTest do
 
     assert {:ok, listed} = Large.commands(folder: folder)
     assert %{about: "How we write notes.", kind: "skill"} = Enum.find(listed, &(&1.name == "our-notes"))
-    assert %{kind: "large"} = Enum.find(listed, &(&1.name == "large"))
-    # How a widget is to be made is only for models.
-    assert {:ok, models} = Large.models()
-    refute Enum.any?(models, &(&1.kind == "skill"))
+    assert Enum.all?(listed, &(&1.kind == "skill"))
 
     assert {:ok, "Done."} = Large.ask("How to answer.", words: "for today", named: "/our-notes ", folder: folder, skills: true)
     assert_receive {:model, %{"messages" => messages}}, 5_000
@@ -138,7 +137,7 @@ defmodule WhittleAssistant.TogetherTest do
     assert Enum.any?(messages, &(&1["role"] == "user" and &1["content"] =~ "for today"))
 
     assert {:ok, said} = Large.ask("How to answer.", words: "for today", named: "/our-note ", folder: folder, skills: true)
-    assert said =~ "no model or skill called our-note" and said =~ "/our-notes"
+    assert said =~ "no command or skill called /our-note." and said =~ "/our-notes"
   end
 
   test "a prompt of any length reaches the model whole, and its answer comes back" do

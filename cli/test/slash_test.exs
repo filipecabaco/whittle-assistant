@@ -77,7 +77,7 @@ defmodule WhittleAssistant.SlashTest do
   end
 
   test "each of the page's own commands leads to a tab there is" do
-    js = File.read!("priv/kit/assistant.js")
+    js = WhittleAssistant.Page.assistant_js()
     tabs = Regex.scan(~r/settingsAt\("([a-z]+)"\)/, js, capture: :all_but_first) |> List.flatten()
     page = File.read!("lib/whittle_assistant/page.ex")
     assert length(tabs) > 5

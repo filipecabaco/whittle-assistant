@@ -252,13 +252,13 @@ defmodule WhittleAssistant.History do
   def undone(id, memory), do: undo(id, &(&1["memory"] == memory))
 
   defp undo(id, which) do
-    locked(fn ->
-      if get(id) do
-        undo = &if(which.(&1), do: Map.put(&1, "undone", true), else: &1)
-        save(id, Enum.map(turns(id), fn t -> if t["steps"], do: Map.update!(t, "steps", fn s -> Enum.map(s, undo) end), else: t end))
-      end
-    end)
+    locked(fn -> if get(id), do: save(id, Enum.map(turns(id), &undo_steps(&1, which))) end)
   end
+
+  defp undo_steps(%{"steps" => [_ | _] = steps} = turn, which),
+    do: %{turn | "steps" => Enum.map(steps, &if(which.(&1), do: Map.put(&1, "undone", true), else: &1))}
+
+  defp undo_steps(turn, _), do: turn
 
   @doc "Keeps the reply to the last thing asked in chat `id`."
   def answer(id, reply) do

@@ -99,6 +99,33 @@ defmodule WhittleAssistant.Large do
     end
   end
 
+  # A session starts with nothing said, and what `ask/2` was given to follow it with.
+  defp fresh(folder, opts) do
+    followed = Map.new([:approve, :ran, :saw, :kept, :pictured], &{&1, opts[&1]})
+
+    Map.merge(followed, %{
+      skills: nil,
+      pictures: false,
+      text: "",
+      folder: folder,
+      titles: %{},
+      saving: %{},
+      risky: %{},
+      terminals: %{}
+    })
+  end
+
+  defp launched(bin, folder) do
+    Port.open({:spawn_executable, bin}, [
+      :binary,
+      :exit_status,
+      :use_stdio,
+      args: ["acp"],
+      cd: folder,
+      env: [{~c"PWD", String.to_charlist(folder)}]
+    ])
+  end
+
   # One session: initialize, open it, maybe send the prompt, then close.
   defp session(what) do
     with bin when is_binary(bin) <- Whittle.program() || {:error, "Whittle isn't installed."} do
@@ -109,33 +136,9 @@ defmodule WhittleAssistant.Large do
       Process.delete({__MODULE__, :buffer})
       Process.delete({__MODULE__, :partial})
 
-      port =
-        Port.open({:spawn_executable, bin}, [
-          :binary,
-          :exit_status,
-          :use_stdio,
-          args: ["acp"],
-          cd: folder,
-          env: [{~c"PWD", String.to_charlist(folder)}]
-        ])
-
+      port = launched(bin, folder)
       deadline = System.monotonic_time(:millisecond) + opening()
-
-      state = %{
-        skills: nil,
-        pictures: false,
-        text: "",
-        folder: folder,
-        approve: opts[:approve],
-        ran: opts[:ran],
-        saw: opts[:saw],
-        kept: opts[:kept],
-        pictured: opts[:pictured],
-        titles: %{},
-        saving: %{},
-        risky: %{},
-        terminals: %{}
-      }
+      state = fresh(folder, opts)
 
       try do
         send_msg(port, 1, "initialize", %{"protocolVersion" => 1, "clientCapabilities" => %{"terminal" => true}})
@@ -449,45 +452,31 @@ defmodule WhittleAssistant.Large do
   end
 
   defp agreed?(tool, options, approve) do
-    %{"command" => command} = shown = shown(tool)
-
+    shown = shown(tool)
     always = Enum.find_value(options, &(&1["optionId"] == "allow_always" && &1["name"]))
-    secrets? = is_map_key(shown, "secrets")
     # A command allowed before isn't allowed a token: that's its own entry, by Whittle's name for it.
-    entry = if secrets?, do: always, else: command || always
+    entry = if is_map_key(shown, "secrets"), do: always, else: shown["command"] || always
 
     cond do
-      # Something the token isn't for is asked each time.
-      secrets? && shown["why"] ->
-        approve != nil and approve.(shown) in [:once, :always]
-
-      secrets? && entry in Allow.list() ->
-        true
-
-      secrets? && !approve ->
-        false
-
-      # What could lose something is only allowed word for word: more words after it could be more to lose.
-      !secrets? && command && shown["why"] && command in Allow.list() ->
-        true
-
-      !secrets? && command && !shown["why"] && Allow.allowed?(command) ->
-        true
-
-      !command && entry && entry in Allow.list() ->
-        true
-
-      !approve ->
-        false
-
-      true ->
-        case approve.(shown) do
-          :once -> true
-          :always -> if(entry, do: match?({:ok, _}, Allow.add(entry)), else: true)
-          :no -> false
-        end
+      allowed?(shown, entry) -> true
+      approve == nil -> false
+      true -> answered?(approve.(shown), entry, each_time?(shown))
     end
   end
+
+  # Something the token isn't for is asked each time.
+  defp each_time?(shown), do: is_map_key(shown, "secrets") and shown["why"] != nil
+
+  # What was allowed for good before.
+  defp allowed?(%{"secrets" => _} = shown, entry), do: not each_time?(shown) and entry in Allow.list()
+  defp allowed?(%{"command" => nil}, entry), do: entry in Allow.list()
+  # What could lose something is only allowed word for word: more words after it could be more to lose.
+  defp allowed?(%{"command" => command, "why" => why}, _) when why != nil, do: command in Allow.list()
+  defp allowed?(%{"command" => command}, _), do: Allow.allowed?(command)
+
+  defp answered?(:no, _, _), do: false
+  defp answered?(:always, entry, false) when entry != nil, do: match?({:ok, _}, Allow.add(entry))
+  defp answered?(said, _, _) when said in [:once, :always], do: true
 
   # A file's change, as the person is shown it.
   defp diff(%{"type" => "diff", "path" => path, "newText" => new}), do: "#{path}:\n#{new}"

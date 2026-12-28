@@ -8,22 +8,33 @@ defmodule WhittleAssistant.Page do
 
   alias WhittleAssistant.{History, Kit, Projects}
 
-  # How many chats the sidebar lists before "Show all", as in assistant.js.
+  # How many chats the sidebar lists before "Show all", as in assistant/state.js.
   @chats 8
-  # And under each project (IN_PROJECT in assistant.js).
+  # And under each project (IN_PROJECT in assistant/state.js).
   @in_project 5
 
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/mac.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/kit.js", __DIR__)
-  @external_resource Path.expand("../../priv/kit/assistant.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/whittle.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/project.js", __DIR__)
   @external_resource Path.expand("../../priv/kit/jobs.js", __DIR__)
   # One file on the page: the kit, then what a Mac changes.
   @css Enum.map_join(["kit.css", "mac.css"], "\n", &File.read!(Path.expand("../../priv/kit/" <> &1, __DIR__)))
   @js File.read!(Path.expand("../../priv/kit/kit.js", __DIR__))
-  @assistant_js File.read!(Path.expand("../../priv/kit/assistant.js", __DIR__))
+
+  # assistant.js, in parts by what they do. They share one scope, so they're joined into the one script the page loads.
+  @parts for name <- ~w(state panels tiles menus moving touch changes chats thread sending cards box files start),
+             do: Path.expand("../../priv/kit/assistant/#{name}.js", __DIR__)
+  for part <- @parts, do: @external_resource(part)
+
+  @assistant_js """
+                // Whittle Assistant: the panels of widgets and the chat, drawn with the kit.
+                // Like kit.js, everything from Whittle or a model goes on the page as text, never HTML.
+                (() => {
+                  "use strict";
+
+                """ <> Enum.map_join(@parts, "\n", &File.read!/1) <> "})();\n"
 
   def css, do: @css
   def js, do: @js

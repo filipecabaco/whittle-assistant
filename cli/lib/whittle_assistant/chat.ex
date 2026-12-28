@@ -46,7 +46,8 @@ defmodule WhittleAssistant.Chat do
 
   @doc """
   Answers one message. `history` is the conversation so far, `[%{"role" =>
-  "you" | "whittle", "text" => ...}]`, of which the last few go to the large model.
+  "you" | "whittle", "text" => ..., "model" => ...}]`, of which the last few go to the large model. `model` is who answered,
+  and what follows the large model's answer stays with it, unless the words are plainly for a small one.
   With `project:`, a project's id, it's about that (`WhittleAssistant.Projects`):
   models work in its folder, and the large one is told its brief and what's
   remembered of it. With `lend:` too, it has tools to read and change that project.
@@ -528,11 +529,28 @@ defmodule WhittleAssistant.Chat do
 
   defp answer(text, history, opts) do
     case Whittle.run(["run", "--why", "--json", "--", text], folder: opts[:place][:folder]) do
-      {:ok, %{"model" => model}} when is_binary(model) -> small(model, text, opts)
-      {:ok, %{}} -> large(text, history, Keyword.merge(opts, files: opts[:recent] || [], attached: false))
-      {:ok, _} -> {:error, "Whittle didn't say which model takes that."}
-      error -> error
+      {:ok, %{"model" => model} = picked} when is_binary(model) ->
+        if picked["plain"] == false and with_large?(history), do: onward(text, history, opts), else: small(model, text, opts)
+
+      {:ok, %{}} ->
+        onward(text, history, opts)
+
+      {:ok, _} ->
+        {:error, "Whittle didn't say which model takes that."}
+
+      error ->
+        error
     end
+  end
+
+  defp onward(text, history, opts), do: large(text, history, Keyword.merge(opts, files: opts[:recent] || [], attached: false))
+
+  # Whether the large model answered last. What's said next is then probably to it, as "still seeing the old one" is, so a
+  # small model's guess, which sees only that message, doesn't take it. What's plain from the words, such as the time
+  # somewhere, still goes to a small one. A Whittle from before `plain` doesn't say, and is taken at its word.
+  defp with_large?(history) do
+    last = history |> List.wrap() |> Enum.reverse() |> Enum.find(&(is_map(&1) and is_binary(&1["model"])))
+    last != nil and last["model"] == "large"
   end
 
   defp small(model, text, opts) do

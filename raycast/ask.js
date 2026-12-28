@@ -101,7 +101,7 @@ function Reply({ text, history = [], model, file }) {
 
   const { result, widget } = reply;
   const failed = reply.error || (!widget && result?.status === "error" && result.why);
-  const next = [...history, { role: "you", text }, { role: "whittle", text: said(reply) }];
+  const next = [...history, { role: "you", text }, { role: "whittle", model: reply.model, text: said(reply) }];
   const kept = widget || added === "added";
   const actions = [
     reply.pin && !failed && !added ? h(Action, { key: "add", title: "Add to Whittle Assistant", icon: Icon.PlusCircle, onAction: add }) : null,

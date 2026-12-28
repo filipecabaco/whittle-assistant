@@ -52,6 +52,14 @@ defmodule WhittleAssistant.ChatsTest do
   end
 
   defp json(conn), do: JSON.decode!(conn.resp_body)
+
+  # Whittle, which picks as it's told, and answers as whichever model was picked.
+  defp ran(args, picked) do
+    if "--why" in args,
+      do: {JSON.encode!(picked), 0},
+      else: {JSON.encode!(%{status: "done", model: picked.model, answer: "Small."}), 0}
+  end
+
   defp said(turns), do: Enum.map(turns, & &1["reply"])
 
   describe "the chats" do
@@ -353,6 +361,35 @@ defmodule WhittleAssistant.ChatsTest do
 
       assert %{"words" => ^words} = json(api(:post, "/api/markdown", key, %{"text" => table}))
       assert %{status: 403} = api(:post, "/api/markdown", nil, %{"text" => table})
+    end
+
+    test "what's said after the large model answered stays with it, unless it's plainly for a small one", %{key: key} do
+      picks = fn picked -> Application.put_env(:whittle_assistant, :exec, fn args, _ -> ran(args, picked) end) end
+      %{"id" => id} = History.create("the keyboard")
+      say = fn text -> json(api(:post, "/api/chat", key, %{"text" => text, "chat" => id, "history" => History.said(id)})) end
+
+      # The first message, and one after a small model answered, goes by the guess.
+      picks.(%{model: "mac", plain: false})
+      assert %{"model" => "mac"} = say.("how loud is it now")
+      assert %{"model" => "mac"} = say.("and the battery")
+
+      picks.(%{model: nil})
+      assert %{"model" => "large"} = say.("the new keyboard isn't on my phone")
+      assert_received {:large, _, _}
+
+      picks.(%{model: "mac", plain: false})
+      assert %{"model" => "large"} = say.("still seeing the default keyboard")
+      assert_received {:large, prompt, _}
+      assert prompt =~ "the new keyboard isn't on my phone"
+
+      picks.(%{model: "timezone", plain: true})
+      assert %{"model" => "timezone"} = say.("what time is it in tokyo")
+
+      # A Whittle that doesn't say is taken at its word.
+      picks.(%{model: nil})
+      assert %{"model" => "large"} = say.("back to the keyboard")
+      picks.(%{model: "mac"})
+      assert %{"model" => "mac"} = say.("still seeing the default keyboard")
     end
 
     test "a title from a chat is text on the page, never HTML", %{key: key} do

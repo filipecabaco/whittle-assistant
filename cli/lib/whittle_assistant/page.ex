@@ -10,6 +10,8 @@ defmodule WhittleAssistant.Page do
 
   # How many chats the sidebar lists before "Show all", as in assistant.js.
   @chats 8
+  # And under each project (IN_PROJECT in assistant.js).
+  @in_project 5
 
   @external_resource Path.expand("../../priv/kit/kit.css", __DIR__)
   @external_resource Path.expand("../../priv/kit/mac.css", __DIR__)
@@ -288,9 +290,9 @@ defmodule WhittleAssistant.Page do
         <a class="a-nav a-phone" href="/chat"#{view.("chat")} data-tab="chat"#{current(chat)}>#{icon(:chat)}<span>Chat</span></a>
         <a class="a-nav a-new-chat" href="/chat/new"#{view.("chat")} data-chat="new">#{icon(:write)}<span>New chat</span></a>
         #{scheduled_link(here == :scheduled)}
-        #{projects(here)}
+        #{projects(here, live)}
         #{section("chats", "Chats")}
-        <ul class="a-panels a-chats"#{if live, do: ~s( id="chats")} aria-labelledby="chats-label">#{History.list() |> Enum.take(@chats) |> Enum.map_join(&chat_link/1)}</ul>
+        <ul class="a-panels a-chats"#{if live, do: ~s( id="chats")} aria-labelledby="chats-label">#{loose() |> Enum.take(@chats) |> Enum.map_join(&chat_link/1)}</ul>
         <a class="a-nav a-phone" href="/"#{view.("panel")} data-tab="panels"#{current(live and not chat)}>#{icon(:panels)}<span>Panels</span></a>
         #{section("panels", "Panels")}
         <ul class="a-panels#{if !live, do: " w-panels"}"#{if live, do: ~s( id="panels")} aria-labelledby="panels-label">#{Enum.map_join(board["panels"], &panel_link(&1, &1["id"] == here))}</ul>
@@ -305,12 +307,16 @@ defmodule WhittleAssistant.Page do
     """
   end
 
-  defp projects(here) do
+  # The chats in no project the sidebar shows: a project's are under it.
+  defp loose do
+    shown = if WhittleAssistant.manage?(), do: Enum.map(Projects.list(), & &1["id"]), else: []
+    Enum.reject(History.list(), &(&1["project"] in shown))
+  end
+
+  defp projects(here, live) do
     if WhittleAssistant.manage?() do
-      links =
-        Enum.map_join(Projects.list(), fn p ->
-          ~s(<li><a class="a-nav" href="/projects/#{URI.encode(p["id"])}" title="#{h(p["name"])}"#{current(here == {:project, p["id"]})}>#{icon(:folder)}<span class="a-name">#{h(p["name"])}</span></a></li>)
-        end)
+      chats = Enum.group_by(History.list(), & &1["project"])
+      links = Enum.map_join(Projects.list(), &project_link(&1, chats[&1["id"]] || [], here == {:project, &1["id"]}, live))
 
       """
       #{section("projects", "Projects")}
@@ -320,6 +326,28 @@ defmodule WhittleAssistant.Page do
       ""
     end
   end
+
+  # A project, with its latest chats under it. Its name opens its page, the plus starts a chat in it, and the chevron
+  # folds its chats (kit.js). On the assistant's own page, assistant.js draws the chats again as they change.
+  defp project_link(p, chats, here, live) do
+    id = h(p["id"])
+    fresh = if live, do: ~s( data-view="chat" data-chat="new" data-within="#{id}"), else: ""
+
+    """
+    <li class="a-project-item" data-project="#{id}">
+      <div class="a-project-row">
+        <a class="a-nav" href="/projects/#{URI.encode(p["id"])}" title="#{h(p["name"])}"#{current(here)}>#{icon(:folder)}<span class="a-name">#{h(p["name"])}</span></a>
+        <a class="a-row-tool" href="/chat/new?project=#{URI.encode_www_form(p["id"])}"#{fresh} title="New chat in #{h(p["name"])}" aria-label="New chat in #{h(p["name"])}">#{icon(:plus)}</a>
+        <button type="button" class="a-row-tool a-fold" data-fold="#{id}" aria-expanded="true" title="Show or hide its chats" aria-label="Chats in #{h(p["name"])}"#{if chats == [], do: " hidden"}>#{icon(:chevron)}</button>
+      </div>
+      <ul class="a-in-project" aria-label="Chats in #{h(p["name"])}">#{chats |> Enum.take(@in_project) |> Enum.map_join(&project_chat/1)}</ul>
+    </li>
+    """
+  end
+
+  defp project_chat(c),
+    do:
+      ~s(<li><a class="a-nav" href="/chat/#{URI.encode(c["id"])}" title="#{h(c["title"])}"><span class="a-name">#{h(c["title"])}</span></a></li>)
 
   # A section's name in the sidebar. Pressing it folds what's under it (kit.js), and the
   # early script keeps it folded on the next page.

@@ -46,7 +46,7 @@ defmodule WhittleAssistant.Chat do
   "you" | "whittle", "text" => ...}]`, of which the last few go to the large model.
   With `project:`, a project's id, it's about that (`WhittleAssistant.Projects`):
   models work in its folder, and the large one is told its brief and what's
-  remembered of it.
+  remembered of it. With `lend:` too, it has tools to read and change that project.
   """
   def say(text, history \\ [], panel \\ nil, opts \\ []) do
     with {:ok, place} <- Projects.place(opts[:project]),
@@ -589,7 +589,8 @@ defmodule WhittleAssistant.Chat do
       [skills: true, follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++
         given ++ (opts[:place] || []) ++ Keyword.drop(opts, [:files, :recent, :attached, :place])
 
-    with {:ok, said} <- Large.ask(large_prompt(history, files, project: opts[:project]), Keyword.delete(opts, :project)) do
+    with {:ok, said} <-
+           Large.ask(large_prompt(history, files, project: opts[:project], lent: opts[:lend] != nil), Keyword.delete(opts, :project)) do
       {words, view} = split(said)
 
       {:ok,
@@ -674,7 +675,7 @@ defmodule WhittleAssistant.Chat do
     Show only what you actually found: never make up data, and say when you couldn't get it.
     You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
     They save tokens and say what each is for in Settings, under Tokens, here in the app: say that, not a command to type. The chat is kept, so a token never belongs in it.
-    #{Projects.about(opts[:project], Keyword.get(opts, :save, true))}
+    #{Projects.about(opts[:project], Keyword.get(opts, :save, true), opts[:lent] == true)}
     #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
     #{if files == [], do: "What they say now comes after all of this.", else: attached(files)}
 

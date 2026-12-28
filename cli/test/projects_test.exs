@@ -4,7 +4,7 @@ defmodule WhittleAssistant.ProjectsTest do
   import Plug.Conn
   import Plug.Test
 
-  alias WhittleAssistant.{Chat, History, Panel, Projects, Server, Widgets}
+  alias WhittleAssistant.{Chat, History, Lent, Panel, Projects, Server, Widgets}
 
   setup do
     home = Path.join(System.tmp_dir!(), "whittle-assistant-projects-#{System.unique_integer([:positive])}")
@@ -194,6 +194,108 @@ defmodule WhittleAssistant.ProjectsTest do
     assert [%{"steps" => [%{"undone" => true}]}, _] = History.page(chat: chat)["turns"]
     assert %{"why" => "There's no memory 3."} = json(api(:delete, "/api/memories/3", key))
     assert api(:delete, "/api/memories/--all", key).status == 422
+  end
+
+  # As Whittle calls the tools it's lent, with the headers it was given.
+  defp mcp(%{"headers" => [%{"name" => name, "value" => value}], "url" => url}, method, params) do
+    conn(:post, URI.parse(url).path, JSON.encode!(%{jsonrpc: "2.0", id: 1, method: method, params: params}))
+    |> Map.merge(%{host: "127.0.0.1", port: URI.parse(url).port})
+    |> put_req_header("content-type", "application/json")
+    |> put_req_header(name, value)
+    |> Server.call(Server.init([]))
+  end
+
+  defp tool(server, name, args) do
+    %{"result" => %{"content" => [%{"text" => text}], "isError" => error?}} =
+      json(mcp(server, "tools/call", %{name: name, arguments: args}))
+
+    {error?, text}
+  end
+
+  test "the large model changes a project's brief from its chat, which shows it and can take it back", %{key: key} do
+    kitchen(%{"brief" => "Pine doors.\n\nNothing over 900 wide."})
+    me = self()
+
+    Application.put_env(:whittle_assistant, :large, fn :ask, {prompt, opts} ->
+      server = opts[:lend]
+      send(me, {:lent, server})
+      assert prompt =~ "change_brief"
+      assert %{"result" => %{"serverInfo" => %{"name" => "whittle_project"}}} = json(mcp(server, "initialize", %{}))
+      assert %{"result" => %{"tools" => [%{"name" => "read_project"}, %{"name" => "change_brief"}]}} = json(mcp(server, "tools/list", %{}))
+      assert {false, "Name: Kitchen Plans\nFolders: none\nThe brief is now:\nPine doors." <> _} = tool(server, "read_project", %{})
+      assert {true, "The brief doesn't have that text" <> _} = tool(server, "change_brief", %{old: "Birch", new: "Oak"})
+      assert {true, "That looks to have a token" <> _} = tool(server, "change_brief", %{new: "Use ghp_" <> String.duplicate("a1", 18)})
+      assert {true, "The brief is 80" <> _} = tool(server, "change_brief", %{new: String.duplicate("a", 8_000)})
+      assert {false, "Changed." <> _} = tool(server, "change_brief", %{old: "Pine doors.", new: "Oak doors."})
+      assert {false, _} = tool(server, "change_brief", %{new: "Handles in brass."})
+      {:ok, "Oak then."}
+    end)
+
+    %{"id" => chat} = json(api(:post, "/api/chats", key, %{"text" => "oak", "project" => "kitchen-plans"}))
+    assert %{"ran" => true} = json(api(:post, "/api/chat", key, %{"text" => "oak it is", "chat" => chat}))
+    assert Projects.get("kitchen-plans")["brief"] == "Oak doors.\n\nNothing over 900 wide.\n\nHandles in brass."
+
+    assert [%{"steps" => [%{"choice" => "brief", "brief" => one}, %{"brief" => %{"new" => "Handles in brass."} = two}]}, _] =
+             History.page(chat: chat)["turns"]
+
+    assert %{"old" => "Pine doors.", "new" => "Oak doors."} = one
+
+    # The later one first: an earlier one can't be put back under it.
+    undo = &api(:delete, "/api/chats/#{chat}/briefs/#{&1["id"]}", key)
+    assert %{"why" => "The brief has changed since" <> _} = json(undo.(one))
+    assert undo.(two).status == 200 and undo.(one).status == 200
+    assert Projects.get("kitchen-plans")["brief"] == "Pine doors.\n\nNothing over 900 wide."
+    assert [%{"steps" => [%{"undone" => true}, %{"undone" => true}]}, _] = History.page(chat: chat)["turns"]
+    assert undo.(one).status == 422
+
+    # The token is no good once the answer's done, or for anything else.
+    assert_received {:lent, server}
+    assert mcp(server, "tools/list", %{}).status == 401
+    assert api(:post, "/mcp", key, %{}).status == 401
+  end
+
+  test "outside a project, and with nobody there, no tools are lent", %{key: key} do
+    kitchen(%{})
+    %{"id" => chat} = json(api(:post, "/api/chats", key, %{"text" => "oak"}))
+    api(:post, "/api/chat", key, %{"text" => "which wood?", "chat" => chat})
+    assert_received {:large, prompt, opts}
+    refute opts[:lend] || prompt =~ "change_brief"
+    Chat.say("which wood?", [], nil, project: "kitchen-plans")
+    assert_received {:large, prompt, opts}
+    refute opts[:lend] || prompt =~ "change_brief"
+  end
+
+  test "a token is for one chat, while it's answered, and this run's key", %{key: key} do
+    %{"headers" => [%{"value" => bearer}]} = Lent.server(key, 4749, "abc", "kitchen-plans")
+    assert Lent.check(key, bearer) == :error
+    assert {:ok, {"abc", "kitchen-plans"}} = History.working("abc", fn -> Lent.check(key, bearer) end)
+    assert :error = History.working("abc", fn -> Lent.check("another key, as long as one is", bearer) end)
+    assert Lent.check(key, nil) == :error
+  end
+
+  test "a page that was open doesn't write over what a chat changed", %{key: key} do
+    kitchen(%{"brief" => "Pine."})
+    {:ok, _} = Projects.change_brief("kitchen-plans", "Pine", "Oak")
+
+    assert %{"why" => "A chat has changed the brief" <> _} =
+             json(api(:put, "/api/projects/kitchen-plans", key, %{"brief" => "Pine!", "was" => "Pine."}))
+
+    assert api(:put, "/api/projects/kitchen-plans", key, %{"brief" => "Oak!", "was" => "Oak."}).status == 200
+  end
+
+  test "the sidebar has a project's chats under it, and only the others in Chats", %{key: key} do
+    kitchen(%{})
+    api(:post, "/api/chats", key, %{"text" => "Which oak?", "project" => "kitchen-plans"})
+    api(:post, "/api/chats", key, %{"text" => "A loose one"})
+
+    for path <- ["/", "/projects/kitchen-plans"] do
+      [_, project, chats] = String.split(api(:get, path, key).resp_body, ["data-project=\"kitchen-plans\"", "id=\"chats-label\""])
+      assert project =~ ~s(<span class="a-name">Which oak?</span>)
+      refute project =~ "A loose one"
+      list = chats |> String.split("</ul>") |> hd()
+      assert list =~ "A loose one"
+      refute list =~ "Which oak?"
+    end
   end
 
   test "the pages: one that makes a project, its own, and the sidebar's list", %{key: key} do

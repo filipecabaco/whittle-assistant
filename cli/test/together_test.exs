@@ -9,7 +9,7 @@ defmodule WhittleAssistant.TogetherTest do
   use ExUnit.Case, async: false
   @moduletag :whittle
 
-  alias WhittleAssistant.{Allow, Chat, Jobs, Large, Manage, Projects, Widgets}
+  alias WhittleAssistant.{Allow, Chat, History, Jobs, Large, Lent, Manage, Projects, Server, Widgets}
 
   # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
   defmodule Model do
@@ -324,6 +324,59 @@ defmodule WhittleAssistant.TogetherTest do
 
     assert {:ok, _} = Projects.forget(n)
     assert {:ok, []} = Projects.memories(Projects.get(id))
+  end
+
+  test "a project's chat changes its brief through the assistant's own tools, asking when auto mode is off" do
+    {_, 0} = System.cmd("whittle", ~w(auto off))
+    {:ok, %{"id" => id}} = Projects.add("Kitchen Plans")
+    {:ok, _} = Projects.put(id, %{"brief" => "Pine doors."})
+    %{"id" => chat} = History.create("doors", id)
+    History.ask(chat, "oak for all of the doors")
+    port = 40_000 + :rand.uniform(9_000)
+    key = Server.prepare(port, write: false)
+    start_supervised!({Bandit, plug: Server, port: port, ip: {127, 0, 0, 1}, startup_log: false})
+    me = self()
+
+    change = &{{:call, "whittle_project__change_brief", &1}, nil}
+
+    model([
+      change.(%{old: "Pine doors.", new: "Oak doors."}),
+      {"Oak it is.", "stop"},
+      change.(%{old: "Oak doors.", new: "Birch doors."}),
+      {"Left as it was.", "stop"},
+      change.(%{new: "Brass handles."}),
+      {"Brass.", "stop"}
+    ])
+
+    say = fn text, answer ->
+      opts = [
+        project: id,
+        lend: Lent.server(key, port, chat, id),
+        approve: fn ask ->
+          send(me, {:asked, ask})
+          answer
+        end,
+        ran: &send(me, {:ran, &1})
+      ]
+
+      History.working(chat, fn -> Chat.say(text, [], nil, opts) end)
+    end
+
+    assert {:ok, %{"text" => "Oak it is."}} = say.("let's go with oak for all of the doors", :once)
+    assert_received {:asked, %{"title" => "Change this project's brief", "detail" => "Replace:\nPine doors.\n\nWith:\nOak doors."}}
+    assert Projects.get(id)["brief"] == "Oak doors."
+
+    assert {:ok, _} = say.("or would birch be better for all of the doors", :no)
+    assert_received {:asked, _}
+    assert Projects.get(id)["brief"] == "Oak doors."
+
+    # In auto mode it goes ahead, and only the change itself is shown.
+    {_, 0} = System.cmd("whittle", ~w(auto on))
+    assert {:ok, _} = say.("and let's have brass handles on all of them", :no)
+    refute_received {:asked, _}
+    refute_received {:ran, _}
+    assert Projects.get(id)["brief"] == "Oak doors.\n\nBrass handles."
+    assert [%{"steps" => [%{"choice" => "brief"}, %{"choice" => "brief"}]}] = History.page(chat: chat)["turns"]
   end
 
   # Nothing is set here, as that asks macOS's own scheduler: a job is put where Whittle keeps them.

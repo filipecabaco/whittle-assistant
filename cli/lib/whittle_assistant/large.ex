@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Large do
   Tests swap it for a fake with `config :whittle_assistant, :large`.
   """
 
-  alias WhittleAssistant.{Allow, Terminal, Whittle}
+  alias WhittleAssistant.{Allow, Lent, Terminal, Whittle}
 
   # How long Whittle has to open a session, which asks no model.
   @opening 300_000
@@ -55,6 +55,7 @@ defmodule WhittleAssistant.Large do
   the model to read first, and gives it the person's MCP servers.
   `named:` is what the words start with instead of `/large `, such as `/NAME ` for a skill
   they asked for by name.
+  `lend:` is an MCP server of the assistant's own for this chat (`WhittleAssistant.Lent.server/4`).
   `pictured:` is given each picture a tool gave back, such as a browser's screenshot:
   the step's title and the picture's bytes.
   `opened:` is given the session's id once it's open, which `whittle stats
@@ -289,7 +290,8 @@ defmodule WhittleAssistant.Large do
       %{"_meta" => %{"whittle" => %{"auto" => true}}} = tool ->
         case saving(tool) do
           nil ->
-            if state.ran, do: state.ran.(shown(tool))
+            # What the assistant's own tools change, the chat shows itself.
+            if state.ran && !own?(tool), do: state.ran.(shown(tool))
             state
 
           saving ->
@@ -386,7 +388,7 @@ defmodule WhittleAssistant.Large do
     says = %{"effort" => opts[:effort] || "", "listed" => false, "skills" => chat?, "servers" => chat?}
     says = if opts[:approve], do: says, else: Map.put(says, "auto", false)
     also = if opts[:folders] in [nil, []], do: %{}, else: %{"additionalDirectories" => opts[:folders]}
-    Map.merge(%{"cwd" => folder, "mcpServers" => [], "_meta" => %{"whittle" => says}}, also)
+    Map.merge(%{"cwd" => folder, "mcpServers" => List.wrap(opts[:lend]), "_meta" => %{"whittle" => says}}, also)
   end
 
   # What a tool would save to the memory, or nil for any other. Its text comes after its kind and tags.
@@ -408,6 +410,21 @@ defmodule WhittleAssistant.Large do
   defp body(text), do: text |> String.split("\n\n", parts: 2) |> List.last()
   defp said_in(content), do: Enum.map_join(List.wrap(content), "\n", &to_string(get_in(&1, ["content", "text"])))
 
+  defp own?(tool), do: String.starts_with?(to_string(tool["title"]), Lent.name() <> ": ")
+
+  # A change to the project's brief, in words.
+  defp brief(text) do
+    with [_, json] <- Regex.run(~r/```json\n(.*?)\n```/s, text), {:ok, %{"new" => new} = change} <- JSON.decode(json) do
+      case change["old"] do
+        old when old in [nil, ""] -> "Add:\n#{new}"
+        old when new == "" -> "Take out:\n#{old}"
+        old -> "Replace:\n#{old}\n\nWith:\n#{new}"
+      end
+    else
+      _ -> text
+    end
+  end
+
   # What a tool would do: its command, or else what it says of itself, and why auto mode asks first, if it does.
   defp shown(tool) do
     text = Enum.map_join(List.wrap(tool["content"]), "\n", &to_string(get_in(&1, ["content", "text"]) || diff(&1)))
@@ -422,6 +439,7 @@ defmodule WhittleAssistant.Large do
 
     why = get_in(tool, ["_meta", "whittle", "why"])
     shown = %{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text), "why" => why}
+    shown = if own?(tool), do: %{shown | "title" => "Change this project's brief", "detail" => brief(text)}, else: shown
 
     # The saved tokens it's given, by name.
     case get_in(tool, ["_meta", "whittle", "secrets"]) do

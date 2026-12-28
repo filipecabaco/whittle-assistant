@@ -165,13 +165,13 @@ defmodule WhittleAssistant.History do
   @doc """
   Keeps what the person was asked to allow while chat `id` is being answered, and
   what they said (`:once`, `:always` or `:no`, or `:auto` for what auto mode did without
-  asking, `:kept` for what it saved to the memory), with the question it was for.
+  asking, `:kept` for what it saved to the memory, `:brief` for a change to its project's brief), with the question it was for.
   """
   def step(id, ask, choice) do
     locked(fn ->
       case List.pop_at(turns(id), -1) do
         {%{"who" => "you"} = asked, before} ->
-          step = ask |> Map.take(~w(title command detail why every memory secrets files)) |> Map.put("choice", to_string(choice))
+          step = ask |> Map.take(~w(title command detail why every memory secrets files brief)) |> Map.put("choice", to_string(choice))
           save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
 
         _ ->
@@ -196,13 +196,37 @@ defmodule WhittleAssistant.History do
   end
 
   @doc "Whether there's anything to draw between the question and its answer that wasn't asked, for what's being answered in chat `id`."
-  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] in ~w(auto kept picture)))
+  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] in ~w(auto kept picture brief)))
+
+  @doc "Keeps a change to the brief of chat `id`'s project, as `Projects.change_brief/3` gives it, so it can be undone."
+  def brief(id, change) do
+    change = Map.put(change, "id", Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false))
+    step(id, %{"title" => "Changed the brief of #{change["name"]}", "brief" => change}, :brief)
+  end
+
+  @doc "Takes back a change to a brief that chat `id` made, and notes it there."
+  def undo_brief(id, change) do
+    steps = Enum.flat_map(turns(id), &(&1["steps"] || []))
+
+    case Enum.find(steps, &(&1["brief"]["id"] == change and change != nil and !&1["undone"])) do
+      nil ->
+        {:error, "That change isn't there any more."}
+
+      %{"brief" => brief} ->
+        with {:ok, _} <- Projects.restore_brief(brief["project"], brief) do
+          undo(id, &(&1["brief"]["id"] == change))
+          {:ok, %{}}
+        end
+    end
+  end
 
   @doc "Notes in chat `id` that something it kept in the memory has been taken back."
-  def undone(id, memory) do
+  def undone(id, memory), do: undo(id, &(&1["memory"] == memory))
+
+  defp undo(id, which) do
     locked(fn ->
       if get(id) do
-        undo = &if(&1["memory"] == memory, do: Map.put(&1, "undone", true), else: &1)
+        undo = &if(which.(&1), do: Map.put(&1, "undone", true), else: &1)
         save(id, Enum.map(turns(id), fn t -> if t["steps"], do: Map.update!(t, "steps", fn s -> Enum.map(s, undo) end), else: t end))
       end
     end)

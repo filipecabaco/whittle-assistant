@@ -17,6 +17,10 @@ defmodule WhittleAssistant.Projects do
   @most_memory 6_000
   @saving "When this settles a decision, finishes something or turns up a fact later chats will need, save it with memory_save before you answer, one thing at a time, so it makes sense on its own. Don't save what's here already, what only matters to this question, or a token or password: name it instead, such as GITHUB_TOKEN. When something here is out of date, save it again with its id."
 
+  @keeping "The brief is what every chat here starts with: what the project is for, its plan and how they like things done. Keep it true. When this chat settles one of those, or something the brief says is out of date, change that part with the change_brief tool before you answer, briefly and in the brief's own style. Smaller things, such as one fact or one step done, go in memory. Never write that you've changed the brief unless the tool said so."
+  # What tokens and keys look like, for what the model writes. Whittle hides the saved ones from it already.
+  @token ~r/\b(gh[pousr]_|github_pat_|glpat-|sk[-_]|xox[abprs]-|AKIA|AIza|eyJ[\w-]{10,}\.)[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY/
+
   defp file, do: Path.join(WhittleAssistant.home(), "projects.json")
 
   @doc "Every project, by name."
@@ -39,16 +43,71 @@ defmodule WhittleAssistant.Projects do
     end
   end
 
-  @doc ~s(Changes any of its "name", "brief" and "folders". Folders are full paths, or start with ~, and have to be there.)
+  @doc """
+  Changes any of its "name", "brief" and "folders". Folders are full paths, or start
+  with ~, and have to be there. With "was", the brief as it was when it was opened, a
+  brief a chat has changed meanwhile isn't written over.
+  """
   def put(id, %{} = change) do
     locked(fn ->
       with %{} = project <- get(id) || gone(),
+           :ok <- unchanged(change, project),
            {:ok, name} <- if(Map.has_key?(change, "name"), do: named(change["name"]), else: {:ok, project["name"]}),
            {:ok, brief} <- if(Map.has_key?(change, "brief"), do: brief(change["brief"]), else: {:ok, project["brief"]}),
            {:ok, folders} <- if(Map.has_key?(change, "folders"), do: folders(change["folders"], project), else: {:ok, project["folders"]}) do
         project = Map.merge(project, %{"name" => name, "brief" => brief, "folders" => folders})
         put!(Enum.map(all(), &if(&1["id"] == id, do: project, else: &1)))
         {:ok, project}
+      end
+    end)
+  end
+
+  @doc """
+  Changes part of a project's brief, as the large model does: `old`, which has to
+  be in it once, becomes `new`, or with no `old`, `new` goes at the end. Gives what
+  changed, with the whole brief `"before"` and `"after"`.
+  """
+  def change_brief(id, old, new) do
+    old = if is_binary(old), do: String.trim(old), else: ""
+
+    locked(fn ->
+      with %{"brief" => before} = project <- get(id) || gone(),
+           true <- is_binary(new) || {:error, "Give the text, in new."},
+           new = String.trim(new),
+           false <- new =~ @token && {:error, "That looks to have a token or password in it. Name it instead, such as GITHUB_TOKEN."},
+           {:ok, text} <- changed(before, old, new),
+           {:ok, text} <- brief(text),
+           false <- text == before && {:error, "That changes nothing."} do
+        put!(Enum.map(all(), &if(&1["id"] == id, do: %{&1 | "brief" => text}, else: &1)))
+        {:ok, %{"project" => id, "name" => project["name"], "old" => old, "new" => new, "before" => before, "after" => text}}
+      end
+    end)
+  end
+
+  defp changed("", "", new), do: {:ok, new}
+  defp changed(before, "", new), do: {:ok, if(new == "", do: before, else: before <> "\n\n" <> new)}
+
+  defp changed(before, old, new) do
+    case String.split(before, old) do
+      [first, rest] -> {:ok, first <> new <> rest}
+      [_] -> {:error, "The brief doesn't have that text, word for word. It says:\n#{before}"}
+      parts -> {:error, "The brief has that text #{length(parts) - 1} times. Give more of what's around it."}
+    end
+  end
+
+  @doc "Takes back a change `change_brief/3` made, unless the brief has changed since."
+  def restore_brief(id, %{"before" => before, "after" => text}) do
+    locked(fn ->
+      case get(id) do
+        nil ->
+          gone()
+
+        %{"brief" => ^text} = project ->
+          put!(Enum.map(all(), &if(&1["id"] == id, do: %{&1 | "brief" => before}, else: &1)))
+          {:ok, %{project | "brief" => before}}
+
+        _ ->
+          {:error, "The brief has changed since, so this can't be undone here. Change it on the project's page."}
       end
     end)
   end
@@ -125,8 +184,12 @@ defmodule WhittleAssistant.Projects do
     end
   end
 
-  @doc "What the large model is told of project `id` before anything else, and, with someone there (`save`), when to remember something."
-  def about(id, save \\ true) do
+  @doc """
+  What the large model is told of project `id` before anything else, and, with
+  someone there (`save`), when to remember something. With `lent`, it has the
+  project's own tools (`WhittleAssistant.Lent`), and is told when to change the brief.
+  """
+  def about(id, save \\ true, lent \\ false) do
     case get(id) do
       nil ->
         if save,
@@ -141,6 +204,7 @@ defmodule WhittleAssistant.Projects do
         #{if project["brief"] != "", do: "Its brief, in their words:\n#{project["brief"]}\n"}
         #{remembered(project)}
         #{if save, do: "\n" <> @saving}
+        #{if lent, do: "\n" <> @keeping}
         """
     end
   end
@@ -156,6 +220,11 @@ defmodule WhittleAssistant.Projects do
       {:ok, memories} -> "What's remembered of it, the newest first:\n" <> whole(memories)
     end
   end
+
+  defp unchanged(%{"brief" => _, "was" => was}, %{"brief" => brief}) when was != brief,
+    do: {:error, "A chat has changed the brief since you opened this page. Copy what you wrote, then reload the page to see it."}
+
+  defp unchanged(_, _), do: :ok
 
   # As many as fit, each whole, and how many didn't.
   defp whole(memories) do

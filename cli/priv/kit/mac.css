@@ -104,6 +104,9 @@
 .mac .a-kept { padding: 3px 8px; }
 .mac .a-rail-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -10px; padding: 0 10px; }
 .mac .a-panels { gap: 1px; overflow: visible; }
+.mac .a-in-project .a-nav { padding-left: 31px; }
+.mac .a-project-row:is(:hover, :focus-within) .a-nav { padding-right: 52px; }
+.mac .a-row-tool { width: 22px; height: 22px; cursor: default; }
 .mac .a-nav { min-height: 28px; padding: 0 8px; gap: 7px; border-radius: 7px; font-size: 13px; font-weight: 400; color: var(--foreground); }
 .mac .a-nav:hover { color: var(--foreground); background: none; }
 .mac .a-nav[aria-current="page"] { background: var(--press); box-shadow: none; }

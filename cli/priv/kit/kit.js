@@ -1237,6 +1237,14 @@
     try { fold ? localStorage.setItem(`whittle-assistant-fold-${id}`, "1") : localStorage.removeItem(`whittle-assistant-fold-${id}`); } catch {}
   }
 
+  // A project's chats in the sidebar, folded or not, also kept. One that's open, or doing something, still shows.
+  function foldProject(item, fold = !item.classList.contains("a-folded")) {
+    item.classList.toggle("a-folded", fold);
+    item.querySelector("[data-fold]")?.setAttribute("aria-expanded", String(!fold));
+    const name = `whittle-assistant-fold-project-${item.dataset.project}`;
+    try { fold ? localStorage.setItem(name, "1") : localStorage.removeItem(name); } catch {}
+  }
+
   // A menu at a point. Items are { label, act, checked, disabled }, "-" for a line, or
   // { heading }. The arrows move in it, Return picks, Escape or a click outside closes it.
   let closeMenu = null;
@@ -1315,6 +1323,7 @@
     });
   }
   document.addEventListener("click", (e) => { const s = e.target.closest("[data-section]"); if (s) foldSection(s.dataset.section); });
+  document.addEventListener("click", (e) => { const f = e.target.closest("[data-fold]"); if (f) foldProject(f.closest("[data-project]")); });
   // The app's window shows only the assistant's pages, so the server opens links for it.
   let pageKey;
   if (inMacApp) document.addEventListener("click", async (e) => {
@@ -1337,6 +1346,9 @@
   // Pages describe themselves in <script type="application/json" id="kit-data">.
   document.addEventListener("DOMContentLoaded", () => {
     theme.apply();
+    document.querySelectorAll(".a-rail [data-project]").forEach((p) => {
+      try { if (localStorage.getItem(`whittle-assistant-fold-project-${p.dataset.project}`)) foldProject(p, true); } catch {}
+    });
     document.querySelectorAll("[data-section]").forEach((s) => s.setAttribute("aria-expanded", String(!html.classList.contains(`fold-${s.dataset.section}`))));
     document.querySelectorAll("[data-kit-theme]").forEach((slot) => slot.replaceChildren(C.theme()));
     const data = document.getElementById("kit-data");

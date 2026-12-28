@@ -378,7 +378,10 @@ defmodule WhittleAssistant.TogetherTest do
     refute_received {:kept, _}
     refute_received {:ran, _}
 
-    File.rm!(Path.join([System.get_env("WHITTLE_ASSISTANT_HOME"), "../whittle/acp/sessions", session <> ".json"]))
+    file = Path.join([System.get_env("WHITTLE_ASSISTANT_HOME"), "../whittle/acp/sessions", session <> ".json"])
+    # A Whittle up to 0.1.188 keeps a turn just after it says it's done, which would bring the file back.
+    assert Enum.any?(1..100, fn _ -> File.read!(file) =~ "As I said, 42." or Process.sleep(50) == :never end)
+    File.rm!(file)
     assert say.("/large once more", []) != session
     {_, all} = sent.()
     assert all =~ "The conversation so far:\nPerson: how many doors are there" and all =~ "You: As I said, 42."

@@ -127,6 +127,55 @@ defmodule WhittleAssistant.ChatsTest do
       refute reply["steps"]
     end
 
+    test "a tool allowed in a chat isn't asked about again there, and is in another", %{key: key} do
+      [%{"id" => one}, %{"id" => two}] = for text <- ["test it", "test that"], do: History.create(text)
+      ask = %{"title" => "vitro: Evaluate", "command" => nil, "detail" => "{}", "why" => "it may", "tool" => "vitro__evaluate"}
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, {_, opts} -> {:ok, inspect(for a <- [ask, ask, %{ask | "tool" => "vitro__close_page"}], do: opts[:approve].(a))}
+        :sees, nil -> {:ok, false}
+      end)
+
+      waiting = fn chat ->
+        Enum.find_value(1..400, fn _ ->
+          Process.sleep(5)
+          Enum.find(json(api(:get, "/api/asks", key))["asks"], &(&1["chat"] == chat))
+        end)
+      end
+
+      say = fn ask, choice -> api(:post, "/api/asks/" <> URI.encode_www_form(ask["id"]), key, %{"choice" => choice}) end
+
+      task = Task.async(fn -> api(:post, "/api/chat", key, %{"text" => "test it", "chat" => one}) end)
+      assert %{"tool" => "vitro__evaluate"} = first = waiting.(one)
+      assert %{status: 200} = say.(first, "chat")
+      # The second went ahead, so what's asked next is the other tool.
+      other =
+        Enum.find_value(1..400, fn _ ->
+          Process.sleep(5) && with(%{"tool" => "vitro__close_page"} = a <- waiting.(one), do: a, else: (_ -> nil))
+        end)
+
+      assert %{status: 200} = say.(other, "no")
+      assert %{status: 200} = Task.await(task)
+      assert [%{"steps" => steps}, _] = History.page(chat: one)["turns"]
+      assert Enum.map(steps, & &1["choice"]) == ["chat", "auto", "no"]
+
+      task = Task.async(fn -> api(:post, "/api/chat", key, %{"text" => "test that", "chat" => two}) end)
+      for _ <- 1..3, do: say.(waiting.(two), "no") && Process.sleep(50)
+      assert %{status: 200} = Task.await(task)
+      assert [%{"steps" => steps}, _] = History.page(chat: two)["turns"]
+      assert Enum.map(steps, & &1["choice"]) == ["no", "no", "no"]
+    end
+
+    test "only an MCP tool can be allowed for a whole chat" do
+      alias WhittleAssistant.Asks
+      task = Task.async(fn -> Asks.wait(%{"title" => "Run", "command" => "rm x", "chat" => "only-tools"}) end)
+      ask = Enum.find_value(1..400, fn _ -> Process.sleep(5) && Enum.find(Asks.list(), &(&1["chat"] == "only-tools")) end)
+      assert {:error, _} = Asks.answer(ask["id"], "chat")
+      assert {:ok, _} = Asks.answer(ask["id"], "no")
+      assert Task.await(task) == :no
+      refute Asks.allowed?(ask)
+    end
+
     test "what auto mode did is kept with the question, and the page is told to draw it", %{key: key} do
       %{"id" => id} = History.create("tidy up")
 
@@ -284,6 +333,26 @@ defmodule WhittleAssistant.ChatsTest do
 
       for {method, path} <- [get: "/api/chats", post: "/api/chats", delete: "/api/chats/x"],
           do: assert(api(method, path, nil).status == 403)
+    end
+
+    test "a large model's Markdown reaches the page read, as it's answered and after", %{key: key} do
+      %{"id" => id} = History.create("compare")
+      table = "| Was | Now |\n|---|---|\n| a | b |"
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, _ -> {:ok, table}
+        :sees, nil -> {:ok, false}
+      end)
+
+      reply = json(api(:post, "/api/chat", key, %{"text" => "compare", "chat" => id}))
+      assert %{"text" => ^table, "words" => [%{"tag" => "table"}] = words} = reply
+      assert [_, %{"reply" => %{"words" => ^words}}] = json(api(:get, "/api/chat?chat=" <> id, key))["turns"]
+      # It's kept as it was said.
+      assert [_, %{"reply" => kept}] = History.page(chat: id)["turns"]
+      refute is_map_key(kept, "words")
+
+      assert %{"words" => ^words} = json(api(:post, "/api/markdown", key, %{"text" => table}))
+      assert %{status: 403} = api(:post, "/api/markdown", nil, %{"text" => table})
     end
 
     test "a title from a chat is text on the page, never HTML", %{key: key} do

@@ -8,7 +8,8 @@ defmodule WhittleAssistant.MixProject do
       version: System.get_env("WHITTLE_ASSISTANT_RELEASE", "0.1.0"),
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
-      deps: [{:bandit, "~> 1.5"}],
+      # mdex_pure reads Markdown for mdex in Elixir, so there's nothing native to pack.
+      deps: [{:bandit, "~> 1.5"}, {:mdex, "~> 0.16.0"}, {:mdex_pure, "~> 0.1.3"}],
       releases: [whittle_assistant: [include_executables_for: [:unix]]]
     ]
   end

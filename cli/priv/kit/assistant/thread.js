@@ -28,7 +28,7 @@
       if (attached?.length) n.append(sentFiles(attached));
       if (reply) n.append(el("p", "a-bubble", reply));
     } else {
-      if (reply.text) n.append(reply.model === "large" ? words(reply.text) : WhittleKit.linked(el("p", "a-words"), reply.text));
+      if (reply.text) n.append(reply.model === "large" ? words(reply.text, reply.words) : WhittleKit.linked(el("p", "a-words"), reply.text));
       if (Array.isArray(reply.view) && reply.view.length) {
         const body = el("div", "k-root");
         n.append(body);
@@ -72,8 +72,8 @@
     return a;
   }
 
-  function words(text) {
-    const n = WhittleKit.components.markdown({ text });
+  function words(text, read) {
+    const n = WhittleKit.components.markdown({ text, words: read });
     n.classList.add("a-words");
     return n;
   }

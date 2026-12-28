@@ -775,7 +775,7 @@
       n.append(el("summary", null, shown(p.title || "Details")), body);
       return n;
     },
-    markdown: (p) => markdown(shown(p.text)),
+    markdown: (p) => markdown(shown(p.text), p.words),
     json(p) {
       const n = el("div", "k-json");
       n.append(jsonNode(p.value, null, 0));
@@ -955,58 +955,65 @@
     return fig;
   }
 
-  // The few things markdown does, each as text in an element of its own; never HTML.
-  function inline(parent, text) {
-    for (const bit of text.split(/(`[^`]+`|\[[^\]\n]+\]\(https?:\/\/[^\s()]*(?:\([^\s()]*\)[^\s()]*)*\)|https?:\/\/[^\s<>"'`]+|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/)) {
-      if (!bit) continue;
-      if (bit.length > 2 && bit.startsWith("`") && bit.endsWith("`")) parent.append(el("code", null, bit.slice(1, -1)));
-      else if (/^\[.*\]\(https?:/i.test(bit)) {
-        const [, label, to] = /^\[(.*?)\]\((.*)\)$/.exec(bit) || [];
-        const u = web(to);
-        parent.append(u ? link(u, label) : bit);
-      } else if (/^https?:/i.test(bit)) {
-        const at = trimmed(bit);
-        linked(parent, at).append(bit.slice(at.length));
+  // Markdown, read by the assistant (markdown.ex) into text and { tag, of }. Each is made here, from these alone; never HTML.
+  const MARKS = new Set("p h2 h3 h4 h5 h6 strong em del blockquote code pre hr br ul ol li table thead tbody tr th td".split(" "));
+  function marked(parent, of) {
+    for (const bit of of) {
+      if (typeof bit === "string") { parent.append(document.createTextNode(bit)); continue; }
+      const u = bit.tag === "a" && web(bit.href);
+      if (u) {
+        const words = marked(el("span"), bit.of);
+        const a = link(u, words.textContent);
+        // The words as they were written, bold or code, unless link() showed the address in their place.
+        if (a.textContent === words.textContent) a.replaceChildren(...words.childNodes);
+        parent.append(a);
+      } else if (!MARKS.has(bit.tag)) marked(parent, bit.of);
+      else {
+        const n = marked(el(bit.tag, { pre: "k-code", table: "k-table" }[bit.tag]), bit.of);
+        if (bit.tag === "ol" && bit.start > 1) n.start = bit.start;
+        if (bit.align) n.style.textAlign = bit.align;
+        if ("checked" in bit) {
+          n.className = "k-md-task";
+          const box = el("input");
+          Object.assign(box, { type: "checkbox", checked: bit.checked, disabled: true });
+          n.prepend(box);
+        }
+        if (bit.tag === "table") {
+          const wrap = el("div", "k-table-wrap");
+          wrap.append(n);
+          parent.append(wrap);
+        } else parent.append(n);
       }
-      else if (bit.length > 4 && bit.startsWith("**") && bit.endsWith("**")) parent.append(inline(el("strong"), bit.slice(2, -2)));
-      else if (bit.length > 2 && bit.startsWith("*") && bit.endsWith("*")) parent.append(inline(el("em"), bit.slice(1, -1)));
-      else parent.append(document.createTextNode(bit));
     }
     return parent;
   }
 
-  function markdown(source) {
+  // What was read before, as a widget draws the same words again each time it's refreshed.
+  const readWords = new Map();
+
+  // With `words`, it's been read already. If not, the text is there as it is until it has been.
+  function markdown(source, words) {
+    const known = words || readWords.get(source);
+    if (known) return marked(el("div", "k-md"), known);
     const n = el("div", "k-md");
-    const lines = source.split("\n");
-    let block = null, kind = "";
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (/^\s*```/.test(line)) {
-        const code = [];
-        while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
-        n.append(el("pre", "k-code", code.join("\n")));
-        block = null;
-        continue;
-      }
-      const heading = /^(#{1,3})\s+(.*)/.exec(line);
-      const item = /^\s*(?:([-*])|\d+[.)])\s+(.*)/.exec(line);
-      if (heading) {
-        n.append(inline(el(`h${heading[1].length + 1}`), heading[2]));
-        block = null;
-      } else if (item) {
-        const tag = item[1] ? "ul" : "ol";
-        if (!block || kind !== tag) { block = el(tag); kind = tag; n.append(block); }
-        block.append(inline(el("li"), item[2]));
-      } else if (!line.trim()) {
-        block = null;
-      } else if (block && kind === "p") {
-        inline(block, "\n" + line);
-      } else {
-        block = inline(el("p"), line);
-        kind = "p";
-        n.append(block);
-      }
-    }
+    n.append(el("p", null, source));
+    if (!source.trim()) return n;
+    // A page's key is known once it has loaded, which may be after its first widgets are drawn.
+    Promise.resolve()
+      .then(() => fetch("/api/markdown", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-assistant-key": pageKey },
+        body: JSON.stringify({ text: source }),
+      }))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((read) => {
+        if (!read?.words) return;
+        if (readWords.size > 200) readWords.clear();
+        readWords.set(source, read.words);
+        marked(n, read.words);
+        n.firstChild.remove();
+      })
+      .catch(() => {});
     return n;
   }
 

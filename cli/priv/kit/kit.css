@@ -661,12 +661,21 @@ details[open] > .w-request .w-text { white-space: normal; }
 .k-accordion { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
 .k-accordion summary { cursor: pointer; font-weight: 550; }
 .k-accordion[open] summary { margin-bottom: 8px; }
-.k-md > * { margin: 0 0 8px; }
-.k-md > :last-child { margin-bottom: 0; }
+.k-md { white-space: normal; overflow-wrap: anywhere; }
+.k-md > *, .k-md :is(blockquote, li) > :is(p, pre) { margin: 0 0 8px; }
+.k-md > :last-child, .k-md :is(blockquote, li) > :last-child { margin-bottom: 0; }
 .k-md p { white-space: pre-wrap; }
 .k-md h2 { font-size: 17px; }
 .k-md h3, .k-md h4 { font-size: 15px; }
+.k-md :is(h5, h6) { font-size: 14px; }
 .k-md ul, .k-md ol { padding-left: 20px; }
+.k-md li > :is(ul, ol) { margin: 2px 0; }
+.k-md .k-md-task { list-style: none; margin-left: -20px; }
+.k-md .k-md-task > input { margin: 0 6px 0 0; }
+.k-md blockquote { padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted-foreground); }
+.k-md hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+.k-md .k-table th { white-space: normal; }
+.k-md .k-table :is(th, td) { min-width: 8ch; overflow-wrap: break-word; }
 .k-md code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: var(--muted); border-radius: 4px; padding: 1px 4px; }
 .k-json { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; overflow-x: auto; }
 .k-json details > :not(summary) { margin-left: 16px; }

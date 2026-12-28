@@ -204,22 +204,29 @@
   }
 
   // The rows with every word typed. Only when none has them as typed are close ones shown.
-  function search(rows, typed, keys) {
+  function search(rows, typed, textOf) {
     const words = plain(typed).split(/\s+/).filter(Boolean);
     if (!words.length) return rows;
-    const texts = rows.map((r) => plain(keys.map((k) => shown(typeof r === "object" ? get(r, k) : r)).join(" ")));
+    const texts = rows.map((r) => plain(textOf(r)));
     const exact = rows.filter((_, i) => words.every((w) => texts[i].includes(w)));
     if (exact.length) return exact;
     const parts = texts.map((t) => t.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
     return rows.filter((_, i) => words.every((w) => texts[i].includes(w) || parts[i].some((p) => like(p, w))));
   }
 
-  // A filter with a value is on or off; one with none is a menu of what the rows have.
+  // A filter with a value is on or off, one with `find` is typed in, and one with neither is a menu of what the rows have.
   const RULES = { is: (v, x) => v === x, not: (v, x) => v !== x, has: (v, x) => v.includes(x) };
   const ruleOf = (f) => Object.keys(RULES).find((k) => f[k] != null);
+  // What a filter goes by: a row's value, or the part `before` or `after` some text. Without that text there's no part.
+  function partOf(row, f) {
+    const v = shown(get(row, f.key)), at = f.before || f.after;
+    if (!at) return v;
+    const i = v.indexOf(at);
+    return i < 0 ? "" : (f.before ? v.slice(0, i) : v.slice(i + at.length)).trim();
+  }
   function passes(row, f, on) {
-    if (!on) return true;
-    const rule = ruleOf(f), v = plain(get(row, f.key));
+    if (!on || f.find) return true;
+    const rule = ruleOf(f), v = plain(partOf(row, f));
     return rule ? RULES[rule](v, plain(f[rule])) : v === plain(on);
   }
 
@@ -243,6 +250,25 @@
   // The controls of each part, kept while the page is open, so a widget that
   // refreshes doesn't lose what's being typed.
   const sifts = new WeakMap();
+  let lists = 0;
+
+  // A field to type in that says each change, and empties with Escape.
+  function finder(label, typed) {
+    const i = el("input", "k-input");
+    i.type = "search";
+    i.placeholder = label;
+    i.autocomplete = "off";
+    i.spellcheck = false;
+    i.setAttribute("aria-label", label);
+    i.oninput = () => typed(i.value);
+    i.onkeydown = (e) => {
+      if (e.key !== "Escape" || !i.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      typed((i.value = ""));
+    };
+    return i;
+  }
 
   // `rows` drawn by `show`, under a search field and filters if `p` has them.
   function sift(p, rows, keys, ctx, node, show) {
@@ -258,9 +284,12 @@
     const count = s.count || (s.count = el("span", "k-meta"));
     count.setAttribute("role", "status");
 
+    const said = (f) => (typeof s.on[f.label] === "string" ? s.on[f.label] : "");
     s.draw = () => {
-      const found = search(rows.filter((r) => filters.every((f) => passes(r, f, s.on[f.label]))), s.typed, keys);
-      const some = s.typed.trim() || filters.some((f) => s.on[f.label]);
+      const passed = rows.filter((r) => filters.every((f) => passes(r, f, s.on[f.label])));
+      const close = filters.filter((f) => f.find).reduce((left, f) => search(left, said(f), (r) => partOf(r, f)), passed);
+      const found = search(close, s.typed, (r) => keys.map((k) => shown(typeof r === "object" ? get(r, k) : r)).join(" "));
+      const some = s.typed.trim() || filters.some((f) => (f.find ? said(f).trim() : s.on[f.label]));
       count.textContent = some && rows.length ? `${found.length} of ${rows.length}` : "";
       body.replaceChildren(found.length || !some || !rows.length ? show(found) : C.empty({ title: "Nothing matches" }));
     };
@@ -271,24 +300,30 @@
     };
 
     if (p.search === true && !s.field) {
-      const i = s.field = el("input", "k-input");
-      i.type = "search";
-      i.placeholder = "Search";
-      i.autocomplete = "off";
-      i.spellcheck = false;
-      i.setAttribute("aria-label", "Search");
-      i.oninput = () => { s.typed = i.value; s.draw(); };
-      i.onkeydown = (e) => {
-        if (e.key !== "Escape" || !i.value) return;
-        e.preventDefault();
-        e.stopPropagation();
-        i.value = s.typed = "";
-        s.draw();
-      };
-      s.bar.append(i);
+      s.bar.append((s.field = finder("Search", (typed) => { s.typed = typed; s.draw(); })));
     }
     if (s.field) s.field.hidden = rows.length < SEARCHED && !s.typed;
+    const valuesOf = (f) => [...new Set(rows.map((r) => partOf(r, f)).filter(Boolean))].slice(0, 50);
     for (const f of filters) {
+      if (f.find) {
+        let i = s.menus.get(f.label);
+        if (!i) {
+          i = finder(shown(f.label), (typed) => choose(f, typed));
+          i.classList.add("k-find");
+          i.value = said(f);
+          // What the rows have is offered too, so a value can still be picked.
+          i.values = el("datalist");
+          i.values.id = `k-values-${++lists}`;
+          i.setAttribute("list", i.values.id);
+          s.menus.set(f.label, i);
+          s.bar.append(i, i.values);
+        }
+        const values = valuesOf(f);
+        if (values.join("\n") !== [...i.values.children].map((o) => o.value).join("\n")) {
+          i.values.replaceChildren(...values.map((v) => { const o = el("option"); o.value = v; return o; }));
+        }
+        continue;
+      }
       if (ruleOf(f)) {
         if (s.menus.has(f.label)) continue;
         const b = el("button", "k-toggle", shown(f.label));
@@ -307,8 +342,8 @@
         s.bar.append(m);
       }
       m.onchange = () => choose(f, m.value);
-      const on = typeof s.on[f.label] === "string" ? s.on[f.label] : "";
-      const values = [...new Set(rows.map((r) => shown(get(r, f.key))).filter(Boolean))].slice(0, 50);
+      const on = said(f);
+      const values = valuesOf(f);
       // What's chosen stays there when no row has it now, so it can be seen and changed.
       if (on && !values.includes(on)) values.push(on);
       const options = ["", ...values];

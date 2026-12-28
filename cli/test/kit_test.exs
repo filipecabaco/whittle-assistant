@@ -92,6 +92,30 @@ defmodule WhittleAssistant.KitTest do
     assert {:error, "view[0] (list).filters should be" <> _} = Kit.check([list.("{{result.filters}}"), @result])
   end
 
+  test "a filter can be typed in, and go by a part of a value" do
+    check = fn filters ->
+      Kit.check([%{"type" => "table", "props" => %{"rows" => "{{result.view.rows}}", "filters" => filters}}, @result])
+    end
+
+    repo = %{"label" => "Repository", "key" => "field.Repository"}
+    owner = %{repo | "label" => "Owner"}
+
+    assert :ok =
+             check.([
+               Map.put(repo, "find", true),
+               Map.put(owner, "before", "/"),
+               %{"label" => "Mine", "key" => "field.Repository", "before" => "/", "is" => "me"},
+               %{"label" => "Second word", "key" => "title", "after" => " ", "find" => true}
+             ])
+
+    assert {:error, "view[0] (table).filters[0].find can only be true" <> _} = check.([Map.put(repo, "find", "web")])
+    assert {:error, "view[0] (table).filters[0] takes one of is" <> _} = check.([Map.merge(repo, %{"find" => true, "is" => "web"})])
+    assert {:error, "view[0] (table).filters[0] takes one of before" <> _} = check.([Map.merge(repo, %{"before" => "/", "after" => "/"})])
+    assert {:error, "view[0] (table).filters[0].before should be" <> _} = check.([Map.put(repo, "before", "")])
+    assert {:error, "view[0] (table).filters has two called \"Repository\"" <> _} = check.([repo, Map.put(repo, "find", true)])
+    assert :ok = check.([repo, repo])
+  end
+
   test "a board asks one of its tree's choices, and nothing else a page sends" do
     test = self()
 

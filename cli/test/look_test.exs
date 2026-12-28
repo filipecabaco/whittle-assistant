@@ -164,6 +164,18 @@ defmodule WhittleAssistant.LookTest do
     assert JSON.encode!(view) =~ ~s("filters":[{"key":"tag","label":"State"}])
     assert length(view) == length(before)
 
+    # One that splits where no row can be, then as each row has it.
+    large(false, [menu.("field.Repo", %{"before" => "/"}), menu.("field.Repo", %{"find" => true})])
+    assert {:ok, _} = Chat.say("@#{name} fuzzy match the repo")
+    assert_received {:asked, _, nil}
+
+    assert_received {:asked,
+                     "That wouldn't work. The filter \"State\" splits field.Repo at \"/\", which leaves nothing in any row: they have web." <>
+                       _, nil}
+
+    {:ok, %{"view" => view}} = Widgets.get(name)
+    assert JSON.encode!(view) =~ ~s("find":true)
+
     large(false, [~s({"change": "gauge", "props": {}}), ~s({"change": "table", "props": {}, "children": []}), "no"])
     assert {:error, _} = Chat.say("@#{name} filter by repo")
     assert_received {:asked, "That tree can't be used. The tree has no \"gauge\" to change." <> _, nil}

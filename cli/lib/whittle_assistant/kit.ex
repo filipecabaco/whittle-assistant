@@ -173,9 +173,20 @@ defmodule WhittleAssistant.Kit do
       example: %{
         "type" => "table",
         "props" => %{
-          "rows" => [%{"name" => "web", "status" => "Up 3 hours"}, %{"name" => "db", "status" => "Exited (1)"}],
-          "columns" => [%{"key" => "name", "label" => "Name"}, %{"key" => "status", "label" => "Status", "badge" => true}],
-          "filters" => [%{"label" => "Only running", "key" => "status", "has" => "Up"}]
+          "rows" => [
+            %{"name" => "web", "image" => "acme/storefront", "status" => "Up 3 hours"},
+            %{"name" => "db", "image" => "library/postgres", "status" => "Exited (1)"}
+          ],
+          "columns" => [
+            %{"key" => "name", "label" => "Name"},
+            %{"key" => "image", "label" => "Image"},
+            %{"key" => "status", "label" => "Status", "badge" => true}
+          ],
+          "filters" => [
+            %{"label" => "Only running", "key" => "status", "has" => "Up"},
+            %{"label" => "Owner", "key" => "image", "before" => "/"},
+            %{"label" => "Image", "key" => "image", "find" => true}
+          ]
         }
       }
     },
@@ -517,7 +528,7 @@ defmodule WhittleAssistant.Kit do
     - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
     - prose: text or markdown. The time now, here or somewhere: clock. Time left until something: countdown. Both keep going by themselves, so never write the time out as text.
     A row with a `url` is opened from its title, in a table, list, kanban or timeline: keep `url` in the row, and give it no column. An address in text is a link too.
-    A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}, and {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. Both are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
+    A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}, and {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. {label, key, "find": true} is a field to type in instead, for that one path, where close spellings count: use it when there are many values, or for fuzzy matching. Any of them can go by a part of the value, with `before` or `after` and the text it's split at: {"label": "Owner", "key": "field.Repository", "before": "/"} is a menu of owners, from owner/name. `search` and `filters` are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
     Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
     """
   end
@@ -542,7 +553,10 @@ defmodule WhittleAssistant.Kit do
   defp used(_), do: []
 
   defp describe({:enum, values}), do: %{"one of" => values}
-  defp describe(:filters), do: "list of {label, key} or {label, key, is, not or has}"
+
+  defp describe(:filters),
+    do: "list of {label, key}, with one of is, not, has or find: true, and before or after to go by a part of the value"
+
   defp describe(:requests), do: "list of {label, request}"
   defp describe(type), do: Atom.to_string(type)
 
@@ -725,7 +739,10 @@ defmodule WhittleAssistant.Kit do
   # What can be asked is read here, so it can't come from an answer.
   defp value(list, :requests, at) when is_list(list) and length(list) in 2..8, do: each(list, at, &asks/2)
   defp value(_, :requests, at), do: {:error, "#{at} should be a list of 2 to 8 {label, request}."}
-  defp value(list, :filters, at) when is_list(list) and length(list) <= 6, do: each(list, at, &filter/2)
+
+  defp value(list, :filters, at) when is_list(list) and length(list) <= 6,
+    do: with(:ok <- each(list, at, &filter/2), do: labels(list, at))
+
   defp value(_, :filters, at), do: {:error, "#{at} should be a list of up to 6 {label, key}."}
   # A binding stands for any type; the page reads it when it draws.
   defp value("{{" <> _ = text, _, at), do: string(text, at)
@@ -751,16 +768,38 @@ defmodule WhittleAssistant.Kit do
   defp asks(_, at), do: {:error, "#{at} should be {label, request}."}
 
   defp filter(%{"label" => label, "key" => key} = filter, at) do
-    with :ok <- only(filter, ~w(label key is not has), at), :ok <- said(label, "#{at}.label"), :ok <- key(key, "#{at}.key") do
-      case Map.take(filter, ~w(is not has)) |> Map.to_list() do
+    with :ok <- only(filter, ~w(label key is not has find before after), at),
+         :ok <- said(label, "#{at}.label"),
+         :ok <- key(key, "#{at}.key"),
+         :ok <- split(Map.take(filter, ~w(before after)) |> Map.to_list(), at) do
+      case Map.take(filter, ~w(is not has find)) |> Map.to_list() do
         [] -> :ok
+        [{"find", true}] -> :ok
+        [{"find", _}] -> {:error, "#{at}.find can only be true: what to find is typed on the page."}
         [{rule, value}] -> said(value, "#{at}.#{rule}")
-        _ -> {:error, "#{at} takes one of is, not and has."}
+        _ -> {:error, "#{at} takes one of is, not, has and find."}
       end
     end
   end
 
   defp filter(_, at), do: {:error, "#{at} should have a label and a key."}
+
+  # The page keeps each control by its label, so one that's typed in can't share its label. Others that do aren't refused:
+  # a widget saved with them would lose its look, as saved ones are checked too.
+  defp labels(filters, at) do
+    typed = for %{"find" => true, "label" => label} <- filters, do: label
+
+    case Enum.filter(typed, fn label -> Enum.count(filters, &(&1["label"] == label)) > 1 end) do
+      [] -> :ok
+      [label | _] -> {:error, "#{at} has two called #{inspect(label)}; give each its own label."}
+    end
+  end
+
+  # The text a value is split at may be a space, which `said` wouldn't take.
+  defp split([], _), do: :ok
+  defp split([{_, text}], _) when is_binary(text) and text != "" and byte_size(text) <= 20, do: :ok
+  defp split([{side, _}], at), do: {:error, "#{at}.#{side} should be the text a value is split at, such as /."}
+  defp split(_, at), do: {:error, "#{at} takes one of before and after."}
 
   # A row's fields are named as its command names them, such as "Head branch".
   defp key("field." <> name = key, at) do

@@ -4,7 +4,7 @@ defmodule WhittleAssistant.ChatsTest do
   import Plug.Conn
   import Plug.Test
 
-  alias WhittleAssistant.{Files, History, Large, Server}
+  alias WhittleAssistant.{Chat, Files, History, Large, Server, Widgets}
 
   # One dot, a real PNG.
   @png Base.decode64!("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -457,15 +457,40 @@ defmodule WhittleAssistant.ChatsTest do
       assert [_, _] = opts[:files]
     end
 
-    test "with nothing said it's asked what they are, and a widget can't be changed from one", %{key: key} do
+    test "with @name, they go to the large model with the change to that widget", %{key: key} do
+      %{"id" => dot} = json(upload("dot.png", @png, key))
+      %{"id" => chat} = json(api(:post, "/api/chats", key, %{text: "the error"}))
+      say = fn text, files -> json(api(:post, "/api/chat", key, %{text: text, chat: chat, files: files})) end
+      tree = [%{"type" => "heading", "props" => %{"text" => "PRs"}}]
+      data = Base.encode64(@png)
+
+      drawn = %{"request" => "my PRs", "model" => "large", "text" => "", "tree" => tree}
+      {:ok, %{"widget" => %{"name" => answer}}} = Chat.keep(drawn, nil)
+      {:ok, %{"name" => looks}} = Widgets.make("my pull requests", model: "large", as: "ask", name: "looks")
+
+      # One that shows an answer is asked again, and another has its look written again.
+      for name <- [answer, looks] do
+        say.("@#{name} we got this error", [dot])
+        assert_receive {:large, prompt, opts}
+        assert prompt =~ "we got this error" and prompt =~ "they attached dot.png"
+        # Asked by name, so Whittle doesn't only read the words in it.
+        assert opts[:named] == "/large "
+        assert [%{"type" => "image", "data" => ^data}] = opts[:files]
+      end
+
+      # Without one, nothing's said of files.
+      say.("@#{looks} we got this error again", [])
+      assert_receive {:large, prompt, opts}
+      refute prompt =~ "attached" or opts[:named]
+      assert opts[:files] == []
+    end
+
+    test "with nothing said it's asked what they are", %{key: key} do
       %{"id" => dot} = json(upload("dot.png", @png, key))
       %{"id" => chat} = json(api(:post, "/api/chats", key, %{text: "dot.png"}))
       assert api(:post, "/api/chat", key, %{text: "", chat: chat, files: [dot]}).status == 200
       assert_receive {:large, _, opts}
       assert opts[:words] =~ "What's in this picture?"
-
-      assert %{"why" => "A widget can't be changed from a file" <> _} =
-               json(api(:post, "/api/chat", key, %{text: "@clock like this", chat: chat, files: [dot]}))
 
       assert api(:post, "/api/chat", key, %{text: "hi", chat: chat, files: ["AAAAAAAAAAAAAAAA"]}).status == 422
       assert api(:post, "/api/chat", key, %{text: "hi", chat: chat, files: List.duplicate(dot, 7)}).status == 422

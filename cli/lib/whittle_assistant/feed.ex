@@ -30,10 +30,10 @@ defmodule WhittleAssistant.Feed do
 
     ask =
       [words: "Keep this up to date with one command: #{app["request"]}", whole: true, again: 4, saw: note, follow: follow] ++
-        if(app["folder"], do: [folder: app["folder"]], else: []) ++ Keyword.take(opts, [:approve, :ran, :opened])
+        if(app["folder"], do: [folder: app["folder"]], else: []) ++ Keyword.take(opts, [:approve, :ran, :opened, :files, :named])
 
     try do
-      with {:ok, said} <- Large.ask(prompt(app, wanted), ask) do
+      with {:ok, said} <- Large.ask(prompt(app, wanted) <> (opts[:with] || ""), ask) do
         case :ets.lookup(saw, :made) do
           [{:made, made}] -> keep(app, seconds, made)
           [] -> {:error, refused(saw, said)}

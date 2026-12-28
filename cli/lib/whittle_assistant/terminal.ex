@@ -27,10 +27,44 @@ defmodule WhittleAssistant.Terminal do
   defp exec(program, args, folder) do
     case if(Path.type(program) == :absolute, do: program, else: System.find_executable(program)) do
       nil -> {"#{program} isn't installed.", 127}
-      path -> System.cmd(path, args, cd: folder, stderr_to_stdout: true, env: [{"PATH", path_var()}, {"PWD", folder}])
+      path -> run_in(path, args, folder)
     end
   rescue
     e -> {Exception.message(e), 126}
+  end
+
+  # A port of its own, not `System.cmd/3`: when this process is stopped, what it was running has to end with it.
+  defp run_in(path, args, folder) do
+    env = for {name, value} <- [{"PATH", path_var()}, {"PWD", folder}], do: {String.to_charlist(name), String.to_charlist(value)}
+    port = Port.open({:spawn_executable, path}, [:binary, :exit_status, :stderr_to_stdout, :hide, args: args, cd: folder, env: env])
+    me = self()
+    # What's ended already has no number.
+    watcher = with {:os_pid, pid} <- Port.info(port, :os_pid), do: spawn(fn -> watch(me, pid) end)
+    said = read(port, [])
+    if is_pid(watcher), do: send(watcher, :ended)
+    said
+  end
+
+  defp read(port, said) do
+    receive do
+      {^port, {:data, data}} -> read(port, [said, data])
+      {^port, {:exit_status, code}} -> {IO.iodata_to_binary(said), code}
+    end
+  end
+
+  defp watch(owner, pid) do
+    ref = Process.monitor(owner)
+
+    receive do
+      :ended -> :ok
+      {:DOWN, ^ref, _, _, _} -> System.cmd("/bin/kill", ["-TERM" | Enum.map(tree(pid), &to_string/1)], stderr_to_stdout: true)
+    end
+  end
+
+  # It and all it started, found before any of them ends.
+  defp tree(pid) do
+    {said, _} = System.cmd("/usr/bin/pgrep", ["-P", to_string(pid)], stderr_to_stdout: true)
+    [pid | said |> String.split() |> Enum.flat_map(&tree(String.to_integer(&1)))]
   end
 
   @doc "PATH for what's run. An app opened from the Finder has only the system's, so where tools usually are is added."

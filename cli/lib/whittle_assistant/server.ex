@@ -18,7 +18,26 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Large, Lent, Links, Look, Manage, Page, Panel, Projects, Widgets}
+  alias WhittleAssistant.{
+    Allow,
+    Asks,
+    Chat,
+    Files,
+    History,
+    Jobs,
+    Kit,
+    Large,
+    Lent,
+    Links,
+    Look,
+    Manage,
+    Page,
+    Panel,
+    Projects,
+    Queue,
+    Stop,
+    Widgets
+  }
 
   @port 4749
   @header "x-assistant-key"
@@ -298,7 +317,7 @@ defmodule WhittleAssistant.Server do
         p["chat"] && History.get(p["chat"]) == nil -> {:error, "That chat is gone."}
         length(List.wrap(p["files"])) > length(files) -> {:error, "A file you attached is no longer kept. Attach it again."}
         length(files) > 6 -> {:error, "Attach up to 6 files at a time."}
-        p["chat"] -> History.working(p["chat"], fn -> chat(p, text, files) end)
+        p["chat"] -> p["chat"] |> History.working(fn -> chat(p, text, files) end) |> then(&and_next(p["chat"], &1))
         true -> chat(p, text, files)
       end
     end)
@@ -313,10 +332,89 @@ defmodule WhittleAssistant.Server do
     end)
   end
 
+  # What was typed while a chat was being answered: {"text", "files", "panel"}. It goes once that's done. With
+  # {"now": true} the answer is stopped, and all that's waiting goes.
+  post "/api/chats/:id/queue" do
+    keyed(conn, fn ->
+      p = conn.body_params
+      text = p["text"] |> to_string() |> String.trim()
+      files = Files.get(p["files"])
+
+      with :ok <- if(History.get(id), do: :ok, else: {:error, "That chat is gone."}),
+           :ok <-
+             if(length(List.wrap(p["files"])) > length(files),
+               do: {:error, "A file you attached is no longer kept. Attach it again."},
+               else: :ok
+             ),
+           :ok <- if(length(files) > 6, do: {:error, "Attach up to 6 files at a time."}, else: :ok),
+           :ok <- if(byte_size(text) > Chat.most(), do: {:error, "That's too long. Keep it under #{Chat.most()} characters."}, else: :ok),
+           :ok <- if(text == "" and files == [], do: :ok, else: Queue.add(id, text, files, p["panel"])) do
+        if p["now"] == true, do: History.stop(id, "send")
+        go(id)
+        {:ok, %{"chats" => History.list()}}
+      end
+    end)
+  end
+
+  delete "/api/chats/:id/queue/:item" do
+    keyed(conn, fn -> with :ok <- Queue.drop(id, item), do: {:ok, %{"chats" => History.list()}} end)
+  end
+
+  # Stops the answer. What's waiting stays, and goes with the next message.
+  post "/api/chats/:id/stop" do
+    keyed(conn, fn -> History.stop(id, "keep") end)
+  end
+
+  # What's waiting goes once an answer is done, but not after one that was stopped to be left at that, one that
+  # failed, or one that asks for a yes or no.
+  defp and_next(id, said) do
+    if goes_on?(said), do: go(id)
+    said
+  end
+
+  defp goes_on?({:ok, %{"stopped" => how}}), do: how == "send"
+  defp goes_on?({:ok, %{"kind" => "confirm"}}), do: false
+  defp goes_on?({:ok, _}), do: true
+  defp goes_on?(_), do: false
+
+  # Starts on what's waiting in a chat that isn't being answered, and comes back once it's been asked, so the page can draw it.
+  defp go(id) do
+    if Queue.waiting?(id) and not History.working?(id) do
+      me = self()
+      ref = make_ref()
+      {_, watched} = spawn_monitor(fn -> drain(id, fn -> send(me, ref) end) end)
+
+      receive do
+        ^ref -> :ok
+        {:DOWN, ^watched, _, _, _} -> :ok
+      after
+        5_000 -> :ok
+      end
+
+      Process.demonitor(watched, [:flush])
+    end
+
+    :ok
+  end
+
+  defp drain(id, begun) do
+    said =
+      History.working(id, fn ->
+        case Queue.take(id, Chat.most()) do
+          nil -> :empty
+          p -> chat(Map.merge(p, %{"chat" => id, "history" => History.said(id), "draws" => true}), p["text"], p["files"], begun)
+        end
+      end)
+
+    # Something may have been added after it looked, while it still seemed to be working.
+    if goes_on?(said) or (said == :empty and Queue.waiting?(id)), do: drain(id, fn -> :ok end)
+  end
+
   # Asks, and keeps both what was asked, at once, and what was answered.
-  defp chat(p, text, files) do
+  defp chat(p, text, files, begun \\ fn -> :ok end) do
     recent = if p["chat"], do: Files.get(Enum.map(History.recent_files(p["chat"]), & &1["id"])), else: []
     id = if String.trim(text) == "" and files == [], do: p["chat"], else: History.ask(p["chat"], text, files)
+    begun.()
 
     approve = fn ask ->
       choice = ask |> Map.put("chat", id) |> Asks.wait()
@@ -329,7 +427,7 @@ defmodule WhittleAssistant.Server do
     pictured = fn title, bytes -> if id, do: History.picture(id, title, bytes) end
     project = p["chat"] && History.get(p["chat"])["project"]
 
-    said =
+    say = fn ->
       Chat.say(text, p["history"], p["panel"],
         approve: approve,
         ran: ran,
@@ -341,6 +439,12 @@ defmodule WhittleAssistant.Server do
         project: project,
         lend: if(Projects.get(project), do: Lent.server(key(), hd(ports()), id, project))
       )
+    end
+
+    said =
+      with {:stopped, how} <- Stop.run(say) do
+        {:ok, %{"kind" => "answer", "text" => "Stopped.", "stopped" => how}}
+      end
 
     ran? = id != nil and History.ran?(id)
 

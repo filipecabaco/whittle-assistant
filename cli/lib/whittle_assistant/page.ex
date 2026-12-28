@@ -118,6 +118,7 @@ defmodule WhittleAssistant.Page do
             <p><b>Drop to attach</b><span>Pictures, PDFs and text files</span></p>
           </div>
           <form id="say" class="a-say">
+            <section id="queue" class="a-queue" aria-label="Waiting to be sent" hidden></section>
             <div class="a-attached" id="attached" hidden>
               <ul id="files" class="a-files" aria-label="Attached"></ul>
               <p id="refused" class="a-refused" role="alert" hidden></p>
@@ -130,7 +131,8 @@ defmodule WhittleAssistant.Page do
               <div id="slash" class="k-menu a-slash" role="listbox" aria-label="Commands and skills" hidden></div>
               <button class="k-button" type="submit">Send</button>
             </div>
-            <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a line, <kbd class="k-kbd">/</kbd> lists commands, <kbd class="k-kbd">@name</kbd> changes a widget. Drop files here.</p>
+            <p class="k-meta a-hint" id="hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a line, <kbd class="k-kbd">/</kbd> lists commands, <kbd class="k-kbd">@name</kbd> changes a widget. Drop files here.</p>
+            <p class="k-meta a-hint" id="hint-now" hidden><kbd class="k-kbd">Return</kbd> sends once this is answered, <kbd class="k-kbd">Ctrl</kbd> <kbd class="k-kbd">Return</kbd> sends now, <kbd class="k-kbd">Esc</kbd> stops the answer.</p>
           </form>
         </section>
       </main>

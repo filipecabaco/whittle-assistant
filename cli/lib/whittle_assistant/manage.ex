@@ -11,7 +11,12 @@ defmodule WhittleAssistant.Manage do
 
   alias WhittleAssistant.{History, Whittle}
 
+  @server ~r/\A[a-z0-9][a-z0-9-]{0,31}\z/
+
   @update "This needs a newer Whittle. Update it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"
+
+  # Signing in to a server waits for the person, in their browser.
+  @longest 300_000
 
   # What each section of the page reads.
   @reads %{
@@ -26,7 +31,8 @@ defmodule WhittleAssistant.Manage do
     "settings" => [settings: ["settings", "--rows", "--json"]],
     "missed" => [retro: ["retro", "--json"], rules: ["rules", "--json"]],
     "memory" => [memory: ["memory", "--json"]],
-    "tokens" => [tokens: ["secret", "--json"]]
+    "tokens" => [tokens: ["secret", "--json"]],
+    "servers" => [servers: ["servers", "--json"], claude: ["servers", "import", "--json"]]
   }
 
   @doc """
@@ -115,7 +121,7 @@ defmodule WhittleAssistant.Manage do
   @doc "Runs an action the person agreed to (`\"yes\": true`): `{:ok, %{\"said\" => text}}`."
   def act(%{"yes" => true} = params) do
     with {:ok, %{args: args}} <- planned(params["do"], params),
-         {:ok, out} <- Whittle.text(args) do
+         {:ok, out} <- Whittle.text(args, longest: @longest) do
       {:ok, %{"said" => String.trim(out)}}
     else
       {:ok, %{terminal: true, command: command}} -> {:error, "That one is done in a terminal: #{command}"}
@@ -127,7 +133,7 @@ defmodule WhittleAssistant.Manage do
 
   @doc """
   Saves a token the person typed on the page, or changes what one's for, once
-  they've pressed Save: `%{"name", "value", "programs", "sites", "header"}`, with
+  they've pressed Save: `%{"name", "value", "programs", "sites", "servers", "header"}`, with
   no value to keep the one there is. The value goes to Whittle on its input and
   is kept nowhere here.
   """
@@ -140,9 +146,11 @@ defmodule WhittleAssistant.Manage do
              {:error, "Name it in capitals, such as GITHUB_TOKEN: programs look for it under that name."},
          {:ok, programs} <- parts(params["programs"], ~r/\A[a-z0-9][a-z0-9._+-]{0,63}\z/, "program", "gh"),
          {:ok, sites} <- parts(params["sites"], ~r<\A[a-z0-9][a-z0-9.-]{0,252}\z>, "site", "api.github.com"),
-         true <- (programs != [] or sites != []) || {:error, "Say which programs or sites it's for."},
+         {:ok, servers} <- parts(params["servers"], @server, "server", "docs"),
+         true <- (programs != [] or sites != [] or servers != []) || {:error, "Say which programs, sites or MCP servers it's for."},
          true <- (header == "" or header =~ ~r/\A[A-Za-z][A-Za-z0-9-]{0,60}\z/) || {:error, "A header's name is such as X-Api-Key."},
-         for_what = Enum.flat_map(programs, &["--program", &1]) ++ Enum.flat_map(sites, &["--site", &1]),
+         for_what =
+           Enum.flat_map(programs, &["--program", &1]) ++ Enum.flat_map(sites, &["--site", &1]) ++ Enum.flat_map(servers, &["--server", &1]),
          {:ok, out} <- save(name, value, for_what, header) do
       {:ok, %{"said" => String.trim(out)}}
     else
@@ -331,7 +339,113 @@ defmodule WhittleAssistant.Manage do
       else: {:error, "That isn't a token's name."}
   end
 
+  # ---- MCP servers. Whittle's own words say what one runs, and only that is added. ----
+
+  defp planned("add_server", %{"agree" => agree} = p) when is_binary(agree) do
+    with {:ok, name, given} <- server(p), true <- agree?(agree) do
+      step("Add #{name}?", "Adds what you just read.", ["servers", "add", name, "--agree", agree, "--" | given])
+    end
+  end
+
+  defp planned("add_server", p) do
+    with {:ok, name, given} <- server(p),
+         {:ok, shown} <- json(["servers", "add", name, "--json", "--" | given]),
+         do: read_first(name, shown, ["servers", "add", name, "--" | given])
+  end
+
+  defp planned("import_server", %{"name" => name, "agree" => agree}) when is_binary(agree),
+    do:
+      with(
+        :ok <- server_name(name),
+        true <- agree?(agree),
+        do: step("Add #{name}?", "Adds what you just read.", ["servers", "import", name, "--agree", agree])
+      )
+
+  defp planned("import_server", %{"name" => name}) do
+    with :ok <- server_name(name), {:ok, all} <- json(["servers", "import", "--json"]) do
+      case Enum.find(all, &(&1["name"] == name)) do
+        %{"agree" => _} = shown -> read_first(name, shown, ["servers", "import", name])
+        %{"why" => why} -> {:error, why}
+        nil -> {:error, "Claude Code has no server called #{name} that isn't here already."}
+      end
+    end
+  end
+
+  defp planned("login_server", %{"name" => name}),
+    do:
+      with(
+        :ok <- server_name(name),
+        do:
+          step(
+            "Sign in to #{name}?",
+            "Your browser opens to sign in. Whittle asks only to read, where it can tell, and what it's given is kept in your Keychain.",
+            ["servers", "login", name]
+          )
+      )
+
+  defp planned("logout_server", %{"name" => name}),
+    do:
+      with(
+        :ok <- server_name(name),
+        do: step("Sign out of #{name}?", "New chats can't use it until you sign in again.", ["servers", "logout", name])
+      )
+
+  defp planned("test_server", %{"name" => name}),
+    do:
+      with(
+        :ok <- server_name(name),
+        do: step("Connect to #{name}?", "Whittle connects to it once and lists its tools.", ["servers", "test", name])
+      )
+
+  defp planned("remove_server", %{"name" => name}),
+    do:
+      with(
+        :ok <- server_name(name),
+        do:
+          step("Remove #{name}?", "New chats don't have its tools. If you signed in to it, you're signed out.", ["servers", "remove", name],
+            danger: true
+          )
+      )
+
   defp planned(_, _), do: {:error, "That isn't something the page can do."}
+
+  defp read_first(name, shown, args) do
+    needs =
+      case shown["needs"] do
+        [_ | _] = needs ->
+          "\n\nClaude Code also gives it #{Enum.join(needs, ", ")}, which isn't copied, as it may be a key. Save it in Tokens, for this server."
+
+        _ ->
+          ""
+      end
+
+    step("Add #{name}?", "#{shown["about"]}\n\n#{shown["shown"]}\n\nOnly add servers from people you trust.#{needs}", args,
+      agree: shown["agree"]
+    )
+  end
+
+  # Its name, and its address or the program and its arguments, as typed.
+  defp server(%{"name" => name, "what" => what}) when is_binary(what) do
+    with :ok <- server_name(name) do
+      case OptionParser.split(what) do
+        [_ | _] = given -> {:ok, name, given}
+        [] -> {:error, "Give its address, or the command that runs it."}
+      end
+    end
+  rescue
+    _ -> {:error, "A quote in that isn't closed."}
+  end
+
+  defp server(_), do: {:error, "Give its name, and its address or the command that runs it."}
+
+  defp server_name(name),
+    do:
+      if(is_binary(name) and name =~ @server,
+        do: :ok,
+        else: {:error, "A server's name is lowercase letters, numbers and dashes, such as docs."}
+      )
+
+  defp agree?(agree), do: agree =~ ~r/\A[0-9a-f]{16,128}\z/ || {:error, "Look at it again before adding it."}
 
   defp named(name, then) do
     if is_binary(name) and name =~ ~r/\A[A-Za-z0-9][\w.-]{0,39}\z/, do: then.(name), else: {:error, "That isn't a model's name."}

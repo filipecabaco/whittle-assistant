@@ -49,6 +49,25 @@ defmodule WhittleAssistant.ManageTest do
     do: {~s({"name":"emoji","about":"Emoji.","question":"Add emoji?","lab":false,"agree":"#{@agree}"}), 0}
 
   defp reply(["add", "shop", "--json"]), do: {~s({"name":"shop","about":"Shop.","question":"Add shop?","lab":true,"agree":"#{@agree}"}), 0}
+
+  defp reply(["servers", "add", "docs", "--json", "--" | given]),
+    do: {JSON.encode!(%{name: "docs", shown: Enum.join(given, " "), about: "Whittle will run this, as you:", agree: @agree}), 0}
+
+  defp reply(["servers", "import", "--json"]),
+    do:
+      {JSON.encode!([
+         %{
+           name: "web",
+           shown: "https://example.com/mcp",
+           about: "Whittle will connect to:",
+           agree: @agree,
+           needs: ["Authorization"],
+           why: nil
+         },
+         %{name: "old", needs: [], why: "It's of a kind Whittle doesn't speak to."}
+       ]), 0}
+
+  defp reply(["servers", "--json"]), do: {"[]", 0}
   defp reply(_), do: {"Done.\n", 0}
 
   defp calls(acc \\ []) do
@@ -111,7 +130,8 @@ defmodule WhittleAssistant.ManageTest do
 
     test "with no token typed, only what it's for changes" do
       assert {:ok, _} = Manage.token(%{"name" => "GITHUB_TOKEN", "value" => "", "programs" => "gh", "sites" => ""})
-      assert calls() == [~w(secret allow GITHUB_TOKEN --only --yes --program gh)]
+      assert {:ok, _} = Manage.token(%{"name" => "DOCS_TOKEN", "value" => "", "servers" => "docs"})
+      assert calls() == [~w(secret allow GITHUB_TOKEN --only --yes --program gh), ~w(secret allow DOCS_TOKEN --only --yes --server docs)]
       refute_received {:given, _, _}
     end
 
@@ -139,6 +159,37 @@ defmodule WhittleAssistant.ManageTest do
 
       assert calls() == []
     end
+  end
+
+  test "an MCP server is added only as it was shown" do
+    assert {:ok, %{"servers" => [], "claude" => [%{"name" => "web"}, _]}} = Manage.read("servers")
+    calls()
+
+    add = %{"do" => "add_server", "name" => "docs", "what" => "npx -y 'some server' --yes"}
+    assert {:ok, %{"agree" => @agree, "says" => says}} = Manage.plan(add)
+    assert says =~ "npx -y some server --yes" and says =~ "people you trust"
+    assert {:ok, _} = Manage.act(Map.merge(add, %{"agree" => @agree, "yes" => true}))
+    # What's typed comes after --, so none of it is an option.
+    assert [_, ["servers", "add", "docs", "--agree", @agree, "--", "npx", "-y", "some server", "--yes"]] = calls()
+
+    assert {:ok, %{"agree" => @agree, "says" => says}} = Manage.plan(%{"do" => "import_server", "name" => "web"})
+    assert says =~ "Authorization, which isn't copied"
+    assert {:error, "It's of a kind" <> _} = Manage.plan(%{"do" => "import_server", "name" => "old"})
+    calls()
+
+    for bad <- [
+          %{"do" => "add_server", "name" => "--json", "what" => "x"},
+          %{"do" => "add_server", "name" => "docs", "what" => ""},
+          %{"do" => "add_server", "name" => "docs", "what" => "npx 'open"},
+          %{"do" => "add_server", "name" => "docs", "what" => "x", "agree" => "--yes"},
+          %{"do" => "import_server", "name" => "web", "agree" => "--yes"},
+          %{"do" => "login_server", "name" => "--all"},
+          %{"do" => "remove_server", "name" => nil}
+        ],
+        do: assert({:error, _} = Manage.act(Map.put(bad, "yes", true)), inspect(bad))
+
+    assert calls() == []
+    assert {:ok, %{"command" => "whittle servers login web"}} = Manage.plan(%{"do" => "login_server", "name" => "web"})
   end
 
   test "a section reads Whittle's commands, and an older Whittle is said for the parts it lacks" do

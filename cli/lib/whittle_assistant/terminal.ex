@@ -33,8 +33,8 @@ defmodule WhittleAssistant.Terminal do
     e -> {Exception.message(e), 126}
   end
 
-  # An app opened from the Finder has only the system's PATH; add where tools usually are.
-  defp path_var do
+  @doc "PATH for what's run. An app opened from the Finder has only the system's, so where tools usually are is added."
+  def path_var do
     home = System.user_home!()
     have = String.split(System.get_env("PATH", "/usr/bin:/bin"), ":")
     more = ["#{home}/.local/share/mise/shims", "#{home}/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]

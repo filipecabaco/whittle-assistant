@@ -101,11 +101,11 @@ The assistant asks it only when a message says panel, dashboard or widget, or na
 
 ## Looking after Whittle
 
-**Settings**, the small icon at the bottom of the sidebar (⌘, in the Mac app, or http://127.0.0.1:4749/settings), has a tab for each part of Whittle. They show what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. General has the theme and every Whittle setting, Commands has auto mode and the commands that are always allowed, and Tokens has the [tokens](#tokens) commands may use.
+**Settings**, the small icon at the bottom of the sidebar (⌘, in the Mac app, or http://127.0.0.1:4749/settings), has a tab for each part of Whittle. They show what Whittle has and how it's doing: its checks and what to run next, the models loaded now, the latest requests and how each was routed, your models, the large ones, what it missed, its learned rules and what agents remember. Overview also lists the latest sessions: open one to see its model calls, tools and agents against time, and what might be improved. Under an answer from the large model, and in a chat's menu, **Where the time went** opens the same for that answer or chat. General has the theme and every Whittle setting, Commands has auto mode and the commands that are always allowed, Tokens has the [tokens](#tokens) commands may use, and MCP servers has [what gives the large model more tools](#mcp-servers).
 
 From there you can change the settings the TUI changes, add and remove shared models, choose the default large model and its effort, unload the models, and forget missed requests, rules and memories. Each change shows what it will do and the command first, and runs only when you say yes. The server has a fixed list of these actions and checks their arguments; the chat and the models can't run them. Downloads and teaching aren't run from the page: it shows the command. A model with a lab is only added in a terminal.
 
-It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory`, `add` and `secret`). With an older one, each part says to update. The iPhone app doesn't show these pages.
+It needs a Whittle with the `--json` commands for this (`check`, `large`, `settings --rows`, `rules`, `search`, `memory`, `add`, `secret` and `servers import`). With an older one, each part says to update. The iPhone app doesn't show these pages.
 
 ### Tokens
 
@@ -114,6 +114,14 @@ When a command or a site's API needs a token of yours, save it in Settings, Toke
 For the programs and sites you named, auto mode doesn't ask. For anything else the chat asks each time, and says what the token isn't for. Having allowed a command in Commands doesn't allow it a token. **Change…** changes what one is for, or replaces it, and **Remove** takes it out of the Keychain.
 
 The page passes what you typed straight to `whittle secret add NAME --stdin`, never in an argument, and the assistant keeps nothing of it. A widget that refreshes itself, and a scheduled job, can't use a token.
+
+### MCP servers
+
+An MCP server gives the large model tools of its own, such as an issue tracker's or a browser's. Settings, MCP servers lists yours, and those you have in Claude Code for all your projects, to add with one press each. Or add one by its address or the command that runs it. What it would run or connect to is shown first. A server that's a program runs on your Mac, as you.
+
+**Sign in…** opens your browser for a web server that wants that, and **Test** connects and lists its tools. For one that takes a token, save it in Tokens and name the server there. New chats have what you've added, and so has every app that uses Whittle, as it's Whittle's own list (`whittle servers`). Widgets that refresh themselves and scheduled jobs don't.
+
+With the orchestrator on, Whittle works out which server a question is for, so "what's assigned to me?" goes to your issue tracker.
 
 ## Widgets
 

@@ -95,7 +95,7 @@ function launch(args) {
 }
 
 const assistant = {
-  // One message in the chat. `history` is [{role: "you" | "whittle", text}]; the command can't take it.
+  // One message in the chat. `history` is [{role: "you" | "whittle", text, model}]; the command can't take it.
   chat: (text, history = [], { signal } = {}) =>
     either(
       () => api("POST", "/api/chat", { text, history }, { signal }),

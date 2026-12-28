@@ -352,7 +352,9 @@ defmodule WhittleAssistant.History do
           true -> ""
         end
 
-      %{"role" => turn["who"], "text" => to_string(text)}
+      # Which model answered says who the next message is likely for.
+      said = %{"role" => turn["who"], "text" => to_string(text)}
+      if is_map(reply) and is_binary(reply["model"]), do: Map.put(said, "model", reply["model"]), else: said
     end
   end
 

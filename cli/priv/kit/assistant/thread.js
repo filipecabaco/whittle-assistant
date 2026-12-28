@@ -79,7 +79,7 @@
   }
 
   // What the large model is told was said, from a turn.
-  const told = ({ who, reply, files: attached }) => ({ role: who, text: who === "you" ? [reply, attached?.length && `[Attached: ${attached.map((f) => f.name).join(", ")}]`].filter(Boolean).join("\n") : reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
+  const told = ({ who, reply, files: attached }) => ({ role: who, model: who === "you" ? undefined : reply.model, text: who === "you" ? [reply, attached?.length && `[Attached: ${attached.map((f) => f.name).join(", ")}]`].filter(Boolean).join("\n") : reply.text || (reply.result && (reply.result.answer || reply.result.output)) || "" });
 
   const history_url = (before) =>
     `/api/chat?limit=${LAST_TURNS}${before ? `&before=${before}` : ""}${thread ? `&widget=${encodeURIComponent(thread)}` : `&chat=${encodeURIComponent(chat)}`}`;

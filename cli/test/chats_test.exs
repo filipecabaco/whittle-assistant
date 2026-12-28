@@ -4,7 +4,7 @@ defmodule WhittleAssistant.ChatsTest do
   import Plug.Conn
   import Plug.Test
 
-  alias WhittleAssistant.{Files, History, Large, Server}
+  alias WhittleAssistant.{Chat, Files, History, Large, Server, Widgets}
 
   # One dot, a real PNG.
   @png Base.decode64!("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -52,6 +52,14 @@ defmodule WhittleAssistant.ChatsTest do
   end
 
   defp json(conn), do: JSON.decode!(conn.resp_body)
+
+  # Whittle, which picks as it's told, and answers as whichever model was picked.
+  defp ran(args, picked) do
+    if "--why" in args,
+      do: {JSON.encode!(picked), 0},
+      else: {JSON.encode!(%{status: "done", model: picked.model, answer: "Small."}), 0}
+  end
+
   defp said(turns), do: Enum.map(turns, & &1["reply"])
 
   describe "the chats" do
@@ -355,6 +363,35 @@ defmodule WhittleAssistant.ChatsTest do
       assert %{status: 403} = api(:post, "/api/markdown", nil, %{"text" => table})
     end
 
+    test "what's said after the large model answered stays with it, unless it's plainly for a small one", %{key: key} do
+      picks = fn picked -> Application.put_env(:whittle_assistant, :exec, fn args, _ -> ran(args, picked) end) end
+      %{"id" => id} = History.create("the keyboard")
+      say = fn text -> json(api(:post, "/api/chat", key, %{"text" => text, "chat" => id, "history" => History.said(id)})) end
+
+      # The first message, and one after a small model answered, goes by the guess.
+      picks.(%{model: "mac", plain: false})
+      assert %{"model" => "mac"} = say.("how loud is it now")
+      assert %{"model" => "mac"} = say.("and the battery")
+
+      picks.(%{model: nil})
+      assert %{"model" => "large"} = say.("the new keyboard isn't on my phone")
+      assert_received {:large, _, _}
+
+      picks.(%{model: "mac", plain: false})
+      assert %{"model" => "large"} = say.("still seeing the default keyboard")
+      assert_received {:large, prompt, _}
+      assert prompt =~ "the new keyboard isn't on my phone"
+
+      picks.(%{model: "timezone", plain: true})
+      assert %{"model" => "timezone"} = say.("what time is it in tokyo")
+
+      # A Whittle that doesn't say is taken at its word.
+      picks.(%{model: nil})
+      assert %{"model" => "large"} = say.("back to the keyboard")
+      picks.(%{model: "mac"})
+      assert %{"model" => "mac"} = say.("still seeing the default keyboard")
+    end
+
     test "a title from a chat is text on the page, never HTML", %{key: key} do
       api(:post, "/api/chats", key, %{text: "<img src=x onerror=alert(1)></script><b>"})
       page = api(:get, "/kit", nil).resp_body <> api(:get, "/", nil).resp_body
@@ -420,15 +457,40 @@ defmodule WhittleAssistant.ChatsTest do
       assert [_, _] = opts[:files]
     end
 
-    test "with nothing said it's asked what they are, and a widget can't be changed from one", %{key: key} do
+    test "with @name, they go to the large model with the change to that widget", %{key: key} do
+      %{"id" => dot} = json(upload("dot.png", @png, key))
+      %{"id" => chat} = json(api(:post, "/api/chats", key, %{text: "the error"}))
+      say = fn text, files -> json(api(:post, "/api/chat", key, %{text: text, chat: chat, files: files})) end
+      tree = [%{"type" => "heading", "props" => %{"text" => "PRs"}}]
+      data = Base.encode64(@png)
+
+      drawn = %{"request" => "my PRs", "model" => "large", "text" => "", "tree" => tree}
+      {:ok, %{"widget" => %{"name" => answer}}} = Chat.keep(drawn, nil)
+      {:ok, %{"name" => looks}} = Widgets.make("my pull requests", model: "large", as: "ask", name: "looks")
+
+      # One that shows an answer is asked again, and another has its look written again.
+      for name <- [answer, looks] do
+        say.("@#{name} we got this error", [dot])
+        assert_receive {:large, prompt, opts}
+        assert prompt =~ "we got this error" and prompt =~ "they attached dot.png"
+        # Asked by name, so Whittle doesn't only read the words in it.
+        assert opts[:named] == "/large "
+        assert [%{"type" => "image", "data" => ^data}] = opts[:files]
+      end
+
+      # Without one, nothing's said of files.
+      say.("@#{looks} we got this error again", [])
+      assert_receive {:large, prompt, opts}
+      refute prompt =~ "attached" or opts[:named]
+      assert opts[:files] == []
+    end
+
+    test "with nothing said it's asked what they are", %{key: key} do
       %{"id" => dot} = json(upload("dot.png", @png, key))
       %{"id" => chat} = json(api(:post, "/api/chats", key, %{text: "dot.png"}))
       assert api(:post, "/api/chat", key, %{text: "", chat: chat, files: [dot]}).status == 200
       assert_receive {:large, _, opts}
       assert opts[:words] =~ "What's in this picture?"
-
-      assert %{"why" => "A widget can't be changed from a file" <> _} =
-               json(api(:post, "/api/chat", key, %{text: "@clock like this", chat: chat, files: [dot]}))
 
       assert api(:post, "/api/chat", key, %{text: "hi", chat: chat, files: ["AAAAAAAAAAAAAAAA"]}).status == 422
       assert api(:post, "/api/chat", key, %{text: "hi", chat: chat, files: List.duplicate(dot, 7)}).status == 422

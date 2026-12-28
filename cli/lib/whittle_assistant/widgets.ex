@@ -243,7 +243,7 @@ defmodule WhittleAssistant.Widgets do
     camera = if opts[:change], do: Look.camera(app, opts)
     photo = camera && fn tree -> camera.(app["view"], answer("", tree)) end
     picture = if photo && app["answer"]["tree"] not in [nil, []], do: photo.(app["answer"]["tree"])
-    about = also <> shows(app["answer"]) <> Look.before(picture) <> "\n\n" <> note
+    about = also <> shows(app["answer"]) <> Look.before(picture) <> (opts[:with] || "") <> "\n\n" <> note
     prompt = WhittleAssistant.Chat.large_prompt(opts[:history] || [], [], project: app["project"], save: false) <> about
     follow = Look.follow(Drawn.follow(widget: true), photo, &tree/1)
 

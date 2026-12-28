@@ -269,6 +269,27 @@ html { scrollbar-color: var(--border) transparent; caret-color: var(--primary); 
 .a-doing.a-asks { width: 9px; height: 9px; background: #F08C00; }
 .a-chip .a-doing { margin: 0 0 0 7px; }
 .a-chats .a-nav.a-add { padding-left: 38px; }
+/* A project, with its chats under its name. Its buttons show on the way there, and the chevron stays while it's folded. */
+.a-project-row { position: relative; display: flex; align-items: center; }
+.a-project-row .a-nav { flex: 1; min-width: 0; }
+.a-row-tool { position: absolute; right: 28px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted-foreground); cursor: pointer; }
+.a-row-tool:hover { color: var(--foreground); background: var(--rail-active); }
+.a-row-tool[hidden] { display: none; }
+.a-row-tool .a-icon { width: 14px; height: 14px; }
+.a-row-tool.a-fold, .a-row-tool:has(+ [hidden]) { right: 4px; }
+.a-project-row .a-nav { padding-right: 54px; }
+.a-fold .a-icon { width: 11px; height: 11px; transform: rotate(-90deg); transition: transform .15s; }
+.a-folded .a-fold .a-icon { transform: rotate(180deg); }
+.a-in-project { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: inherit; }
+.a-in-project:empty { display: none; }
+.a-in-project .a-nav { padding-left: 38px; }
+.a-folded .a-in-project li:not(.a-keep) { display: none; }
+@media (hover: hover) {
+  .a-row-tool { opacity: 0; }
+  .a-project-row:not(:hover, :focus-within) .a-nav { padding-right: 10px; }
+  .a-folded .a-project-row:not(:hover, :focus-within) .a-nav { padding-right: 30px; }
+  .a-project-row:is(:hover, :focus-within) .a-row-tool, .a-folded .a-fold { opacity: 1; }
+}
 .a-dot { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
 .a-dot::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; opacity: .5; }
 .a-nav[aria-current="page"] .a-dot::before { background: var(--primary); opacity: 1; }

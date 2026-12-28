@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Large, Links, Look, Manage, Page, Panel, Projects, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Large, Lent, Links, Look, Manage, Page, Panel, Projects, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -338,7 +338,8 @@ defmodule WhittleAssistant.Server do
         recent: recent,
         kept: kept,
         pictured: pictured,
-        project: project
+        project: project,
+        lend: if(Projects.get(project), do: Lent.server(key(), hd(ports()), id, project))
       )
 
     ran? = id != nil and History.ran?(id)
@@ -350,6 +351,18 @@ defmodule WhittleAssistant.Server do
 
     # The page then draws what was done with it.
     with {:ok, reply} when ran? <- said, do: {:ok, Map.put(reply, "ran", true)}
+  end
+
+  # The tools a project's chat has, for Whittle, with the token it was given. Never for a page: they have no token.
+  post "/mcp" do
+    with {:ok, who} <- Lent.check(key(), conn |> get_req_header("authorization") |> List.first()) do
+      case Lent.answer(conn.body_params, who) do
+        nil -> send_resp(conn, 202, "")
+        reply -> json(conn, 200, reply)
+      end
+    else
+      :error -> send_resp(conn, 401, "Not allowed.")
+    end
   end
 
   # ---- The chats, and what's attached in them ----
@@ -435,6 +448,11 @@ defmodule WhittleAssistant.Server do
         {:ok, %{}}
       end
     end)
+  end
+
+  # Takes back a change a chat made to its project's brief.
+  delete "/api/chats/:id/briefs/:change" do
+    managed(conn, fn -> History.undo_brief(id, change) end)
   end
 
   # A file's own bytes, with its name as ?name=. They're read only with the key.
@@ -611,7 +629,7 @@ defmodule WhittleAssistant.Server do
   # Before anything else: only this Mac's own pages, at this address.
   defp guard(conn, _) do
     touch()
-    ports = :persistent_term.get({__MODULE__, :ports}, [@port])
+    ports = ports()
     here = Enum.flat_map(ports, &["http://127.0.0.1:#{&1}", "http://localhost:#{&1}"])
 
     cond do
@@ -703,6 +721,7 @@ defmodule WhittleAssistant.Server do
   defp managed(conn, fun), do: keyed(conn, fn -> if WhittleAssistant.manage?(), do: fun.(), else: {:error, "Not here."} end)
 
   defp key, do: :persistent_term.get({__MODULE__, :key})
+  defp ports, do: :persistent_term.get({__MODULE__, :ports}, [@port])
 
   # A panel as the page draws it: which it is, its widgets, and the others.
   defp board(id), do: Panel.board(id)

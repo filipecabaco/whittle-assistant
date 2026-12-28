@@ -100,7 +100,7 @@
     form.onsubmit = (e) => {
       e.preventDefault();
       act(ok, async () => {
-        await save({ name: title.value, brief: text.value });
+        await save({ name: title.value, brief: text.value, was: brief });
         // The sidebar and the title were drawn with the page.
         if (page.project.name !== name) location.reload();
         else note("Saved. New messages in this project's chats start with it.");

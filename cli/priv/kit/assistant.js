@@ -51,6 +51,9 @@
   // asked in, each with the lines that show while it waits.
   const CHATS = 8;
   const OLDER = 20;
+  // Under a project, whose chats take turns with the other projects' (page.ex).
+  const IN_PROJECT = 5;
+  const olderIn = new Map();
   // As many as are kept (history.ex): the oldest goes when there's another.
   const KEPT = 200;
   let chats = [];
@@ -1117,42 +1120,61 @@
     return null;
   }
 
-  // The chats in the sidebar, the last used first, and in a row at the top of the chat on a phone.
+  // The chats in the sidebar, the last used first: a project's under it, and the rest in Chats.
+  // On a phone they're all in a row at the top of the chat.
   function drawChats() {
     const fresh = document.querySelector('.a-rail [data-chat="new"]');
     if (view === "chat" && !chat && !thread) fresh.setAttribute("aria-current", "page");
     else fresh.removeAttribute("aria-current");
-    const shown = chats.filter((c, i) => i < CHATS + older || c.id === chat || doing(c.id));
-    const rows = shown.map((c) => {
-      const li = el("li"), a = el("a", "a-nav");
+    const icon = document.querySelector(".a-rail .a-nav[data-tab='chat'] svg").outerHTML;
+    const open = (c) => view === "chat" && c.id === chat && !thread;
+    // The first `most` of `all`, and any that's open or doing something.
+    const some = (all, most) => all.filter((c, i) => i < most || c.id === chat || doing(c.id));
+    const row = (c, inside) => {
+      const li = el("li", inside && (open(c) || doing(c.id)) ? "a-keep" : ""), a = el("a", "a-nav");
       a.href = `/chat/${encodeURIComponent(c.id)}`;
       a.dataset.view = "chat";
       a.dataset.chat = c.id;
       a.title = c.title;
-      a.innerHTML = fresh.previousElementSibling.querySelector("svg").outerHTML;
+      if (!inside) a.innerHTML = icon;
       a.append(el("span", "a-name", c.title));
       const now = doing(c.id);
       if (now) a.append(badge(now));
-      if (view === "chat" && c.id === chat && !thread) a.setAttribute("aria-current", "page");
+      if (open(c)) a.setAttribute("aria-current", "page");
       if (mac) a.oncontextmenu = (e) => { e.preventDefault(); chatMenu(c, e.clientX, e.clientY); };
       li.append(a);
       return li;
-    });
-    const more = chats.length - shown.length;
-    const link = (id, label, act) => {
+    };
+    const link = (id, label, act, other) => {
       const li = el("li"), b = el("button", "a-nav a-add", label);
       b.type = "button";
       b.id = id;
       // What was pressed may be gone once it's drawn again: the keyboard goes to the other.
-      b.onclick = () => { act(); drawChats(); ($(id) || $("older") || $("fewer"))?.focus({ preventScroll: true }); };
+      b.onclick = () => { act(); drawChats(); ($(id) || $(other))?.focus({ preventScroll: true }); };
       li.append(b);
-      rows.push(li);
+      return li;
     };
-    if (more > 0) link("older", `Show ${Math.min(more, OLDER)} older`, () => { older += OLDER; });
-    else if (chats.length >= KEPT) rows.push(el("li", "k-meta a-kept", `The latest ${KEPT} chats are kept.`));
-    if (older > 0) link("fewer", "Show fewer", () => { older = 0; });
+    // A list with links after it to show more of it, and to put that away.
+    const listed = (all, first, extra, set, name, inside) => {
+      const shown = some(all, first + extra), more = all.length - shown.length;
+      const rows = shown.map((c) => row(c, inside));
+      if (more > 0) rows.push(link(`older${name}`, `Show ${Math.min(more, OLDER)} older`, () => set(extra + OLDER), `fewer${name}`));
+      if (extra > 0) rows.push(link(`fewer${name}`, "Show fewer", () => set(0), `older${name}`));
+      return rows;
+    };
+    for (const p of projects) {
+      const item = document.querySelector(`.a-rail [data-project="${CSS.escape(p.id)}"]`);
+      if (!item) continue;
+      const its = chats.filter((c) => c.project === p.id);
+      item.querySelector(".a-in-project").replaceChildren(...listed(its, IN_PROJECT, olderIn.get(p.id) || 0, (n) => olderIn.set(p.id, n), `-in-${p.id}`, true));
+      item.querySelector("[data-fold]").hidden = !its.length;
+    }
+    const loose = chats.filter((c) => !projects.some((p) => p.id === c.project));
+    const rows = listed(loose, CHATS, older, (n) => { older = n; }, "", false);
+    if (chats.length >= KEPT) rows.push(el("li", "k-meta a-kept", `The latest ${KEPT} chats are kept.`));
     $("chats").replaceChildren(...rows);
-    $("chats-label").hidden = !chats.length;
+    $("chats-label").hidden = !loose.length;
+    const shown = some(chats, CHATS + older);
 
     const add = button("New chat", "ghost a-chip", () => openChat(null));
     if (!chat && !thread) add.setAttribute("aria-current", "true");
@@ -1749,6 +1771,7 @@
     let ran = null;
     for (const step of steps) {
       if (step.choice === "kept") { cards.push(keptCard(step)); ran = null; continue; }
+      if (step.choice === "brief") { cards.push(briefCard(step)); ran = null; continue; }
       if (step.choice === "picture") { cards.push(pictureCard(step)); ran = null; continue; }
       if (step.choice !== "auto") {
         const card = askedCard(step);
@@ -1774,6 +1797,30 @@
     const card = el("div", "a-shown");
     card.dataset.picture = step.files[0].id;
     card.append(sentFiles(step.files.map((f) => ({ ...f, name: step.title }))), el("p", "k-meta", step.title));
+    return card;
+  }
+
+  // What the large model changed in the project's brief, which can be put back until it changes again.
+  function briefCard(step) {
+    const card = el("div", "a-kept-step"), { id, old, new: now } = step.brief;
+    const said = el("p", "k-meta", step.undone ? "Taken back. The brief is as it was." : `${step.title}:`);
+    card.append(said);
+    if (old) card.append(el("p", "a-undone", old));
+    if (now) card.append(el("p", step.undone ? "a-undone" : "", now));
+    if (step.undone) return card;
+    const undo = button("Undo", "ghost a-small-button", async () => {
+      undo.disabled = true;
+      try {
+        await api("DELETE", `/api/chats/${encodeURIComponent(chat || "")}/briefs/${encodeURIComponent(id)}`);
+        step.undone = true;
+        card.replaceWith(briefCard(step));
+      } catch (error) {
+        undo.disabled = false;
+        said.textContent = error.message;
+      }
+    });
+    undo.setAttribute("aria-label", "Undo: put the brief back as it was");
+    card.append(undo);
     return card;
   }
 
@@ -2186,7 +2233,7 @@
       const a = e.target.closest("a[data-view]");
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      if (a.dataset.chat) openChat(a.dataset.chat === "new" ? null : a.dataset.chat);
+      if (a.dataset.chat) openChat(a.dataset.chat === "new" ? null : a.dataset.chat, { within: a.dataset.within ?? null });
       else if (a.dataset.view === "chat") go("chat");
       else open(a.dataset.panel || (a.dataset.tab ? panel.id : panels[0].id));
     });

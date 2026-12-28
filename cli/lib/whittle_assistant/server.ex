@@ -18,7 +18,7 @@ defmodule WhittleAssistant.Server do
 
   use Plug.Router
 
-  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Links, Look, Manage, Page, Panel, Projects, Widgets}
+  alias WhittleAssistant.{Allow, Asks, Chat, Files, History, Jobs, Kit, Large, Links, Look, Manage, Page, Panel, Projects, Widgets}
 
   @port 4749
   @header "x-assistant-key"
@@ -301,6 +301,15 @@ defmodule WhittleAssistant.Server do
         p["chat"] -> History.working(p["chat"], fn -> chat(p, text, files) end)
         true -> chat(p, text, files)
       end
+    end)
+  end
+
+  # What a message can start with after a /, besides the page's own: ?project=ID for the skills in its folders.
+  get "/api/commands" do
+    keyed(conn, fn ->
+      with {:ok, place} <- Projects.place(conn.query_params["project"]),
+           {:ok, found} <- Large.commands(place),
+           do: {:ok, %{"commands" => found}}
     end)
   end
 

@@ -35,6 +35,8 @@ defmodule WhittleAssistant.Chat do
   alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Projects, Whittle, Widgets, Wishes}
 
   @input 2_000
+  # A model or skill asked for by name. A path has more after it, and /widget makes one.
+  @named ~r{\A/(?!widget(?:\s|\z))([a-z0-9][\w.-]*(?::[\w.-]+)?)(?=\s|\z)\s*}i
   @turns 6
   # How many different values of a path are worth naming.
   @few 8
@@ -57,6 +59,9 @@ defmodule WhittleAssistant.Chat do
     cond do
       byte_size(text) <= @input and files != [] and text =~ ~r/^@[a-z0-9]/ ->
         {:error, "A widget can't be changed from a file yet. Say what should be different, or ask about the file without the @name."}
+
+      byte_size(text) <= @input and text =~ @named ->
+        named(text, history, opts)
 
       byte_size(text) <= @input and files != [] ->
         large(if(text == "", do: about(files), else: text), history, opts)
@@ -83,6 +88,37 @@ defmodule WhittleAssistant.Chat do
 
       true ->
         answer(text, history, opts)
+    end
+  end
+
+  # "/docker which are running" asks one small model, "/large …" the large one, and "/NAME …" has the
+  # large one use the skill called that. Whittle says so when there's none.
+  defp named(text, history, opts) do
+    [start, name] = Regex.run(@named, text)
+    rest = String.replace_prefix(text, start, "")
+    large? = name =~ ~r/\Alarge(:|\z)/i
+    files? = opts[:files] not in [nil, []]
+
+    cond do
+      rest == "" and large? and not files? ->
+        {:error, "Say what you want after /#{name}."}
+
+      # A small model is only given words here, so with a file it's Whittle that asks it.
+      not large? and not files? and small?(name) ->
+        if rest == "", do: {:error, "Say what you want after /#{name}."}, else: small(name, rest, opts)
+
+      true ->
+        opts = if files?, do: opts, else: Keyword.merge(opts, files: opts[:recent] || [], attached: false)
+        # Some skills need nothing said.
+        words = if rest != "", do: rest, else: if(large?, do: about(opts[:files]), else: "Use the #{name} skill.")
+        large(words, history, [named: "/#{name} "] ++ opts)
+    end
+  end
+
+  defp small?(name) do
+    case Large.models() do
+      {:ok, models} -> Enum.any?(models, &(&1.name == name and &1[:kind] in [nil, "model"]))
+      _ -> false
     end
   end
 

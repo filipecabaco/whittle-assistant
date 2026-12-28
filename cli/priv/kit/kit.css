@@ -167,11 +167,12 @@ a:is(.k-badge, .k-button.k-button:not(.ghost)) { text-decoration: none; }
 .k-sift .k-input { flex: 1 1 140px; width: auto; min-width: 0; max-width: 280px; font-family: inherit; font-size: 14px; }
 .k-sift .k-input[hidden] { display: none; }
 .k-sift .k-select { width: auto; max-width: 180px; }
+.k-sift .k-find { flex: 0 1 180px; }
 .k-sift .k-meta { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .k-sift .k-meta:empty { display: none; }
 /* A widget one row tall has room for its rows or for a search field, not for both. */
 @media (min-width: 761px) {
-  .a-short .k-sift .k-input, .a-short .k-sift:not(:has(.k-toggle, .k-select)) { display: none; }
+  .a-short .k-sift .k-input:not(.k-find), .a-short .k-sift:not(:has(.k-toggle, .k-select, .k-find)) { display: none; }
 }
 .k-toggle { border: 1px solid var(--input); border-radius: 999px; padding: 6px 12px; background: var(--card); color: var(--foreground); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; white-space: nowrap; }
 .k-toggle[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }

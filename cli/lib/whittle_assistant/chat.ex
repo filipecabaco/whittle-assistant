@@ -402,20 +402,31 @@ defmodule WhittleAssistant.Chat do
 
     Enum.find_value(filters(tree), fn %{"key" => key} = filter ->
       values = for row <- rows, value = get_in(row, String.split(key, ".", parts: 2)), value != "", do: to_string(value)
+      parts = values |> Enum.map(&part(&1, filter)) |> Enum.reject(&(&1 == ""))
       rule = Enum.find(~w(is not has), &filter[&1])
 
       cond do
         values == [] ->
           "The filter #{inspect(filter["label"])} reads #{key}, which no row has."
 
-        rule == nil or Enum.any?(values, &holds?(&1, rule, filter[rule])) ->
+        parts == [] ->
+          "The filter #{inspect(filter["label"])} splits #{key} at #{inspect(filter["before"] || filter["after"])}, which leaves nothing in any row: they have #{few(values)}."
+
+        rule == nil or Enum.any?(parts, &holds?(&1, rule, filter[rule])) ->
           nil
 
         true ->
-          "The filter #{inspect(filter["label"])} looks for #{inspect(filter[rule])} in #{key}, which no row has: they have #{values |> Enum.uniq() |> Enum.take(@few) |> Enum.join(", ")}. {label, key} alone is a menu of them all."
+          "The filter #{inspect(filter["label"])} looks for #{inspect(filter[rule])} in #{key}, which no row has: they have #{few(parts)}. {label, key} alone is a menu of them all."
       end
     end)
   end
+
+  defp few(values), do: values |> Enum.uniq() |> Enum.take(@few) |> Enum.join(", ")
+
+  # The part of a value a filter goes by, as the page's `partOf` has it.
+  defp part(value, %{"before" => at}), do: with([part, _] <- String.split(value, at, parts: 2), do: String.trim(part), else: (_ -> ""))
+  defp part(value, %{"after" => at}), do: with([_, part] <- String.split(value, at, parts: 2), do: String.trim(part), else: (_ -> ""))
+  defp part(value, _), do: value
 
   defp holds?(value, "has", part), do: String.contains?(String.downcase(value), String.downcase(part))
   defp holds?(value, _, whole), do: String.downcase(value) == String.downcase(whole)

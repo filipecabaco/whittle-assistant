@@ -4,7 +4,7 @@ defmodule WhittleAssistant.Look do
   shows once it's drawn: something cut off, squashed or empty.
 
   The page draws the widget off screen, at the size it has on its panel and with
-  what it shows now, and sends a picture back (`photograph` in `assistant.js`).
+  what it shows now, and sends a picture back (`photograph` in `assistant/cards.js`).
   The process doing the work waits here for it. It's only done when a page that
   can draw is asking and the large model sees images
   (`WhittleAssistant.Large.sees?/0`); otherwise, or when no picture comes in

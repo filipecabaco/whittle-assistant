@@ -53,16 +53,25 @@ defmodule WhittleAssistant.Large do
   `%{"memory", "detail", "title"}`, the memory's id and words.
   `skills: true` has Whittle choose the skill that suits `words`, if any does, for
   the model to read first, and gives it the person's MCP servers.
+  `named:` is what the words start with instead of `/large `, such as `/NAME ` for a skill
+  they asked for by name.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
   def ask(prompt, opts \\ []), do: impl().(:ask, {prompt, opts})
 
   @doc """
-  The small models a request could go to, as ACP lists them: `[%{name, about, hint}]`,
-  where `hint` is a request it takes. Asks no model.
+  The small models a request could go to, as ACP lists them: `[%{name, about, hint, kind}]`,
+  where `hint` is a request it takes, and `kind` is `"model"`, or `"large"` for the
+  large one. Nil is from a Whittle that didn't say. Asks no model.
   """
   def models, do: impl().(:models, nil)
+
+  @doc """
+  What a message can start with after a `/`, in the folders `opts` has (`folder:`,
+  `folders:`): those `models/0` gives, and the skills there, whose kind is `"skill"`.
+  """
+  def commands(opts \\ []), do: impl().(:commands, opts)
 
   @doc """
   Whether the large model Whittle uses by default sees images. ACP can't say: a
@@ -70,7 +79,7 @@ defmodule WhittleAssistant.Large do
   """
   def sees?, do: impl().(:sees, nil) == {:ok, true}
 
-  # Tests swap these for a fake: a function of (:ask, {prompt, opts}), (:models, nil) and (:sees, nil).
+  # Tests swap these for a fake: a function of (:ask, {prompt, opts}), (:models, nil), (:commands, opts) and (:sees, nil).
   defp impl, do: Application.get_env(:whittle_assistant, :large, &real/2)
 
   defp real(:ask, {prompt, opts}) do
@@ -84,6 +93,13 @@ defmodule WhittleAssistant.Large do
   defp real(:models, nil) do
     case session(:models) do
       {:ok, %{models: models}} -> {:ok, models}
+      error -> error
+    end
+  end
+
+  defp real(:commands, opts) do
+    case session({:commands, Keyword.take(opts, [:folder, :folders])}) do
+      {:ok, %{models: found}} -> {:ok, found}
       error -> error
     end
   end
@@ -118,6 +134,7 @@ defmodule WhittleAssistant.Large do
 
       state = %{
         models: [],
+        finding: false,
         pictures: false,
         text: "",
         folder: folder,
@@ -138,6 +155,10 @@ defmodule WhittleAssistant.Large do
              :ok <- send_msg(port, 2, "session/new", new(folder, opts)),
              {:ok, %{"sessionId" => id}, state} <- await(port, 2, deadline, state) do
           case what do
+            # Skills are looked for once it's open, and all of them are listed again then.
+            {:commands, _} ->
+              {:ok, wait_models(port, %{state | finding: true}, deadline, true)}
+
             {prompt, opts} ->
               if opts[:opened], do: opts[:opened].(id)
               turn(port, id, 3, prompt, opts, state)
@@ -188,12 +209,13 @@ defmodule WhittleAssistant.Large do
   # It's said where they start: after a page of how to answer, "Remember: …" read as more of that.
   defp said(prompt, opts, state) do
     text = &%{"type" => "text", "text" => &1}
+    to = opts[:named] || "/large "
     before = if opts[:words], do: String.trim_trailing(prompt) <> "\n\nWhat they say now, to answer or act on:", else: prompt
 
     case opts[:files] do
       files when files in [nil, []] ->
         cond do
-          opts[:words] -> [text.(before), text.("/large " <> opts[:words])]
+          opts[:words] -> [text.(before), text.(to <> opts[:words])]
           String.length(prompt) > @whole -> [text.(prompt), text.("/large Do what's asked above.")]
           true -> [text.("/large " <> prompt)]
         end
@@ -201,7 +223,7 @@ defmodule WhittleAssistant.Large do
       files ->
         # Whittle takes a picture to the right place itself. Anything else is for the large model.
         picture? = state.pictures and Enum.any?(files, &(&1["type"] == "image"))
-        [text.(before), text.(if(picture?, do: opts[:words], else: "/large " <> opts[:words])) | files]
+        [text.(before), text.(if(picture? and opts[:named] == nil, do: opts[:words], else: to <> opts[:words])) | files]
     end
   end
 
@@ -249,14 +271,17 @@ defmodule WhittleAssistant.Large do
     end
   end
 
-  defp wait_models(port, %{models: []} = state, deadline) do
+  # Until the models are listed, and with `all?`, until the skills found are too.
+  defp wait_models(port, state, deadline, all? \\ false)
+
+  defp wait_models(port, %{models: models, finding: finding} = state, deadline, all?) when models == [] or (all? and finding) do
     case next(port, min(deadline, System.monotonic_time(:millisecond) + 5_000)) do
-      {:ok, msg} -> wait_models(port, handle(port, msg, state), deadline)
+      {:ok, msg} -> wait_models(port, handle(port, msg, state), deadline, all?)
       _ -> state
     end
   end
 
-  defp wait_models(_, state, _), do: state
+  defp wait_models(_, state, _, _), do: state
 
   defp handle(_port, %{"method" => "session/update", "params" => %{"update" => update}}, state) do
     case update do
@@ -264,7 +289,16 @@ defmodule WhittleAssistant.Large do
         %{state | text: state.text <> text}
 
       %{"availableCommands" => commands} when is_list(commands) ->
-        %{state | models: Enum.map(commands, &%{name: &1["name"], about: &1["description"], hint: get_in(&1, ["input", "hint"])})}
+        models =
+          for c <- commands,
+              do: %{
+                name: c["name"],
+                about: c["description"],
+                hint: get_in(c, ["input", "hint"]),
+                kind: get_in(c, ["_meta", "whittle", "kind"])
+              }
+
+        %{state | models: models, finding: get_in(update, ["_meta", "whittle", "finding"]) == true}
 
       # In auto mode, what would have asked and didn't.
       %{"_meta" => %{"whittle" => %{"auto" => true}}} = tool ->

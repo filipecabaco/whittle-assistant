@@ -118,6 +118,29 @@ defmodule WhittleAssistant.TogetherTest do
     }
   ]
 
+  test "a skill in a project's folder is listed, and used when it's named" do
+    model([{"Done.", "stop"}])
+    folder = Path.join(System.fetch_env!("WHITTLE_ASSISTANT_HOME"), "work")
+    skill = Path.join(folder, ".claude/skills/our-notes")
+    File.mkdir_p!(skill)
+    File.write!(Path.join(skill, "SKILL.md"), "---\nname: our-notes\ndescription: How we write notes.\n---\nStart with a verb.")
+
+    assert {:ok, listed} = Large.commands(folder: folder)
+    assert %{about: "How we write notes.", kind: "skill"} = Enum.find(listed, &(&1.name == "our-notes"))
+    assert %{kind: "large"} = Enum.find(listed, &(&1.name == "large"))
+    # How a widget is to be made is only for models.
+    assert {:ok, models} = Large.models()
+    refute Enum.any?(models, &(&1.kind == "skill"))
+
+    assert {:ok, "Done."} = Large.ask("How to answer.", words: "for today", named: "/our-notes ", folder: folder, skills: true)
+    assert_receive {:model, %{"messages" => messages}}, 5_000
+    assert Enum.any?(messages, &(&1["role"] == "tool" and &1["content"] =~ "Start with a verb."))
+    assert Enum.any?(messages, &(&1["role"] == "user" and &1["content"] =~ "for today"))
+
+    assert {:ok, said} = Large.ask("How to answer.", words: "for today", named: "/our-note ", folder: folder, skills: true)
+    assert said =~ "no model or skill called our-note" and said =~ "/our-notes"
+  end
+
   test "a prompt of any length reaches the model whole, and its answer comes back" do
     model([{"ok", "stop"}])
 

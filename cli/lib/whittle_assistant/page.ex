@@ -124,10 +124,11 @@ defmodule WhittleAssistant.Page do
               <button type="button" class="a-tool a-always a-attach" id="attach" title="Attach files" aria-label="Attach files">#{icon(:clip)}</button>
               <input type="file" id="pick" accept="image/*,application/pdf,text/*,.md,.json,.csv,.log,.yml,.yaml,.toml" multiple hidden>
               <label for="text" class="a-hidden">Ask Whittle, or describe a widget</label>
-              <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or make a widget" autocomplete="off"></textarea>
+              <textarea id="text" class="k-textarea" rows="1" placeholder="Ask anything, or make a widget" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="slash"></textarea>
+              <div id="slash" class="k-menu a-slash" role="listbox" aria-label="Commands, models and skills" hidden></div>
               <button class="k-button" type="submit">Send</button>
             </div>
-            <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a new line, <kbd class="k-kbd">@name</kbd> changes a widget. Drop files here to ask about them.</p>
+            <p class="k-meta a-hint"><kbd class="k-kbd">Return</kbd> sends, <kbd class="k-kbd">Shift</kbd> <kbd class="k-kbd">Return</kbd> starts a line, <kbd class="k-kbd">/</kbd> lists commands, <kbd class="k-kbd">@name</kbd> changes a widget. Drop files here.</p>
           </form>
         </section>
       </main>

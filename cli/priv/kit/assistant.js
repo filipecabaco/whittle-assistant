@@ -1604,8 +1604,9 @@
     watching = true;
     const seen = new Set();
     while (busy.size || chats.some((c) => c.working)) {
-      let asks = null, draw = [];
-      try { ({ asks, draw = [] } = await api("GET", "/api/asks")); } catch {}
+      let asks = null, draw = [], pictures = [];
+      try { ({ asks, draw = [], pictures = [] } = await api("GET", "/api/asks")); } catch {}
+      placePictures(pictures);
       for (const d of draw) {
         if (seen.has(d.id)) continue;
         seen.add(d.id);
@@ -1634,6 +1635,17 @@
     watching = false;
     ready();
     drawChats();
+  }
+
+  // The pictures its tools have given so far, above the waiting line of the chat that's open.
+  function placePictures(list) {
+    const line = $("log").querySelector(".a-waiting"), id = thread ? here()?.id : chat;
+    if (!line) return;
+    for (const step of list) {
+      if (step.chat !== id || $("log").querySelector(`[data-picture="${CSS.escape(step.files[0].id)}"]`)) continue;
+      line.before(pictureCard(step));
+      if (following) toEnd();
+    }
   }
 
   // The questions of the chat that's open, above its waiting line.
@@ -1737,6 +1749,7 @@
     let ran = null;
     for (const step of steps) {
       if (step.choice === "kept") { cards.push(keptCard(step)); ran = null; continue; }
+      if (step.choice === "picture") { cards.push(pictureCard(step)); ran = null; continue; }
       if (step.choice !== "auto") {
         const card = askedCard(step);
         card.append(el("p", "k-meta", step.every && step.choice !== "no" ? "Allowed." : SAID[step.choice]));
@@ -1754,6 +1767,14 @@
       ran.firstChild.textContent = `Auto mode did ${n} ${n === 1 ? "thing" : "things"} without asking`;
     }
     return cards;
+  }
+
+  // A picture a tool gave, such as a browser's screenshot, which opens large.
+  function pictureCard(step) {
+    const card = el("div", "a-shown");
+    card.dataset.picture = step.files[0].id;
+    card.append(sentFiles(step.files.map((f) => ({ ...f, name: step.title }))), el("p", "k-meta", step.title));
+    return card;
   }
 
   // What the large model saved for later chats. Something new can be taken back; a change can't, as what it was is gone.

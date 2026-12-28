@@ -145,6 +145,34 @@ defmodule WhittleAssistant.ChatsTest do
       refute Map.has_key?(reply, "ran")
     end
 
+    test "a picture a tool gave shows while it's working, is kept with the question, and goes with the chat", %{key: key, home: home} do
+      %{"id" => id} = History.create("test the page")
+      me = self()
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, {_, opts} ->
+          opts[:pictured].("vitro: screenshot", @png)
+          # Not a picture, whatever the tool called it.
+          opts[:pictured].("vitro: notes", "words")
+          send(me, {:meanwhile, json(api(:get, "/api/asks", key))["pictures"]})
+          {:ok, "It looks right."}
+
+        :sees, nil ->
+          {:ok, false}
+      end)
+
+      assert %{"ran" => true} = json(api(:post, "/api/chat", key, %{"text" => "test the page", "chat" => id}))
+      assert_received {:meanwhile, [%{"chat" => ^id, "title" => "vitro: screenshot", "files" => [%{"id" => file}]}]}
+      assert [%{"steps" => [%{"choice" => "picture", "files" => [%{"id" => ^file}]}]}, _] = History.page(chat: id)["turns"]
+      assert json(api(:get, "/api/asks", key))["pictures"] == []
+      assert api(:get, "/api/files/" <> file, key).status == 200
+      # It isn't sent with the next thing asked, as an attached file is.
+      assert History.recent_files(id) == []
+
+      api(:delete, "/api/chats/" <> id, key)
+      assert Path.wildcard(Path.join(home, "files/#{file}*")) == []
+    end
+
     test "a small model's change goes ahead when auto mode says so, exactly as it was shown", %{key: key} do
       me = self()
 

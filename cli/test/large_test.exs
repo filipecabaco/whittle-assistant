@@ -132,6 +132,69 @@ defmodule WhittleAssistant.LargeTest do
     assert Large.ask("hi", follow: fn text, _, _ -> Process.sleep(300) && {:done, text <> "r"} end) == {:ok, "later"}
   end
 
+  test "a session is opened again if Whittle can, with nothing told of what was in it, or else a new one has it all", %{home: home} do
+    bin = Path.join(home, "bin")
+    File.mkdir_p!(bin)
+
+    # Whittle's ACP: what it can do is in `can`, and with `gone` there, it has no such session.
+    File.write!(Path.join(bin, "whittle"), """
+    #!/bin/sh
+    say() { echo "{\\"method\\":\\"session/update\\",\\"params\\":{\\"update\\":{\\"sessionUpdate\\":\\"agent_message_chunk\\",\\"content\\":{\\"type\\":\\"text\\",\\"text\\":\\"$1\\"}}}}"; }
+    : > '#{home}/got'
+    while read -r line; do
+      printf "%s\\n" "$line" >> '#{home}/got'
+      case "$line" in
+        *initialize*) echo "{\\"id\\":1,\\"result\\":{\\"agentCapabilities\\":$(cat '#{home}/can')}}";;
+        *session/load*) if [ -e '#{home}/gone' ]; then echo '{"id":2,"error":{"message":"There is no session called that."}}'; else say old; echo '{"id":2,"result":{}}'; fi;;
+        *session/new*) echo '{"id":2,"result":{"sessionId":"new"}}';;
+        *session/prompt*) say answered; echo '{"id":3,"result":{}}';;
+      esac
+    done
+    """)
+
+    File.chmod!(Path.join(bin, "whittle"), 0o755)
+    path = System.get_env("PATH")
+    System.put_env("PATH", bin <> ":" <> path)
+    large = Application.get_env(:whittle_assistant, :large)
+    Application.delete_env(:whittle_assistant, :large)
+
+    on_exit(fn ->
+      System.put_env("PATH", path)
+      Application.put_env(:whittle_assistant, :large, large)
+    end)
+
+    me = self()
+
+    ask = fn resume ->
+      opts = [words: "why?", system: "How to answer.", resume: resume, opened: &send(me, {:opened, &1})]
+      assert {:ok, "answered"} = Large.ask("All of it.", opts)
+      assert_received {:opened, id}
+      got = Path.join(home, "got") |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&JSON.decode!/1)
+      open = Enum.filter(got, &(&1["method"] in ["session/load", "session/new"]))
+      prompt = List.last(got)["params"]
+      assert prompt["sessionId"] == id
+
+      {id, Enum.map(open, & &1["method"]), get_in(List.last(open), ["params", "systemPrompt", "content"]),
+       Enum.map(prompt["prompt"], & &1["text"])}
+    end
+
+    old = %{session: "old", prompt: "", files: []}
+    system = [%{"type" => "text", "text" => "How to answer."}]
+    whole = "All of it.\n\nWhat they say now, to answer or act on:"
+
+    File.write!(Path.join(home, "can"), ~s({"loadSession":true,"sessionCapabilities":{"systemPrompt":{}}}))
+    assert ask.(nil) == {"new", ["session/new"], system, [whole, "/large why?"]}
+    assert ask.(old) == {"old", ["session/load"], system, ["/large why?"]}
+    assert {"old", _, _, ["Since." <> _, "/large why?"]} = ask.(%{old | prompt: "Since."})
+
+    File.touch!(Path.join(home, "gone"))
+    assert ask.(old) == {"new", ["session/load", "session/new"], system, [whole, "/large why?"]}
+
+    # One that can do neither has it all in the prompt, as before.
+    File.write!(Path.join(home, "can"), "{}")
+    assert ask.(old) == {"new", ["session/new"], nil, ["How to answer.\n\n" <> whole, "/large why?"]}
+  end
+
   test "a slow reply is started before it's ready, and says so if it fails" do
     large = Application.get_env(:whittle_assistant, :large)
     Application.put_env(:whittle_assistant, :beat, 20)

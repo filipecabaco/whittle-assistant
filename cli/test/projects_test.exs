@@ -164,8 +164,8 @@ defmodule WhittleAssistant.ProjectsTest do
     assert [9, 7, 6] = Enum.map(page["memories"], & &1["id"])
 
     api(:post, "/api/chat", key, %{"text" => "which wood?", "chat" => chat})
-    assert_received {:large, prompt, _}
-    assert prompt =~ "Kitchen Plans"
+    assert_received {:large, _, opts}
+    assert opts[:system] =~ "Kitchen Plans"
 
     api(:put, "/api/chats/#{chat}", key, %{"project" => nil})
     refute History.get(chat)["project"]
@@ -216,10 +216,10 @@ defmodule WhittleAssistant.ProjectsTest do
     kitchen(%{"brief" => "Pine doors.\n\nNothing over 900 wide."})
     me = self()
 
-    Application.put_env(:whittle_assistant, :large, fn :ask, {prompt, opts} ->
+    Application.put_env(:whittle_assistant, :large, fn :ask, {_, opts} ->
       server = opts[:lend]
       send(me, {:lent, server})
-      assert prompt =~ "change_brief"
+      assert opts[:system] =~ "change_brief"
       assert %{"result" => %{"serverInfo" => %{"name" => "whittle_project"}}} = json(mcp(server, "initialize", %{}))
       assert %{"result" => %{"tools" => [%{"name" => "read_project"}, %{"name" => "change_brief"}]}} = json(mcp(server, "tools/list", %{}))
       assert {false, "Name: Kitchen Plans\nFolders: none\nThe brief is now:\nPine doors." <> _} = tool(server, "read_project", %{})

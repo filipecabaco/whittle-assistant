@@ -24,7 +24,7 @@ defmodule WhittleAssistant.Chat do
 
   With files attached (`files:`, as `WhittleAssistant.Files` gives them), it goes to
   Whittle's large model with them. A question after that, which no small model
-  takes, has them again (`recent:`), as each question is a session of its own.
+  takes, has them again (`recent:`), unless the large model's session has them already.
 
   A reply: `%{"kind" => "answer" | "widget" | "edited", "text", "model",
   "request", "result", "view", "widget", "pin", "session"}`, the keys that
@@ -43,6 +43,9 @@ defmodule WhittleAssistant.Chat do
   # A widget by its name, and what's wanted of it.
   @widget ~r/^@([a-z0-9][a-z0-9-]{0,39})\s+(.+)$/s
   @turns 6
+  # How much of a chat a new session of the large model is given, and of each thing said in it.
+  @thread 24_000
+  @each 4_000
   # How many different values of a path are worth naming.
   @few 8
 
@@ -53,6 +56,9 @@ defmodule WhittleAssistant.Chat do
   With `project:`, a project's id, it's about that (`WhittleAssistant.Projects`):
   models work in its folder, and the large one is told its brief and what's
   remembered of it. With `lend:` too, it has tools to read and change that project.
+  With `thread:`, all that was said in the chat (`WhittleAssistant.History.said/2`), the large model
+  goes on in the session it answered in last, which has what it did and found, and is told what was
+  said since. If that's gone, a new one is given the chat.
   """
   def say(text, history \\ [], panel \\ nil, opts \\ []) do
     with {:ok, place} <- Projects.place(opts[:project]),
@@ -625,8 +631,10 @@ defmodule WhittleAssistant.Chat do
       [skills: true, follow: Drawn.follow(), opened: &send(me, {ref, &1})] ++
         given ++ (opts[:place] || []) ++ Keyword.drop(opts, [:files, :recent, :attached, :place])
 
+    {prompt, opts} = told(history, files, opts)
+
     with {:ok, said} <-
-           Large.ask(large_prompt(history, files, project: opts[:project], lent: opts[:lend] != nil), Keyword.delete(opts, :project)) do
+           Large.ask(prompt, Keyword.drop(opts, [:project, :thread])) do
       {words, view} = split(said)
 
       {:ok,
@@ -647,6 +655,59 @@ defmodule WhittleAssistant.Chat do
        )}
     end
   end
+
+  # What goes before the person's words, and how it's sent.
+  defp told(history, files, opts) do
+    about = [project: opts[:project], lent: opts[:lend] != nil]
+
+    case opts[:thread] do
+      nil ->
+        {large_prompt(history, files, about), opts}
+
+      thread ->
+        note = if files != [], do: attached(files)
+        whole = told([conversation("The conversation so far:", thread), note])
+        {whole, [system: large_prompt([], [], [system: true] ++ about), resume: resume(thread, files)] ++ opts}
+    end
+  end
+
+  defp told(parts), do: parts |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join("\n\n")
+
+  # The session the large model answered in last, and what it hasn't seen: what was said since, and any
+  # files it wasn't given there. A picture it's given again, as only the words of a chat are kept.
+  defp resume(thread, files) do
+    {since, before} = thread |> Enum.reverse() |> Enum.split_while(&(&1["session"] == nil))
+
+    if before != [] do
+      seen = Enum.flat_map(before, &(&1["files"] || []))
+      files = Enum.reject(files, &(&1["kind"] != "image" and &1["id"] in seen))
+
+      since =
+        conversation("Said here since your last answer. The replies are from Whittle's small models, or were stopped:", Enum.reverse(since))
+
+      %{session: hd(before)["session"], prompt: told([since, if(files != [], do: attached(files))]), files: Files.blocks(files)}
+    end
+  end
+
+  # The latest of what was said that fits, and how much came before it.
+  defp conversation(title, turns) do
+    lines = for %{"text" => text} = turn when text != "" <- turns, do: "#{who(turn)}: #{Widgets.start(text, @each)}"
+
+    {shown, _} =
+      lines
+      |> Enum.reverse()
+      |> Enum.reduce_while({[], 0}, fn line, {shown, size} ->
+        size = size + String.length(line)
+        if size > @thread and shown != [], do: {:halt, {shown, size}}, else: {:cont, {[line | shown], size}}
+      end)
+
+    left = length(lines) - length(shown)
+    more = if left > 0, do: ["(#{left} earlier #{if left == 1, do: "message", else: "messages"}, not shown here)"], else: []
+    if shown != [], do: Enum.join([title | more ++ shown], "\n")
+  end
+
+  defp who(%{"role" => "you"}), do: "Person"
+  defp who(_), do: "You"
 
   defp session(ref) do
     receive do
@@ -696,15 +757,20 @@ defmodule WhittleAssistant.Chat do
   @doc false
   # What goes before the person's words, which are sent after it, on their own.
   # `save: false` is for when nobody's there, and so nothing is to be remembered.
+  # `system: true` is for the instructions alone, with what was said, and the files, sent apart.
   def large_prompt(history, files \\ [], opts \\ []) do
     earlier =
       history
       |> List.wrap()
       |> Enum.filter(&(is_map(&1) and is_binary(&1["text"])))
       |> Enum.take(-@turns)
-      |> Enum.map_join("\n", fn turn ->
-        "#{if turn["role"] == "you", do: "Person", else: "You"}: #{String.slice(turn["text"], 0, @input)}"
-      end)
+
+    now =
+      cond do
+        opts[:system] -> ""
+        files == [] -> "What they say now comes after all of this."
+        true -> attached(files)
+      end
 
     """
     You are Whittle Assistant, on someone's Mac. Answer plainly and briefly.
@@ -712,8 +778,8 @@ defmodule WhittleAssistant.Chat do
     You can't make or wire widgets yourself. If they want one, draw it: they can press Pin to keep it, and Ask again on it asks you once more.
     They save tokens and say what each is for in Settings, under Tokens, here in the app: say that, not a command to type. The chat is kept, so a token never belongs in it.
     #{Projects.about(opts[:project], Keyword.get(opts, :save, true), opts[:lent] == true)}
-    #{if earlier != "", do: "\nThe conversation so far:\n#{earlier}\n"}
-    #{if files == [], do: "What they say now comes after all of this.", else: attached(files)}
+    #{if said = conversation("The conversation so far:", earlier), do: "\n#{said}\n"}
+    #{now}
 
     When a table, a few numbers or a list would say it better than sentences, add one block after your words:
     ```kit

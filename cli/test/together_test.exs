@@ -9,7 +9,7 @@ defmodule WhittleAssistant.TogetherTest do
   use ExUnit.Case, async: false
   @moduletag :whittle
 
-  alias WhittleAssistant.{Allow, Chat, History, Jobs, Large, Lent, Manage, Projects, Server, Widgets}
+  alias WhittleAssistant.{Allow, Chat, Files, History, Jobs, Large, Lent, Manage, Projects, Server, Widgets}
 
   # A large model's server: says what it was sent, and gives the next of `answers`, each `{text, why it stopped}`.
   defmodule Model do
@@ -324,6 +324,66 @@ defmodule WhittleAssistant.TogetherTest do
 
     assert {:ok, _} = Projects.forget(n)
     assert {:ok, []} = Projects.memories(Projects.get(id))
+  end
+
+  test "a chat goes on in the same session, with what was done and said in it, and in a new one if that's gone" do
+    {_, 0} = System.cmd("whittle", ~w(auto on))
+    me = self()
+
+    model([
+      {{:call, "memory_save", %{text: "Likes oak", kind: "fact"}}, nil},
+      {{:run, "echo forty-two-doors"}, nil},
+      {"There are 42.", "stop"},
+      {"As I said, 42.", "stop"},
+      {"Still 42.", "stop"}
+    ])
+
+    %{"id" => chat} = History.create("doors")
+    {:ok, note} = Files.add("note.txt", "The hinges are brass")
+
+    say = fn text, files ->
+      thread = History.said(chat, :all)
+      recent = Files.get(Enum.map(History.recent_files(chat), & &1["id"]))
+      History.ask(chat, text, files)
+      opts = [ran: &send(me, {:ran, &1}), kept: &send(me, {:kept, &1}), approve: fn _ -> :no end]
+      {:ok, reply} = Chat.say(text, [], nil, [thread: thread, files: files, recent: recent] ++ opts)
+      History.answer(chat, reply)
+      reply["session"]
+    end
+
+    sent = fn ->
+      assert_receive {:model, %{"messages" => messages}}, 5_000
+      {messages, Enum.map_join(messages, "\n", &to_string(&1["content"]))}
+    end
+
+    times = fn all, part -> length(String.split(all, part)) - 1 end
+
+    session = say.("how many doors are there", [note])
+    for _ <- 1..3, do: sent.()
+    assert_received {:kept, _}
+    assert_received {:ran, %{"command" => "echo forty-two-doors"}}
+
+    # A small model's answer meanwhile, which the session hasn't seen.
+    History.add_both("battery", %{"kind" => "answer", "model" => "mac", "text" => "80 percent"}, chat)
+
+    assert say.("/large and how many did you say", []) == session
+    {[system | _], all} = sent.()
+    assert system["role"] == "system" and system["content"] =~ "You are Whittle Assistant"
+    assert times.(all, "You are Whittle Assistant") == 1
+    assert all =~ "forty-two-doors" and all =~ "There are 42."
+    assert times.(all, "The hinges are brass") == 1
+    assert all =~ "since your last answer" and all =~ "Person: battery\nYou: 80 percent"
+    refute all =~ "The conversation so far"
+    # What was done before isn't told again.
+    refute_received {:kept, _}
+    refute_received {:ran, _}
+
+    File.rm!(Path.join([System.get_env("WHITTLE_ASSISTANT_HOME"), "../whittle/acp/sessions", session <> ".json"]))
+    assert say.("/large once more", []) != session
+    {_, all} = sent.()
+    assert all =~ "The conversation so far:\nPerson: how many doors are there" and all =~ "You: As I said, 42."
+    assert times.(all, "The hinges are brass") == 1
+    assert %{^session => "how many doors are there"} = History.sessions()
   end
 
   test "a project's chat changes its brief through the assistant's own tools, asking when auto mode is off" do

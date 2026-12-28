@@ -102,7 +102,7 @@
     return canvas.toDataURL("image/png");
   }
 
-  const SAID = { once: "Allowed this once.", always: "Allowed, and added to Commands.", no: "Not allowed." };
+  const SAID = { once: "Allowed this once.", always: "Allowed, and added to Commands.", chat: "Allowed in this chat.", no: "Not allowed." };
 
   // What was asked, and what was said to it. What auto mode did without asking goes together, folded.
   function stepCards(steps) {
@@ -215,6 +215,8 @@
     bar.append(button(ask.every ? "Allow" : "Allow once", "", answer("once")));
     // What could lose something is asked about each time. A widget's command is allowed for that widget.
     if (!ask.why && !ask.every) bar.append(button(ask.secrets ? `Always allow with ${ask.secrets.join(" and ")}` : ask.command ? "Always allow this command" : "Always allow", "outline", answer("always")));
+    // One of an MCP server's tools, though, can be allowed until the chat is done with it.
+    if (ask.tool && ask.chat) bar.append(button("Allow in this chat", "outline", answer("chat")));
     bar.append(button("Don't allow", "ghost", answer("no")));
     card.append(bar);
     return card;

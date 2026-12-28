@@ -417,9 +417,17 @@ defmodule WhittleAssistant.Server do
     begun.()
 
     approve = fn ask ->
-      choice = ask |> Map.put("chat", id) |> Asks.wait()
-      if id, do: History.step(id, ask, choice)
-      choice
+      ask = Map.put(ask, "chat", id)
+
+      # Allowed for this chat before, it's shown with what went ahead without asking.
+      if Asks.allowed?(ask) do
+        History.step(id, ask, :auto)
+        :chat
+      else
+        choice = Asks.wait(ask)
+        if id, do: History.step(id, ask, choice)
+        choice
+      end
     end
 
     ran = fn did -> if id, do: History.step(id, did, :auto) end

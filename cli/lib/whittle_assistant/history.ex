@@ -192,7 +192,7 @@ defmodule WhittleAssistant.History do
 
   @doc """
   Keeps what the person was asked to allow while chat `id` is being answered, and
-  what they said (`:once`, `:always` or `:no`, or `:auto` for what auto mode did without
+  what they said (`:once`, `:always`, `:chat` or `:no`, or `:auto` for what auto mode did without
   asking, `:kept` for what it saved to the memory, `:brief` for a change to its project's brief), with the question it was for.
   """
   def step(id, ask, choice) do

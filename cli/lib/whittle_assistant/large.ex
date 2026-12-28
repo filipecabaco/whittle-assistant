@@ -30,6 +30,7 @@ defmodule WhittleAssistant.Large do
   The large model's answer to `prompt`: `{:ok, text}` or `{:error, why}`.
   `approve:` puts what isn't on the list to the person: given
   `%{"title", "command", "detail"}`, it answers `:once`, `:always` or `:no`.
+  With a `"tool"`, one of an MCP server's that auto mode asks about, also `:chat`.
   `ran:` is told, the same way, what Whittle's auto mode did without asking.
   Without `approve:` nobody is there, so auto mode isn't used.
   `follow:` looks at the answer: given it, what the commands printed and
@@ -444,6 +445,10 @@ defmodule WhittleAssistant.Large do
     shown = %{"title" => tool["title"], "command" => command, "detail" => if(!command, do: text), "why" => why}
     shown = if own?(tool), do: %{shown | "title" => "Change this project's brief", "detail" => brief(text)}, else: shown
 
+    # Which of an MCP server's tools it is, which can be allowed for a chat.
+    name = get_in(tool, ["_meta", "whittle", "tool"])
+    shown = if name && why && !own?(tool), do: Map.put(shown, "tool", name), else: shown
+
     # The saved tokens it's given, by name.
     case get_in(tool, ["_meta", "whittle", "secrets"]) do
       [_ | _] = names -> Map.put(shown, "secrets", names)
@@ -476,7 +481,7 @@ defmodule WhittleAssistant.Large do
 
   defp answered?(:no, _, _), do: false
   defp answered?(:always, entry, false) when entry != nil, do: match?({:ok, _}, Allow.add(entry))
-  defp answered?(said, _, _) when said in [:once, :always], do: true
+  defp answered?(said, _, _) when said in [:once, :always, :chat], do: true
 
   # A file's change, as the person is shown it.
   defp diff(%{"type" => "diff", "path" => path, "newText" => new}), do: "#{path}:\n#{new}"

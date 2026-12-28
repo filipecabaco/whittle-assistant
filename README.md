@@ -200,7 +200,7 @@ Memory, in Settings, shows what agents on this Mac remember, by day, with filter
 
 ### Tools in the chat
 
-The large model can use Whittle's small models and run commands. With auto mode on, only what could lose something shows in the chat first; with it off, anything that changes something or goes online does. You answer Allow once, Always allow (not for what could lose something), or Don't allow. What is always allowed is listed in Settings under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
+The large model can use Whittle's small models and run commands. With auto mode on, only what could lose something shows in the chat first; with it off, anything that changes something or goes online does. You answer Allow once, Always allow (not for what could lose something), Allow in this chat (for an MCP server's tool that auto mode asks about: that tool only, until the app is closed), or Don't allow. What is always allowed is listed in Settings under Commands (`allowed.json`), and only that runs where nobody is there to ask, such as a widget. Because any command may be approved, the assistant's sandbox no longer limits which programs it starts.
 
 ### Components and themes
 

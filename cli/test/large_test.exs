@@ -85,6 +85,18 @@ defmodule WhittleAssistant.LargeTest do
     assert Large.permission(fetch, [%{"optionId" => "answer-0"}], nil) == %{"outcome" => "cancelled"}
   end
 
+  test "an MCP tool that auto mode asks about says which it is, and allowing it for a chat isn't for good" do
+    tool = fn title, more -> %{"kind" => "other", "title" => title, "_meta" => %{"whittle" => Map.put(more, "tool", "vitro__evaluate")}} end
+    risky = tool.("vitro: Evaluate", %{"why" => "its server says that tool may delete or overwrite things"})
+    assert picked(Large.permission(risky, @options, fn %{"tool" => "vitro__evaluate"} -> :chat end)) == "allow_once"
+    assert Allow.list() == []
+    assert picked(Large.permission(risky, @options, nil)) == "reject_once"
+
+    # With auto mode off there's no why, and Always allow is there instead.
+    plain = tool.("vitro: Evaluate", %{})
+    assert picked(Large.permission(plain, @options, fn ask -> if is_map_key(ask, "tool"), do: :no, else: :once end)) == "allow_once"
+  end
+
   test "an answer that takes longer than opening a session does isn't stopped", %{home: home} do
     bin = Path.join(home, "bin")
     File.mkdir_p!(bin)

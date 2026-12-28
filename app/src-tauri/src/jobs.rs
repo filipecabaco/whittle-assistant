@@ -69,9 +69,9 @@ pub fn opening() -> String {
 
 // In Whittle's own folder, not where the app was opened from: in Documents, macOS would
 // hold it until the person let the app in there, which it has no need of.
-fn whittle() -> Command {
+pub fn whittle() -> Command {
     let mut command = Command::new("whittle");
-    command.args(["jobs"]).env("PATH", crate::search_path()).env_remove("PWD").stderr(Stdio::null());
+    command.env("PATH", crate::search_path()).env_remove("PWD").stderr(Stdio::null());
     if let Some(home) = home() {
         command.current_dir(&home).env("PWD", &home);
     }

@@ -373,12 +373,53 @@ defmodule WhittleAssistant.Chat do
       {:ok, edited(widget, "#{widget["name"]} looks new. It's changed wherever it shows.")}
     else
       {:error, {:cant, why, instead}} ->
-        Refused.add(name, instruction, why)
-        {:error, "#{name} didn't change. #{why}#{closest(name, instead)}"}
+        no(name, instruction, why, instead)
+
+      {:error, {:needs, what}} ->
+        fetched(name, instruction, what, opts)
 
       {:error, why} ->
         {:error, "#{name} didn't change. #{why}"}
     end
+  end
+
+  # What a board's rows don't have, no look can show. The large model writes one command that gets it with the rest, and
+  # once the person agrees to that, the widget runs it instead of asking its small model.
+  defp fetched(name, instruction, what, opts) do
+    with {:ok, %{"block" => "board"} = app} <- Widgets.get(name) do
+      case Feed.make(
+             Map.put(app, "answer", shows(app)),
+             app["every"],
+             "#{instruction}\nIts rows don't have this yet, so the command has to get it: #{what}",
+             opts
+           ) do
+        {:ok, widget} ->
+          Widgets.note(name, instruction)
+
+          text =
+            "#{widget["title"]} gets #{what} too now. It no longer asks the #{app["model"]} model: it runs its own command #{Design.every(widget["every"])}: `#{widget["feed"]["command"]}`"
+
+          {:ok, edited(widget, text)}
+
+        {:error, why} ->
+          no(name, instruction, "Its rows don't have #{what}, and it couldn't be added. #{why}", [])
+      end
+    else
+      _ -> no(name, instruction, "What it gets doesn't have #{what}.", [])
+    end
+  end
+
+  # What a board shows now, and the command its rows came from, for the one that takes its place.
+  defp shows(app) do
+    result = result(app)
+    now = if rows = now(result), do: elem(rows, 1)
+    %{"tree" => app["view"], "shown" => result["shown"], "now" => now}
+  end
+
+  # Said as an answer, as it's in Markdown and what's said next is likely about it.
+  defp no(name, instruction, why, instead) do
+    Refused.add(name, instruction, why)
+    {:ok, %{"kind" => "answer", "model" => "large", "text" => "#{name} didn't change. #{why}#{closest(name, instead)}"}}
   end
 
   defp closest(_, []), do: ""
@@ -501,6 +542,9 @@ defmodule WhittleAssistant.Chat do
       {:error, {:cant, _, _}} ->
         nil
 
+      {:error, {:needs, _}} ->
+        nil
+
       {:error, why} when not last? ->
         {:ask, "That tree can't be used. #{why}\nReply again with it put right, in either form, as JSON only."}
 
@@ -592,9 +636,19 @@ defmodule WhittleAssistant.Chat do
     Reply with JSON only, nothing else, in one of these forms:
     1. When only the props of a component that's in the tree change, just those: {"change": "table", "props": {"PROP": NEW VALUE}}. The rest stays as it is. For example, to let someone hide what's done and pick an owner: {"change": "table", "props": {"filters": [{"label": "Hide done", "key": "tag", "not": "done"}, {"label": "Owner", "key": "field.Owner"}]}}
     2. Otherwise the whole new tree, a list of nodes: [{"type": .., "props": {..}, "children": [..]}, ..]. To add a switch between requests, put a choice before the rest: {"type": "choice", "props": {"label": "Show", "options": [{"label": "Mine", "request": "my tasks"}, {"label": "All", "request": "all tasks"}]}}
-    3. If the components can do most of what's asked, do that. If none can do it, don't draw one that only looks like it: reply with {"cant": "why, in one short sentence", "instead": ["up to 3 changes close to it that you could make with these components, as they'd be asked for, such as: group by repository"]}.
+    #{needs(widget)}If the components can do most of what's asked, do that. If none can do it, don't draw one that only looks like it: reply with {"cant": "why, in one short sentence", "instead": ["up to 3 changes close to it that you could make with these components, as they'd be asked for, such as: group by repository"]}.
     """
   end
+
+  # Only a board's rows can be got another way.
+  defp needs(%{"block" => "board"}) do
+    """
+    3. If the components could do it but the rows don't have what it takes, such as who approved something, don't make do with something else: reply with {"needs": "what's missing, in a few words, such as: whether each one is approved"}. You'll then be asked for a command that gets it.
+    4. \
+    """
+  end
+
+  defp needs(_), do: "3. "
 
   # What it took to make some changes, with made-up paths and values.
   defp examples(view, instruction) do
@@ -879,8 +933,14 @@ defmodule WhittleAssistant.Chat do
   defp tree_in(text) do
     with [json] <- Regex.run(~r/[\[{].*[\]}]/s, text), {:ok, tree} <- JSON.decode(json) do
       case tree do
-        %{"cant" => why} when is_binary(why) -> {:error, {:cant, String.slice(why, 0, 300), instead(tree["instead"])}}
-        _ -> {:ok, tree}
+        %{"cant" => why} when is_binary(why) ->
+          {:error, {:cant, String.slice(why, 0, 300), instead(tree["instead"])}}
+
+        %{"needs" => what} when is_binary(what) ->
+          {:error, {:needs, what |> String.slice(0, 200) |> String.trim() |> String.trim_trailing(".")}}
+
+        _ ->
+          {:ok, tree}
       end
     else
       _ -> {:error, "The large model didn't answer with a tree."}

@@ -317,6 +317,16 @@
     },
   };
 
+  // An answer brings its tree each time. One like the last is taken as the last, so its controls are kept too.
+  const trees = new WeakMap();
+  function sameTree(ctx, tree) {
+    if (!ctx?.set) return tree;
+    const says = JSON.stringify(tree), last = trees.get(ctx.set);
+    if (last?.says === says) return last.tree;
+    trees.set(ctx.set, { says, tree });
+    return tree;
+  }
+
   // The controls of each part, kept while the page is open, so a widget that
   // refreshes doesn't lose what's being typed.
   const sifts = new WeakMap();
@@ -1479,7 +1489,7 @@
     // A large model's answer: its words and what it drew.
     if (Array.isArray(r.tree)) {
       if (r.text) n.append(markdown(r.text));
-      n.append(...draw(r.tree, ctx, null));
+      n.append(...draw(sameTree(ctx, r.tree), ctx, null));
       return n;
     }
     const rows = r.view && Array.isArray(r.view.rows) ? r.view.rows : [];

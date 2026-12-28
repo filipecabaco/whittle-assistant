@@ -106,6 +106,79 @@ defmodule WhittleAssistant.FeedTest do
     assert {:ok, %{"answer" => %{"data" => [%{"title" => "Two"}]}}} = Widgets.get(c.name)
   end
 
+  # A board whose rows, from a small model, don't say who approved what.
+  defp board do
+    exec = Application.get_env(:whittle_assistant, :exec)
+
+    on_exit(fn ->
+      if exec, do: Application.put_env(:whittle_assistant, :exec, exec), else: Application.delete_env(:whittle_assistant, :exec)
+    end)
+
+    rows = [%{"title" => "One", "tag" => "Open", "fields" => [["Repository", "a"]]}]
+
+    Application.put_env(:whittle_assistant, :exec, fn
+      ["list" | _], _ -> {~s([{"name":"github","kind":"cli"}]), 0}
+      ["run", "--why" | _], _ -> {~s({"model":"github","why":"rules"}), 0}
+      _, _ -> {JSON.encode!(%{status: "done", shown: "gh search prs --author=@me", view: %{rows: rows}}), 0}
+    end)
+
+    {:ok, %{"name" => name}} = Widgets.make("prs of mine")
+    name
+  end
+
+  # The change is asked first, and answered with `said`; what's asked after it goes to `model/2`.
+  defp model_after(said, ran, replies) do
+    model(ran, replies)
+    then = Application.get_env(:whittle_assistant, :large)
+    me = self()
+
+    Application.put_env(:whittle_assistant, :large, fn :ask, {prompt, opts} ->
+      if prompt =~ "Change how it looks" do
+        send(me, {:change, prompt})
+        {:ok, JSON.encode!(said)}
+      else
+        then.(:ask, {prompt, opts})
+      end
+    end)
+  end
+
+  test "a board that's asked for what its rows don't have gets a command that has it, once the person agrees", c do
+    name = board()
+    File.write!(c.data, ~s([{"title":"One","review":null}]))
+
+    toggle = %{"label" => "Approved", "key" => "review", "is" => "APPROVED"}
+    tree = [%{"type" => "table", "props" => %{"rows" => "{{result.data}}", "columns" => [%{"key" => "title"}], "filters" => [toggle]}}]
+    model_after(%{"needs" => "whether each one is approved."}, [{c.command, nil}], [%{"command" => c.command, "tree" => tree}])
+
+    assert {:ok, %{"kind" => "edited", "text" => text}} = Chat.say("@#{name} a toggle for approved", [], nil, approve: yes())
+    assert text =~ "gets whether each one is approved too now. It no longer asks the github model" and text =~ c.command
+    assert_received {:change, prompt}
+    assert prompt =~ ~s(reply with {"needs") and prompt =~ "\n4. If the components"
+    assert_received {:asked, prompt}
+    assert prompt =~ "gh search prs --author=@me" and prompt =~ "a toggle for approved" and prompt =~ ~s("Repository":"a")
+    assert_received {:agree, %{"command" => _, "every" => "every 30 s"}}
+
+    # Nobody has reviewed it yet, and the switch is kept all the same.
+    assert {:ok, %{"block" => "answer", "every" => 30, "feed" => %{"tree" => ^tree}, "request" => "prs of mine"} = app} = Widgets.get(name)
+    assert {:ok, %{"data" => [%{"title" => "One"}]}} = Widgets.run(app)
+    assert Widgets.asked(name) == ["a toggle for approved"]
+  end
+
+  test "a board stays as it was when what it needs isn't agreed to, or can't be got", c do
+    name = board()
+    {:ok, before} = Widgets.get(name)
+    needs = %{"needs" => "who approved it"}
+
+    model_after(needs, [{c.command, nil}], [%{"command" => c.command, "tree" => @table}])
+    assert {:ok, %{"kind" => "answer", "text" => text}} = Chat.say("@#{name} who approved it", [], nil, approve: fn _ -> :no end)
+    assert text =~ "didn't change. Its rows don't have who approved it" and text =~ "You didn't allow the command"
+
+    model_after(needs, [], [%{"cant" => "Nothing says."}])
+    assert {:ok, %{"kind" => "answer", "text" => text}} = Chat.say("@#{name} who approved it", [], nil, approve: yes())
+    assert text =~ "Nothing says."
+    assert {:ok, ^before} = Widgets.get(name)
+  end
+
   test "without a name, it's about the widget last spoken of", c do
     model([{c.command, nil}], [%{"command" => c.command, "tree" => @table}])
     history = [%{"role" => "you", "text" => "@#{c.name} refresh"}, %{"role" => "whittle", "text" => "Up to date."}]

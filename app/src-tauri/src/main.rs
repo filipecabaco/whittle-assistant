@@ -8,6 +8,8 @@ use tauri_plugin_shell::ShellExt;
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::process::CommandExt;
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -176,6 +178,7 @@ fn main() {
             tauri::RunEvent::Exit => {
                 if !EXIT_READY.load(Ordering::SeqCst) {
                     stop_sidecar();
+                    stop_models();
                 }
             }
             // Clicking the Dock icon brings the window back.
@@ -208,6 +211,7 @@ fn quit(app: &tauri::AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         stop_sidecar();
+        stop_models();
         EXIT_READY.store(true, Ordering::SeqCst);
         // exit() rather than process::exit: it runs RunEvent::Exit, so plugins
         // clean up after themselves and the webview flushes its storage.
@@ -654,6 +658,15 @@ fn stop_sidecar() {
 
     // The sidecar removes it on a clean stop; a crash would leave it behind.
     let _ = std::fs::remove_file(heartbeat_socket());
+}
+
+// Unloads every model, as `whittle stop` does, once nothing here can ask for one again.
+// Not waited for: it's in a process group of its own, so it ends after the app has.
+fn stop_models() {
+    match jobs::whittle().arg("stop").stdin(Stdio::null()).stdout(Stdio::null()).process_group(0).spawn() {
+        Ok(child) => log::info!(target: "models", "stopping them (pid {})", child.id()),
+        Err(error) => log::warn!(target: "models", "couldn't run whittle to stop them: {}", error),
+    }
 }
 
 fn wait_until(timeout: Duration, done: impl Fn() -> bool) -> bool {

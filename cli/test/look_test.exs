@@ -118,7 +118,8 @@ defmodule WhittleAssistant.LookTest do
     cant = %{"cant" => "A button can't restart one container.", "instead" => ["only the\n`stopped` ones", 1, "group by state"]}
     large(true, [JSON.encode!(cant), "not asked"])
 
-    assert {:error, why} = Chat.say("@#{name} add a restart button to each", [], nil, draws: true)
+    assert {:ok, %{"kind" => "answer", "model" => "large", "text" => why}} =
+             Chat.say("@#{name} add a restart button to each", [], nil, draws: true)
 
     assert why ==
              "#{name} didn't change. A button can't restart one container.\n\nWhat would work:\n\n- `@#{name} only the stopped ones`\n- `@#{name} group by state`"

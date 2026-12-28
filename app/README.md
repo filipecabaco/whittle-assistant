@@ -2,7 +2,7 @@
 
 The assistant from `cli/` in a window of its own. The window is a [Tauri](https://tauri.app) app, made with [ex_tauri](https://github.com/filipecabaco/ex_tauri). Its backend is this Mix project, which serves `WhittleAssistant.Server` from `../cli`, packed into one file by [Ampoule](https://github.com/filipecabaco/ampoule) and carried inside the app.
 
-When the window opens, it starts the backend on a free port and shows it. The backend also serves on 4749, where Raycast and `whittle-assistant` look, unless `whittle-assistant serve` already has that port. Closing the window stops the backend.
+When the window opens, it starts the backend on a free port and shows it. The backend also serves on 4749, where Raycast and `whittle-assistant` look, unless `whittle-assistant serve` already has that port. Closing the window stops the backend, then runs `whittle stop`, which unloads every model, whatever else was using them.
 
 The app runs `whittle` from your PATH or `~/.local/bin/whittle`, and keeps its data where the CLI does: `~/.local/share/whittle-assistant` and `~/.whittle`.
 

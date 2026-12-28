@@ -16,7 +16,7 @@ defmodule WhittleAssistant.History do
   chat of earlier versions, `chat.json`, becomes the first.
   """
 
-  alias WhittleAssistant.{Files, Projects, Stop}
+  alias WhittleAssistant.{Files, Projects, Refused, Stop}
 
   @keep 200
   @big 100_000
@@ -106,8 +106,11 @@ defmodule WhittleAssistant.History do
     end
   end
 
-  @doc "Deletes every chat."
-  def clear, do: Enum.each(list(), &remove(&1["id"]))
+  @doc "Deletes every chat, and what was asked in them that no widget could do."
+  def clear do
+    Refused.clear()
+    Enum.each(list(), &remove(&1["id"]))
+  end
 
   defp forget(id) do
     waiting = Enum.find_value(index()["chats"], [], &(&1["id"] == id && &1["queue"])) || []

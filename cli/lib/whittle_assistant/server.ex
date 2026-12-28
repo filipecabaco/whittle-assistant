@@ -234,7 +234,7 @@ defmodule WhittleAssistant.Server do
 
   get "/kit" do
     with {:ok, board} <- board(nil) do
-      html(conn, Page.gallery(board))
+      html(conn, Page.gallery(board, key()))
     else
       {:error, why} -> html(conn, 404, Page.missing(why))
     end

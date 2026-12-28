@@ -26,6 +26,17 @@ defmodule WhittleAssistant.Kit do
   @tones ~w(default muted success warning danger)
   @variants ~w(default secondary outline ghost destructive)
 
+  # What a component that shows rows takes besides them. All of it works on the page, on the rows already there.
+  @rows %{
+    "search" => :boolean,
+    "filters" => :filters,
+    "sort" => :sort,
+    "page" => {:enum, [10, 25, 50, 100]},
+    "details" => :boolean,
+    "empty" => :string
+  }
+  @with_rows ~w(table list kanban timeline)
+
   @components %{
     "stack" => %{
       about: "Lays its children out in a column, or a row.",
@@ -128,6 +139,19 @@ defmodule WhittleAssistant.Kit do
       children: false,
       example: %{"type" => "code", "props" => %{"text" => "NAMES     STATUS\nweb       Up 3 hours"}}
     },
+    "copy" => %{
+      about: "A line of text to take somewhere else, such as a command or an address, with a button that copies it.",
+      props: %{"text" => :string, "label" => :string},
+      children: false,
+      example: %{"type" => "copy", "props" => %{"label" => "Install", "text" => "brew install jq"}}
+    },
+    "avatar" => %{
+      about:
+        "Someone's or something's name, with its initials in a circle. Nothing is fetched for it. In a table, a column with avatar: true shows these.",
+      props: %{"name" => :string},
+      children: false,
+      example: %{"type" => "avatar", "props" => %{"name" => "Ada Lovelace"}}
+    },
     "kbd" => %{
       about: "A key to press.",
       props: %{"text" => :string},
@@ -167,8 +191,8 @@ defmodule WhittleAssistant.Kit do
     },
     "table" => %{
       about:
-        "Rows as a table. `rows` is a list, usually {{result.view.rows}}; `columns` are {key, label, badge}: the key a path in a row, such as title or field.Status, the label its heading, and badge: true for a state.",
-      props: %{"rows" => :any, "columns" => :list, "empty" => :string, "search" => :boolean, "filters" => :filters},
+        "Rows as a table. `rows` is a list, usually {{result.view.rows}}; `columns` are {key, label, badge, avatar, hidden}: the key a path in a row, such as title or field.Status, the label its heading, and badge: true for a state.",
+      props: Map.merge(@rows, %{"rows" => :any, "columns" => :list, "group" => :groups, "pick" => :boolean}),
       children: false,
       example: %{
         "type" => "table",
@@ -192,7 +216,7 @@ defmodule WhittleAssistant.Kit do
     },
     "list" => %{
       about: "Whittle's rows as a list: title, subtitle and tag, grouped when they have groups.",
-      props: %{"rows" => :any, "empty" => :string, "search" => :boolean, "filters" => :filters},
+      props: Map.merge(@rows, %{"rows" => :any, "group" => :groups}),
       children: false,
       example: %{
         "type" => "list",
@@ -358,7 +382,7 @@ defmodule WhittleAssistant.Kit do
     "timeline" => %{
       about:
         "What happened, or will, and when, in the order given. `items` are {time, title, detail, tag}, or Whittle's rows. For steps with a state, use steps.",
-      props: %{"items" => :any, "empty" => :string, "search" => :boolean, "filters" => :filters},
+      props: Map.put(@rows, "items", :any),
       children: false,
       example: %{
         "type" => "timeline",
@@ -374,7 +398,7 @@ defmodule WhittleAssistant.Kit do
     "kanban" => %{
       about:
         "Rows in columns by their state. `rows` is a list, usually {{result.view.rows}}; `by` is the path to group by (tag unless said). A card shows title and subtitle.",
-      props: %{"rows" => :any, "by" => :string, "empty" => :string, "search" => :boolean, "filters" => :filters},
+      props: Map.merge(@rows, %{"rows" => :any, "by" => :string}),
       children: false,
       example: %{
         "type" => "kanban",
@@ -494,10 +518,130 @@ defmodule WhittleAssistant.Kit do
         "about" => c.about,
         "children" => c.children,
         "props" => Map.new(c.props, fn {prop, type} -> {prop, describe(type)} end),
-        "example" => c.example
+        "example" => c.example,
+        "examples" => for({about, view} <- examples(name), do: %{"about" => about, "view" => view})
       }
     end
   end
+
+  # Changes people ask for, and the props that make them. Each is an example in the gallery, and the large model is
+  # given them when it changes a widget, so a new kind of filter needs one here.
+  @asks [
+    {"hide the drafts unless I ask for them", %{"filters" => [%{"label" => "Hide drafts", "key" => "tag", "not" => "Draft", "on" => true}]},
+     @with_rows},
+    {"let me pick several repositories", %{"filters" => [%{"label" => "Repository", "key" => "field.Repository", "many" => true}]},
+     @with_rows},
+    {"fuzzy match on the repository", %{"filters" => [%{"label" => "Repository", "key" => "field.Repository", "find" => true}]},
+     @with_rows},
+    {"filter by organization, when rows have only owner/name",
+     %{"filters" => [%{"label" => "Organization", "key" => "field.Repository", "before" => "/"}]}, @with_rows},
+    {"only what changed in the last 7 days, and let me choose the dates",
+     %{
+       "filters" => [
+         %{"label" => "Last 7 days", "key" => "date", "last" => 7},
+         %{"label" => "Updated", "key" => "date", "range" => true}
+       ]
+     }, @with_rows},
+    {"a switch for the big ones, over 100 lines", %{"filters" => [%{"label" => "Over 100 lines", "key" => "field.Lines", "above" => 100}]},
+     @with_rows},
+    {"newest first", %{"sort" => %{"key" => "date", "down" => true}}, @with_rows},
+    {"group by repository, or by state",
+     %{"group" => [%{"label" => "Repository", "key" => "field.Repository", "on" => true}, %{"label" => "State", "key" => "tag"}]},
+     ~w(table list)},
+    {"let me choose the columns, and hide the lines to start with",
+     %{
+       "pick" => true,
+       "columns" => [
+         %{"key" => "title", "label" => "Title"},
+         %{"key" => "field.Author", "label" => "Author", "avatar" => true},
+         %{"key" => "tag", "label" => "State", "badge" => true},
+         %{"key" => "field.Lines", "label" => "Lines", "hidden" => true}
+       ]
+     }, ~w(table)},
+    {"25 at a time, with everything about one behind a button", %{"page" => 25, "details" => true}, @with_rows}
+  ]
+
+  # More of what a component can look like, beside its `example`.
+  @more %{
+    "stat" => [
+      {"One that got worse", %{"label" => "Failed builds", "value" => 4, "change" => "+3", "good" => "down", "tone" => "danger"}},
+      {"Only a number", %{"label" => "Running", "value" => 12}}
+    ],
+    "progress" => [{"Nearly full", %{"label" => "Memory", "value" => "93%", "tone" => "danger"}}],
+    "gauge" => [{"Running low", %{"label" => "Battery", "value" => "11%", "tone" => "danger"}}],
+    "alert" => [
+      {"Something failed", %{"title" => "The build failed", "text" => "2 tests didn't pass.", "tone" => "danger"}},
+      {"All is well", %{"title" => "Up to date", "tone" => "success"}}
+    ],
+    "chart" => [
+      {"Over time, as a line",
+       %{"kind" => "line", "title" => "Requests", "data" => [["Mon", 120], ["Tue", 180], ["Wed", 150], ["Thu", 240]]}},
+      {"Over time, filled",
+       %{"kind" => "area", "title" => "Memory", "unit" => " GB", "data" => [["9:00", 6], ["10:00", 9], ["11:00", 8], ["12:00", 12]]}},
+      {"A few side by side", %{"kind" => "bar", "title" => "Commits", "data" => [["Mon", 3], ["Tue", 7], ["Wed", 2]]}},
+      {"Small, with no labels", %{"kind" => "spark", "data" => [3, 5, 4, 8, 6, 9]}}
+    ],
+    "copy" => [{"An address", %{"text" => "http://127.0.0.1:4749"}}],
+    "avatar" => [{"A user's name", %{"name" => "@octocat"}}]
+  }
+
+  # Made up, for `@asks` to be drawn with.
+  defp sample("timeline"), do: %{"items" => sample()}
+
+  defp sample("table") do
+    columns = [
+      %{"key" => "title", "label" => "Title"},
+      %{"key" => "field.Repository", "label" => "Repository"},
+      %{"key" => "tag", "label" => "State", "badge" => true},
+      %{"key" => "date", "label" => "Updated"}
+    ]
+
+    %{"rows" => sample(), "columns" => columns}
+  end
+
+  defp sample(_), do: %{"rows" => sample()}
+
+  defp sample do
+    for {title, repository, author, state, date, lines} <- [
+          {"Fix the login page", "acme/web", "Ada Lovelace", "Open", "2026-12-28", 42},
+          {"Faster search", "acme/api", "Alan Turing", "Draft", "2026-12-27", 310},
+          {"New icons", "acme/web", "Grace Hopper", "Open", "2026-12-20", 1200},
+          {"Update the packages", "tools/cli", "Alan Turing", "Merged", "2026-11-30", 9}
+        ] do
+      fields = %{"Repository" => repository, "Author" => author, "Lines" => lines}
+      %{"title" => title, "subtitle" => repository, "tag" => state, "date" => date, "field" => fields}
+    end
+  end
+
+  # `{what it shows, a tree}`, besides a component's `example`. What rows can do is shown once, with a table.
+  defp examples("table"),
+    do: for({asked, props, _} <- @asks, do: {asked, %{"type" => "table", "props" => Map.merge(sample("table"), props)}})
+
+  defp examples(name), do: for({about, props} <- @more[name] || [], do: {about, %{"type" => name, "props" => props}})
+
+  @doc """
+  What some changes took, for a model to change a widget by: those for the
+  components in its tree, and the looks of the ones `asked` names.
+  """
+  def changes(types, asked) do
+    rows = Enum.filter(types, &(&1 in @with_rows))
+
+    changes =
+      for {words, props, for} <- @asks,
+          type = Enum.find(rows, &(&1 in for)),
+          do: "- #{words}: #{JSON.encode!(%{"change" => type, "props" => props})}"
+
+    looks =
+      for {name, examples} <- @more,
+          asked =~ ~r/\b#{name}s?\b/i,
+          {about, props} <- examples,
+          do: "- #{about}: #{JSON.encode!(%{"type" => name, "props" => props})}"
+
+    Enum.join(changes ++ looks, "\n")
+  end
+
+  @doc "The kinds of component that show rows."
+  def with_rows, do: @with_rows
 
   # What a reply in the chat can't hold: it has nothing to run, type in or switch.
   @interactive ~w(input textarea select choice button result updated theme)
@@ -528,13 +672,16 @@ defmodule WhittleAssistant.Kit do
     - things with several facts each: table. Things moving through states: kanban. Events with a time: timeline.
     - prose: text or markdown. The time now, here or somewhere: clock. Time left until something: countdown. Both keep going by themselves, so never write the time out as text.
     A row with a `url` is opened from its title, in a table, list, kanban or timeline: keep `url` in the row, and give it no column. An address in text is a link too.
-    A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}, and {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. {label, key, "find": true} is a field to type in instead, for that one path, where close spellings count: use it when there are many values, or for fuzzy matching. Any of them can go by a part of the value, with `before` or `after` and the text it's split at: {"label": "Owner", "key": "field.Repository", "before": "/"} is a menu of owners, from owner/name. `search` and `filters` are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
+    A table, list, kanban or timeline that may be long takes `search: true`: a field that finds rows as someone types, shown from 8 rows. `filters` narrows them: {label, key, is|not|has: TEXT} is a switch, such as {"label": "Only failing", "key": "tag", "is": "failed"}. So are above|below: NUMBER (or a size, such as "1 GB") and last|next: DAYS, for dates. A switch with "on": true starts on. And {label, key} alone is a menu of all the rows have there, with one to show them all, so give one menu and not a switch for each value. {label, key, "find": true} is a field to type in instead, for that one path, where close spellings count: use it when there are many values, or for fuzzy matching. {label, key, "many": true} picks several values, with how many rows have each. {label, key, "range": true} is a from and a to, for numbers or dates. Any of them can go by a part of the value, with `before` or `after` and the text it's split at: {"label": "Owner", "key": "field.Repository", "before": "/"} is a menu of owners, from owner/name. There may be 12; from the fifth on, those after the third go in a box, so put the ones used most first.
+    They also take `sort`, the order to start in: {"key": "date", "down": true} is newest first; a table's headings sort it when pressed, so it needs nothing for that. `page` is how many rows show at a time, and `details: true` puts a button on each row for all its fields. A table or list takes `group`, a menu of what to group by: [{label, key, "on": true}], with on for the one it starts with. A table with `pick: true` lets someone choose its columns, and a column with `hidden: true` starts out of sight.
+    All of these are props of that component and work at once on the rows already here, so use them for anything the rows can say: only some, hide some, pick one.
     Put the answer first and the detail after it, in tabs or an accordion if it's long. Use as few parts as show it, one card at most, and no card inside a card.\
     """
   end
 
   defp brief_type({:enum, values}), do: Enum.map_join(values, "|", &to_string/1)
-  defp brief_type(type) when type in [:filters, :requests], do: "list"
+  defp brief_type(type) when type in [:filters, :requests, :groups], do: "list"
+  defp brief_type(:sort), do: "{key, down}"
   defp brief_type(type), do: Atom.to_string(type)
 
   @doc "Checks a tree a reply in the chat brings: only `display/0` components, no `result` needed."
@@ -555,7 +702,13 @@ defmodule WhittleAssistant.Kit do
   defp describe({:enum, values}), do: %{"one of" => values}
 
   defp describe(:filters),
-    do: "list of {label, key}, with one of is, not, has or find: true, and before or after to go by a part of the value"
+    do:
+      "list of {label, key}, with one of is, not, has, above, below, last, next, find: true, many: true or range: true; on: true for a switch that starts on; and before or after to go by a part of the value"
+
+  defp describe(:groups),
+    do: "list of {label, key}, with before or after to go by a part of the value, and on: true for the one it starts with"
+
+  defp describe(:sort), do: "{key, down: true for the highest first}"
 
   defp describe(:requests), do: "list of {label, request}"
   defp describe(type), do: Atom.to_string(type)
@@ -740,10 +893,19 @@ defmodule WhittleAssistant.Kit do
   defp value(list, :requests, at) when is_list(list) and length(list) in 2..8, do: each(list, at, &asks/2)
   defp value(_, :requests, at), do: {:error, "#{at} should be a list of 2 to 8 {label, request}."}
 
-  defp value(list, :filters, at) when is_list(list) and length(list) <= 6,
+  defp value(list, :filters, at) when is_list(list) and length(list) <= 12,
     do: with(:ok <- each(list, at, &filter/2), do: labels(list, at))
 
-  defp value(_, :filters, at), do: {:error, "#{at} should be a list of up to 6 {label, key}."}
+  defp value(_, :filters, at), do: {:error, "#{at} should be a list of up to 12 {label, key}."}
+
+  defp value(list, :groups, at) when is_list(list) and length(list) <= 6, do: each(list, at, &group/2)
+  defp value(_, :groups, at), do: {:error, "#{at} should be a list of up to 6 {label, key}."}
+
+  defp value(%{"key" => key} = sort, :sort, at) do
+    with :ok <- only(sort, ~w(key down), at), :ok <- key(key, "#{at}.key"), do: value(sort["down"] || false, :boolean, "#{at}.down")
+  end
+
+  defp value(_, :sort, at), do: {:error, "#{at} should be {key, down}."}
   # A binding stands for any type; the page reads it when it draws.
   defp value("{{" <> _ = text, _, at), do: string(text, at)
   defp value(text, :string, at) when is_binary(text), do: string(text, at)
@@ -767,27 +929,77 @@ defmodule WhittleAssistant.Kit do
 
   defp asks(_, at), do: {:error, "#{at} should be {label, request}."}
 
+  @typed ~w(find many range)
+  @switches ~w(is not has above below last next)
+
   defp filter(%{"label" => label, "key" => key} = filter, at) do
-    with :ok <- only(filter, ~w(label key is not has find before after), at),
-         :ok <- said(label, "#{at}.label"),
-         :ok <- key(key, "#{at}.key"),
-         :ok <- split(Map.take(filter, ~w(before after)) |> Map.to_list(), at) do
-      case Map.take(filter, ~w(is not has find)) |> Map.to_list() do
-        [] -> :ok
-        [{"find", true}] -> :ok
-        [{"find", _}] -> {:error, "#{at}.find can only be true: what to find is typed on the page."}
-        [{rule, value}] -> said(value, "#{at}.#{rule}")
-        _ -> {:error, "#{at} takes one of is, not, has and find."}
+    with :ok <- only(filter, ~w(label key on before after) ++ @typed ++ @switches, at),
+         :ok <- named(label, key, filter, at),
+         :ok <- kind(Map.take(filter, @typed ++ @switches) |> Map.to_list(), at) do
+      case filter do
+        %{"on" => on} when not is_boolean(on) ->
+          {:error, "#{at}.on should be true or false."}
+
+        %{"on" => _} ->
+          if Enum.any?(@switches, &filter[&1]),
+            do: :ok,
+            else: {:error, "#{at}.on is only for a switch, with one of #{Enum.join(@switches, ", ")}."}
+
+        _ ->
+          :ok
       end
     end
   end
 
   defp filter(_, at), do: {:error, "#{at} should have a label and a key."}
 
+  defp kind([], _), do: :ok
+  defp kind([{kind, true}], _) when kind in @typed, do: :ok
+  defp kind([{kind, _}], at) when kind in @typed, do: {:error, "#{at}.#{kind} can only be true: what it's for is chosen on the page."}
+  defp kind([{kind, text}], at) when kind in ~w(is not has), do: said(text, "#{at}.#{kind}")
+  defp kind([{kind, days}], _) when kind in ~w(last next) and days in 0..3650, do: :ok
+  defp kind([{kind, _}], at) when kind in ~w(last next), do: {:error, "#{at}.#{kind} should be a number of days."}
+  defp kind([{"above", from}, {"below", to}], at), do: with(:ok <- kind([{"above", from}], at), do: kind([{"below", to}], at))
+
+  defp kind([{kind, n}], at) when kind in ~w(above below),
+    do: if(quantity(n), do: :ok, else: {:error, "#{at}.#{kind} should be a number, or a size such as 1 GB."})
+
+  defp kind(_, at), do: {:error, "#{at} takes one of #{Enum.join(@switches ++ @typed, ", ")}, or above and below together."}
+
+  @doc "A number, or text that's one with what's often around it, such as $1,200, 42% or 1.5 GB, as the page reads it; nil for the rest."
+  def quantity(n) when is_number(n), do: n
+
+  def quantity(text) when is_binary(text) do
+    with [_, number | unit] <- Regex.run(~r/^\s*[$€£]?\s*(-?[\d,]*\.?\d+)\s*(%|[KMGT]?i?B)?\s*$/iu, text),
+         number = number |> String.replace(",", "") |> String.replace(~r/^(-?)\./, "\\g{1}0."),
+         {n, ""} <- Float.parse(number),
+         do: n * Integer.pow(1000, size(unit)),
+         else: (_ -> nil)
+  end
+
+  def quantity(_), do: nil
+
+  defp size([unit]) when unit != "%", do: Enum.find_index(~w(B K M G T), &(&1 == String.upcase(String.first(unit))))
+  defp size(_), do: 0
+
+  defp group(%{"label" => label, "key" => key} = group, at) do
+    with :ok <- only(group, ~w(label key on before after), at),
+         :ok <- named(label, key, group, at),
+         do: value(group["on"] || false, :boolean, "#{at}.on")
+  end
+
+  defp group(_, at), do: {:error, "#{at} should have a label and a key."}
+
+  defp named(label, key, node, at) do
+    with :ok <- said(label, "#{at}.label"),
+         :ok <- key(key, "#{at}.key"),
+         do: split(Map.take(node, ~w(before after)) |> Map.to_list(), at)
+  end
+
   # The page keeps each control by its label, so one that's typed in can't share its label. Others that do aren't refused:
   # a widget saved with them would lose its look, as saved ones are checked too.
   defp labels(filters, at) do
-    typed = for %{"find" => true, "label" => label} <- filters, do: label
+    typed = for f <- filters, Enum.any?(~w(find many range on above below last next), &f[&1]), do: f["label"]
 
     case Enum.filter(typed, fn label -> Enum.count(filters, &(&1["label"] == label)) > 1 end) do
       [] -> :ok

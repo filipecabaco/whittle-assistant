@@ -77,6 +77,7 @@ defmodule WhittleAssistant.CLI do
     whittle-assistant widget view NAME FILE        give a widget a new tree (- reads it from stdin), checked first
     whittle-assistant widget design NAME           design a board again, from what its model answers now
     whittle-assistant widget check FILE            check a tree without keeping it
+    whittle-assistant widget refused [--json]      changes you asked for that nothing here can do (--clear forgets them)
     The gallery, with System, Light and Dark: http://127.0.0.1:4749/kit
 
   In the chat, "@NAME make it a table of names only" changes a widget's look.
@@ -311,6 +312,16 @@ defmodule WhittleAssistant.CLI do
          do: "Designed #{w["name"]}.#{designed(w)} Reload the assistant to see it.",
          else: "#{w["name"]} has nothing to design from, so it keeps its block's look."
        )}
+    end
+  end
+
+  defp micro(["refused", "--clear"]), do: with(:ok <- WhittleAssistant.Refused.clear(), do: {:ok, "Forgotten."})
+  defp micro(["refused", "--json"]), do: {:ok, JSON.encode!(WhittleAssistant.Refused.list())}
+
+  defp micro(["refused"]) do
+    case WhittleAssistant.Refused.list() do
+      [] -> {:ok, "Nothing has been refused."}
+      all -> {:ok, Enum.map_join(all, "\n", &"#{String.slice(&1["at"], 0, 10)}  @#{&1["widget"]} #{&1["asked"]}\n            #{&1["why"]}")}
     end
   end
 

@@ -27,6 +27,10 @@ defmodule WhittleAssistant.KitTest do
     for c <- Kit.catalog(), c["example"] do
       assert Kit.check([c["example"], @result]) == :ok, "#{c["name"]}'s example: #{inspect(Kit.check([c["example"], @result]))}"
     end
+
+    for c <- Kit.catalog(), %{"about" => about, "view" => view} <- c["examples"] do
+      assert {^about, :ok} = {about, Kit.check([view, @result])}
+    end
   end
 
   test "each block starts with a view the kit takes" do
@@ -114,6 +118,68 @@ defmodule WhittleAssistant.KitTest do
     assert {:error, "view[0] (table).filters[0].before should be" <> _} = check.([Map.put(repo, "before", "")])
     assert {:error, "view[0] (table).filters has two called \"Repository\"" <> _} = check.([repo, Map.put(repo, "find", true)])
     assert :ok = check.([repo, repo])
+  end
+
+  test "switches can start on, and go by numbers and dates; several values and ranges can be chosen" do
+    check = fn filter ->
+      Kit.check([%{"type" => "list", "props" => %{"filters" => [Map.merge(%{"label" => "A", "key" => "field.A"}, filter)]}}, @result])
+    end
+
+    for ok <- [
+          %{"not" => "Draft", "on" => true},
+          %{"above" => 100},
+          %{"above" => "1.5 GB", "below" => "2 TB", "on" => false},
+          %{"last" => 7},
+          %{"next" => 0},
+          %{"many" => true, "before" => "/"},
+          %{"range" => true}
+        ],
+        do: assert({ok, :ok} == {ok, check.(ok)})
+
+    assert {:error, "view[0] (list).filters[0].on is only for a switch" <> _} = check.(%{"on" => true})
+    assert {:error, "view[0] (list).filters[0].on should be true or false."} = check.(%{"is" => "a", "on" => "yes"})
+    assert {:error, "view[0] (list).filters[0].above should be a number" <> _} = check.(%{"above" => "a lot"})
+    assert {:error, "view[0] (list).filters[0].last should be a number of days."} = check.(%{"last" => "week"})
+    assert {:error, "view[0] (list).filters[0].many can only be true" <> _} = check.(%{"many" => ["a"]})
+    assert {:error, "view[0] (list).filters[0] takes one of" <> _} = check.(%{"above" => 1, "is" => "a"})
+  end
+
+  test "a number is read with what's around it, as the page reads it" do
+    for {text, n} <- [{"$1,200", 1200.0}, {"42%", 42.0}, {"1.5 GB", 1.5e9}, {"900 MiB", 9.0e8}, {"-.5", -0.5}, {7, 7}],
+        do: assert({text, n} == {text, Kit.quantity(text)})
+
+    for text <- ["", "3 hours", "v1.2", "2026-12-28", nil], do: assert({text, nil} == {text, Kit.quantity(text)})
+  end
+
+  test "rows can be ordered, grouped and shown some at a time, and up to 12 filters fit" do
+    check = fn type, props -> Kit.check([%{"type" => type, "props" => props}, @result]) end
+    many = fn n -> for i <- 1..n, do: %{"label" => "F#{i}", "key" => "tag"} end
+    group = [%{"label" => "Owner", "key" => "field.Repo", "before" => "/", "on" => true}]
+
+    assert :ok =
+             check.("table", %{
+               "sort" => %{"key" => "date", "down" => true},
+               "group" => group,
+               "page" => 25,
+               "details" => true,
+               "pick" => true
+             })
+
+    assert :ok = check.("list", %{"filters" => many.(12)})
+    assert {:error, "view[0] (list).filters should be a list of up to 12" <> _} = check.("list", %{"filters" => many.(13)})
+    assert {:error, "view[0] (table).sort should be" <> _} = check.("table", %{"sort" => "date"})
+    assert {:error, "view[0] (table).sort.down is" <> _} = check.("table", %{"sort" => %{"key" => "date", "down" => "yes"}})
+    assert {:error, "view[0] (table).group[0] should have" <> _} = check.("table", %{"group" => ["tag"]})
+    assert {:error, "view[0] (kanban) has no prop group" <> _} = check.("kanban", %{"group" => group})
+    assert {:error, "view[0] (table).page is 30" <> _} = check.("table", %{"page" => 30})
+  end
+
+  test "the changes a model is shown are for the components it has, or that were named" do
+    assert Kit.changes(["table"], "newest first") =~ ~s("change":"table")
+    assert Kit.changes(["stack", "kanban"], "x") =~ ~s("change":"kanban")
+    refute Kit.changes(["kanban"], "x") =~ ~s("group")
+    assert Kit.changes(["stat"], "x") == ""
+    assert Kit.changes(["stat"], "as a line chart") =~ ~s("kind":"line")
   end
 
   test "a board asks one of its tree's choices, and nothing else a page sends" do

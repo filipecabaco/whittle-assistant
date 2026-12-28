@@ -115,10 +115,19 @@ defmodule WhittleAssistant.LookTest do
     name = widget()
     {:ok, %{"view" => before}} = Widgets.get(name)
     page()
-    large(true, [~s({"cant": "A button can't restart one container."}), "not asked"])
+    cant = %{"cant" => "A button can't restart one container.", "instead" => ["only the\n`stopped` ones", 1, "group by state"]}
+    large(true, [JSON.encode!(cant), "not asked"])
 
     assert {:error, why} = Chat.say("@#{name} add a restart button to each", [], nil, draws: true)
-    assert why == "#{name} didn't change. A button can't restart one container."
+
+    assert why ==
+             "#{name} didn't change. A button can't restart one container.\n\nWhat would work:\n\n- `@#{name} only the stopped ones`\n- `@#{name} group by state`"
+
+    assert [%{"widget" => ^name, "asked" => "add a restart button to each", "why" => "A button can't restart one container."}] =
+             WhittleAssistant.Refused.list()
+
+    WhittleAssistant.History.clear()
+    assert [] = WhittleAssistant.Refused.list()
     assert_received {:asked, _, @png}
     refute_received {:asked, _, _}
     assert {:ok, %{"view" => ^before}} = Widgets.get(name)
@@ -175,6 +184,17 @@ defmodule WhittleAssistant.LookTest do
 
     {:ok, %{"view" => view}} = Widgets.get(name)
     assert JSON.encode!(view) =~ ~s("find":true)
+
+    # What it's ordered by, and a filter for days, both of what rows don't have.
+    sort = JSON.encode!(%{"change" => "table", "props" => %{"sort" => %{"key" => "field.When"}}})
+    large(false, [sort, menu.("tag", %{"last" => 7}), menu.("tag", %{"not" => "MERGED", "on" => true})])
+    assert {:ok, _} = Chat.say("@#{name} newest first")
+    assert_received {:asked, prompt, nil}
+    assert prompt =~ "Some changes and what they took" and prompt =~ ~s("sort":{)
+    assert_received {:asked, "That wouldn't work. The sort reads field.When, which no row has." <> _, nil}
+    assert_received {:asked, "That wouldn't work. The filter \"State\" is for dates such as" <> _, nil}
+    {:ok, %{"view" => view}} = Widgets.get(name)
+    assert JSON.encode!(view) =~ ~s("on":true)
 
     large(false, [~s({"change": "gauge", "props": {}}), ~s({"change": "table", "props": {}, "children": []}), "no"])
     assert {:error, _} = Chat.say("@#{name} filter by repo")

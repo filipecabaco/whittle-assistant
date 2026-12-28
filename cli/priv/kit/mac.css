@@ -185,6 +185,10 @@
 /* Drawn inside: a widget clips what sticks out of it. */
 .mac .a-widget .k-sift :is(.k-input, .k-select):focus { outline-offset: -3px; }
 .mac .k-toggle { min-height: 24px; padding: 3px 11px; border: 0; font-size: 12px; line-height: 18px; background: var(--control); box-shadow: var(--control-edge); }
+.mac .k-reset { background: none; box-shadow: none; }
+.mac .k-more { min-width: 24px; min-height: 22px; }
+.mac .k-pop { background: var(--menu, var(--card)); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); }
+.mac .k-tick { padding: 2px 0; }
 .mac .k-toggle[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
 
 /* Segments. */
@@ -403,6 +407,6 @@
 .mac :is(.a-sure, .w-dialog) .k-button.ghost { background: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { .mac .a-widget :is(.a-more-button, .k-icon-button) { transition: none; } }
-@media (prefers-reduced-transparency: reduce) { .k-menu, .mac .a-head { -webkit-backdrop-filter: none; backdrop-filter: none; } .k-menu { background: var(--card); } .mac :is(.a-actions .k-button, .a-say .k-textarea, .a-file) { background: var(--card); } }
+@media (prefers-reduced-transparency: reduce) { .mac .k-pop { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; } .k-menu, .mac .a-head { -webkit-backdrop-filter: none; backdrop-filter: none; } .k-menu { background: var(--card); } .mac :is(.a-actions .k-button, .a-say .k-textarea, .a-file) { background: var(--card); } }
 @media (prefers-contrast: more) { .mac { --muted-foreground: var(--foreground); --border: var(--foreground); --input: var(--foreground); } }
 }

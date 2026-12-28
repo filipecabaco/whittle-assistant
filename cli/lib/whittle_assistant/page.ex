@@ -500,8 +500,8 @@ defmodule WhittleAssistant.Page do
     )
   end
 
-  @doc "Every component, drawn from its example, with a made-up answer for the ones that show one."
-  def gallery(board) do
+  @doc "Every component, drawn from its examples, with a made-up answer for the ones that show one."
+  def gallery(board, key) do
     sample = %{
       "status" => "done",
       "model" => "docker",
@@ -516,15 +516,22 @@ defmodule WhittleAssistant.Page do
     }
 
     items =
-      for c <- Kit.catalog(), c["example"] do
-        %{name: c["name"], about: c["about"], view: [c["example"]], result: if(c["name"] in ["result", "updated"], do: sample)}
+      for c <- Kit.catalog(), {view, i} <- Enum.with_index(List.wrap(c["example"]) ++ Enum.map(c["examples"], & &1["view"])) do
+        more = i > 0 && Enum.at(c["examples"], i - 1)["about"]
+
+        %{
+          name: if(i == 0, do: c["name"]),
+          about: more || c["about"],
+          view: [view],
+          result: if(c["name"] in ["result", "updated"], do: sample)
+        }
       end
 
     body =
       items
       |> Enum.with_index()
       |> Enum.map_join(fn {item, i} ->
-        ~s(<section class="k-gallery-item"><h2>#{h(item.name)}</h2><p>#{h(item.about)}</p><div id="ex-#{i}" class="k-root"></div></section>)
+        ~s(<section class="k-gallery-item">#{item.name && "<h2>#{h(item.name)}</h2>"}<p>#{h(item.about)}</p><div id="ex-#{i}" class="k-root"></div></section>)
       end)
 
     inner(
@@ -536,7 +543,7 @@ defmodule WhittleAssistant.Page do
       "What widgets and the chat's answers are built from. See them as data: <code>whittle-assistant widget components</code>",
       """
       <div class="k-gallery">#{body}</div>
-      #{data(%{gallery: items})}
+      #{data(%{gallery: items, key: key})}
       """
     )
   end

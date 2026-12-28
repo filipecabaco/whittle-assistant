@@ -432,7 +432,7 @@ defmodule WhittleAssistant.Kit do
       example: %{"type" => "accordion", "props" => %{"title" => "Details"}, "children" => ["Hidden until opened."]}
     },
     "markdown" => %{
-      about: "Markdown: headings, lists, bold, italic, code and links, which open in the browser.",
+      about: "Markdown: headings, lists, tables, quotes, bold, italic, code and links, which open in the browser.",
       props: %{"text" => :string},
       children: false,
       example: %{"type" => "markdown", "props" => %{"text" => "## Today\n- **Two** pull requests\n- `mix test` passes"}}

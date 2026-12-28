@@ -31,6 +31,7 @@ defmodule WhittleAssistant.Server do
     Links,
     Look,
     Manage,
+    Markdown,
     Page,
     Panel,
     Projects,
@@ -320,6 +321,7 @@ defmodule WhittleAssistant.Server do
         p["chat"] -> p["chat"] |> History.working(fn -> chat(p, text, files) end) |> then(&and_next(p["chat"], &1))
         true -> chat(p, text, files)
       end
+      |> then(&with({:ok, reply} <- &1, do: {:ok, Markdown.with_words(reply)}))
     end)
   end
 
@@ -646,8 +648,14 @@ defmodule WhittleAssistant.Server do
         end
       end
 
-      {:ok, History.page(limit: number.("limit") || 10, before: number.("before"), chat: q["chat"], widget: q["widget"])}
+      page = History.page(limit: number.("limit") || 10, before: number.("before"), chat: q["chat"], widget: q["widget"])
+      {:ok, Map.update!(page, "turns", fn turns -> Enum.map(turns, &Markdown.with_words/1) end)}
     end)
+  end
+
+  # Markdown a page has, such as a widget's, read into what it draws.
+  post "/api/markdown" do
+    keyed(conn, fn -> {:ok, %{"words" => Markdown.read(to_string(conn.body_params["text"]))}} end)
   end
 
   delete "/api/chat" do

@@ -335,6 +335,26 @@ defmodule WhittleAssistant.ChatsTest do
           do: assert(api(method, path, nil).status == 403)
     end
 
+    test "a large model's Markdown reaches the page read, as it's answered and after", %{key: key} do
+      %{"id" => id} = History.create("compare")
+      table = "| Was | Now |\n|---|---|\n| a | b |"
+
+      Application.put_env(:whittle_assistant, :large, fn
+        :ask, _ -> {:ok, table}
+        :sees, nil -> {:ok, false}
+      end)
+
+      reply = json(api(:post, "/api/chat", key, %{"text" => "compare", "chat" => id}))
+      assert %{"text" => ^table, "words" => [%{"tag" => "table"}] = words} = reply
+      assert [_, %{"reply" => %{"words" => ^words}}] = json(api(:get, "/api/chat?chat=" <> id, key))["turns"]
+      # It's kept as it was said.
+      assert [_, %{"reply" => kept}] = History.page(chat: id)["turns"]
+      refute is_map_key(kept, "words")
+
+      assert %{"words" => ^words} = json(api(:post, "/api/markdown", key, %{"text" => table}))
+      assert %{status: 403} = api(:post, "/api/markdown", nil, %{"text" => table})
+    end
+
     test "a title from a chat is text on the page, never HTML", %{key: key} do
       api(:post, "/api/chats", key, %{text: "<img src=x onerror=alert(1)></script><b>"})
       page = api(:get, "/kit", nil).resp_body <> api(:get, "/", nil).resp_body

@@ -232,6 +232,8 @@ const C = {
     return lines(wrap(p.text, w, o), o);
   },
   badge: (p, w) => badge(p, w),
+  avatar: (p, w) => lines([fit(p.name, w)]),
+  copy: (p, w, ctx, inner) => titled(p.label, C.code({ text: p.text }, w, ctx, inner)),
   kbd: (p, w) => badge({ text: p.text, tone: "default", variant: "outline" }, w),
   tags(p, w) {
     const items = list(p.items).slice(0, 100);

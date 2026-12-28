@@ -32,7 +32,7 @@ defmodule WhittleAssistant.Chat do
   its time went.
   """
 
-  alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Projects, Whittle, Widgets, Wishes}
+  alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Projects, Refused, Whittle, Widgets, Wishes}
 
   @input 2_000
   @doc "How many bytes a message can be."
@@ -372,10 +372,17 @@ defmodule WhittleAssistant.Chat do
          {:ok, widget} <- Widgets.put_view(widget["name"], tree, instruction) do
       {:ok, edited(widget, "#{widget["name"]} looks new. It's changed wherever it shows.")}
     else
-      {:error, {:cant, why}} -> {:error, "#{name} didn't change. #{why}"}
-      {:error, why} -> {:error, "#{name} didn't change. #{why}"}
+      {:error, {:cant, why, instead}} ->
+        Refused.add(name, instruction, why)
+        {:error, "#{name} didn't change. #{why}#{closest(name, instead)}"}
+
+      {:error, why} ->
+        {:error, "#{name} didn't change. #{why}"}
     end
   end
+
+  defp closest(_, []), do: ""
+  defp closest(name, instead), do: "\n\nWhat would work:\n\n" <> Enum.map_join(instead, "\n", &"- `@#{name} #{&1}`")
 
   # What the large model said, as the widget's new tree: a whole one, or `{"change", "props"}`, put in the one it has.
   defp checked(text, view),
@@ -394,32 +401,63 @@ defmodule WhittleAssistant.Chat do
 
   defp whole(tree, _), do: {:ok, tree}
 
-  # Filters that would find nothing in the rows there are: a path none has, or a value none has at it.
+  # Props that would do nothing with the rows there are: a path none has, or a filter's value none has at it.
   defp unfit(_, []), do: nil
 
   defp unfit(tree, rows) do
     rows = Enum.map(rows, &with_field/1)
-
-    Enum.find_value(filters(tree), fn %{"key" => key} = filter ->
-      values = for row <- rows, value = get_in(row, String.split(key, ".", parts: 2)), value != "", do: to_string(value)
-      parts = values |> Enum.map(&part(&1, filter)) |> Enum.reject(&(&1 == ""))
-      rule = Enum.find(~w(is not has), &filter[&1])
-
-      cond do
-        values == [] ->
-          "The filter #{inspect(filter["label"])} reads #{key}, which no row has."
-
-        parts == [] ->
-          "The filter #{inspect(filter["label"])} splits #{key} at #{inspect(filter["before"] || filter["after"])}, which leaves nothing in any row: they have #{few(values)}."
-
-        rule == nil or Enum.any?(parts, &holds?(&1, rule, filter[rule])) ->
-          nil
-
-        true ->
-          "The filter #{inspect(filter["label"])} looks for #{inspect(filter[rule])} in #{key}, which no row has: they have #{few(parts)}. {label, key} alone is a menu of them all."
-      end
-    end)
+    Enum.find_value(shown_by(tree), &no_path(&1, rows)) || Enum.find_value(set(tree, "filters"), &no_match(&1, rows))
   end
+
+  # What rows are ordered or grouped by.
+  defp shown_by(tree),
+    do: for(%{"key" => key} <- set(tree, "sort"), do: {"sort", key}) ++ for(%{"key" => key} <- set(tree, "group"), do: {"group", key})
+
+  defp no_path({prop, key}, rows), do: if(held(rows, key) == [], do: "The #{prop} reads #{key}, which no row has.")
+
+  defp no_match(%{"key" => key} = filter, rows) do
+    values = held(rows, key)
+    parts = values |> Enum.map(&part(&1, filter)) |> Enum.reject(&(&1 == ""))
+    rule = Enum.find(~w(is not has), &filter[&1])
+    called = "The filter #{inspect(filter["label"])}"
+
+    cond do
+      values == [] ->
+        "#{called} reads #{key}, which no row has."
+
+      parts == [] ->
+        "#{called} splits #{key} at #{inspect(filter["before"] || filter["after"])}, which leaves nothing in any row: they have #{few(values)}."
+
+      (filter["last"] || filter["next"]) && not Enum.any?(parts, &day?/1) ->
+        "#{called} is for dates such as 2026-12-28, and #{key} has none: rows have #{few(parts)}."
+
+      (filter["above"] || filter["below"]) && not Enum.any?(parts, &Kit.quantity/1) ->
+        "#{called} is for numbers, and #{key} has none: rows have #{few(parts)}."
+
+      filter["range"] && not Enum.any?(parts, &(day?(&1) || Kit.quantity(&1))) ->
+        "#{called} is for numbers or dates, and #{key} has none: rows have #{few(parts)}."
+
+      rule == nil or Enum.any?(parts, &holds?(&1, rule, filter[rule])) ->
+        nil
+
+      true ->
+        "#{called} looks for #{inspect(filter[rule])} in #{key}, which no row has: they have #{few(parts)}. {label, key} alone is a menu of them all."
+    end
+  end
+
+  # The words and numbers rows have at a path, as text.
+  defp held(rows, key) do
+    for row <- rows,
+        value = at(row, String.split(key, ".", parts: 2)),
+        is_binary(value) or is_number(value),
+        value != "",
+        do: to_string(value)
+  end
+
+  defp at(row, [key]), do: row[key]
+  defp at(row, [key, rest]), do: if(is_map(row[key]), do: row[key][rest])
+
+  defp day?(text), do: text =~ ~r/^\s*\d{4}-\d\d-\d\d([T ]\d\d:\d\d|\s*$)/
 
   defp few(values), do: values |> Enum.uniq() |> Enum.take(@few) |> Enum.join(", ")
 
@@ -431,12 +469,13 @@ defmodule WhittleAssistant.Chat do
   defp holds?(value, "has", part), do: String.contains?(String.downcase(value), String.downcase(part))
   defp holds?(value, _, whole), do: String.downcase(value) == String.downcase(whole)
 
-  defp filters(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &filters/1)
+  # What a prop is set to, all through a tree.
+  defp set(nodes, prop) when is_list(nodes), do: Enum.flat_map(nodes, &set(&1, prop))
 
-  defp filters(%{} = node),
-    do: List.wrap(get_in(node, ["props", "filters"])) ++ filters(List.wrap(node["children"])) ++ filters(List.wrap(node["else"]))
+  defp set(%{} = node, prop),
+    do: List.wrap(get_in(node, ["props", prop])) ++ set(List.wrap(node["children"]), prop) ++ set(List.wrap(node["else"]), prop)
 
-  defp filters(_), do: []
+  defp set(_, _), do: []
 
   defp rows(%{"view" => %{"rows" => rows}}) when is_list(rows), do: Enum.filter(rows, &is_map/1)
   defp rows(_), do: []
@@ -459,7 +498,7 @@ defmodule WhittleAssistant.Chat do
   # One whose filters find nothing is asked about too, and kept if there's no more asking: rows come and go.
   defp mended(text, _outputs, last?, read, rows) do
     case read.(text) do
-      {:error, {:cant, _}} ->
+      {:error, {:cant, _, _}} ->
         nil
 
       {:error, why} when not last? ->
@@ -543,7 +582,7 @@ defmodule WhittleAssistant.Chat do
     #{Kit.brief()}
 
     #{Kit.choosing()}
-
+    #{examples(widget["view"], instruction)}
     A node is text, a component {"type", "props", "children"}, {"each": "PATH", "as": "row", "children": [...]} or {"if": "PATH", "children": [...], "else": [...]}.
     Text and props can read {{result.view.rows}}, {{result.view.rows.length}}, {{result.answer}}, and inside an each {{row.title}}, {{row.subtitle}}, {{row.tag}} and {{row.field.NAME}}.
     The tree must keep one {"type": "result"} somewhere, such as in a tab, so questions and errors still show.
@@ -553,8 +592,16 @@ defmodule WhittleAssistant.Chat do
     Reply with JSON only, nothing else, in one of these forms:
     1. When only the props of a component that's in the tree change, just those: {"change": "table", "props": {"PROP": NEW VALUE}}. The rest stays as it is. For example, to let someone hide what's done and pick an owner: {"change": "table", "props": {"filters": [{"label": "Hide done", "key": "tag", "not": "done"}, {"label": "Owner", "key": "field.Owner"}]}}
     2. Otherwise the whole new tree, a list of nodes: [{"type": .., "props": {..}, "children": [..]}, ..]. To add a switch between requests, put a choice before the rest: {"type": "choice", "props": {"label": "Show", "options": [{"label": "Mine", "request": "my tasks"}, {"label": "All", "request": "all tasks"}]}}
-    3. If no component can do what's asked, don't draw one that only looks like it: reply with {"cant": "why, in one short sentence"}.
+    3. If the components can do most of what's asked, do that. If none can do it, don't draw one that only looks like it: reply with {"cant": "why, in one short sentence", "instead": ["up to 3 changes close to it that you could make with these components, as they'd be asked for, such as: group by repository"]}.
     """
+  end
+
+  # What it took to make some changes, with made-up paths and values.
+  defp examples(view, instruction) do
+    case view |> types() |> Enum.uniq() |> Kit.changes(instruction) do
+      "" -> ""
+      asks -> "\nSome changes and what they took. Their paths and values are made up: use the ones `result` has.\n#{asks}\n"
+    end
   end
 
   # ---- Answering ----
@@ -832,11 +879,26 @@ defmodule WhittleAssistant.Chat do
   defp tree_in(text) do
     with [json] <- Regex.run(~r/[\[{].*[\]}]/s, text), {:ok, tree} <- JSON.decode(json) do
       case tree do
-        %{"cant" => why} when is_binary(why) -> {:error, {:cant, String.slice(why, 0, 300)}}
+        %{"cant" => why} when is_binary(why) -> {:error, {:cant, String.slice(why, 0, 300), instead(tree["instead"])}}
         _ -> {:ok, tree}
       end
     else
       _ -> {:error, "The large model didn't answer with a tree."}
     end
   end
+
+  # Shown as code to send again, so each stays on its line.
+  defp instead(asks) when is_list(asks) do
+    for(
+      ask <- asks,
+      is_binary(ask),
+      ask = ask |> String.replace(~r/[`\s]+/u, " ") |> String.trim(),
+      ask != "",
+      String.length(ask) <= 120,
+      do: ask
+    )
+    |> Enum.take(3)
+  end
+
+  defp instead(_), do: []
 end

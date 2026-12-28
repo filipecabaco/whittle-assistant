@@ -214,34 +214,104 @@
     return rows.filter((_, i) => words.every((w) => texts[i].includes(w) || parts[i].some((p) => like(p, w))));
   }
 
-  // A filter with a value is on or off, one with `find` is typed in, and one with neither is a menu of what the rows have.
-  const RULES = { is: (v, x) => v === x, not: (v, x) => v !== x, has: (v, x) => v.includes(x) };
-  const ruleOf = (f) => Object.keys(RULES).find((k) => f[k] != null);
-  // What a filter goes by: a row's value, or the part `before` or `after` some text. Without that text there's no part.
+  // ---- What a filter goes by ----
+
+  // A switch has one of these; `find`, `many` and `range` are controls of their own, and a filter with none is a menu.
+  const DAY = 86400000;
+  const RULES = {
+    is: (v, x) => plain(v) === plain(x),
+    not: (v, x) => plain(v) !== plain(x),
+    has: (v, x) => plain(v).includes(plain(x)),
+    above: (v, x) => quantity(v) > quantity(x),
+    below: (v, x) => quantity(v) < quantity(x),
+    last: (v, x) => moment(v) >= midnight(-x) && moment(v) < midnight(1),
+    next: (v, x) => moment(v) >= midnight(0) && moment(v) < midnight(Number(x) + 1),
+  };
+  const rulesOf = (f) => Object.keys(RULES).filter((k) => f[k] != null);
+  const kindOf = (f) => (rulesOf(f).length ? "switch" : ["find", "many", "range"].find((k) => f[k] === true) || "menu");
+
+  // The start of a day, so many from today.
+  function midnight(days) {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + Number(days)).getTime();
+  }
+
+  // A date as programs write it, as a number, or NaN. A day alone is that day here, not in Greenwich.
+  function moment(v) {
+    const s = shown(v).trim();
+    if (!/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d|$)/.test(s)) return NaN;
+    return Date.parse(s.length === 10 ? `${s}T00:00` : s.replace(" ", "T"));
+  }
+
+  // A number with what's often around it, such as $1,200, 42% or 1.5 GB, or NaN for any other text.
+  function quantity(v) {
+    if (typeof v === "number") return v;
+    const m = /^\s*[$€£]?\s*(-?[\d,]*\.?\d+)\s*(%|[KMGT]?i?B)?\s*$/i.exec(shown(v));
+    if (!m) return NaN;
+    return Number(m[1].replace(/,/g, "")) * (m[2] && m[2] !== "%" ? 1000 ** sizeOf(` ${m[2]}`) : 1);
+  }
+
+  // A row's value, or the part `before` or `after` some text. Without that text there's no part.
   function partOf(row, f) {
     const v = shown(get(row, f.key)), at = f.before || f.after;
     if (!at) return v;
     const i = v.indexOf(at);
     return i < 0 ? "" : (f.before ? v.slice(0, i) : v.slice(i + at.length)).trim();
   }
+
+  // What's chosen for a filter, or how it starts. What another kind of filter kept under its name isn't taken for it.
+  function pickedOf(f, on) {
+    const kind = kindOf(f);
+    if (kind === "switch") return typeof on === "boolean" ? on : f.on === true;
+    if (kind === "many") return Array.isArray(on) ? on : [];
+    if (kind === "range") return on && typeof on === "object" && !Array.isArray(on) ? on : {};
+    return typeof on === "string" ? on : "";
+  }
+  const picks = (f, on) => {
+    const v = pickedOf(f, on);
+    return Array.isArray(v) ? v.length > 0 : typeof v === "object" ? !!(v.from || v.to) : typeof v === "string" ? !!v.trim() : v;
+  };
+
   function passes(row, f, on) {
-    if (!on || f.find) return true;
-    const rule = ruleOf(f), v = plain(partOf(row, f));
-    return rule ? RULES[rule](v, plain(f[rule])) : v === plain(on);
+    if (!picks(f, on) || f.find) return true;
+    const v = partOf(row, f), chose = pickedOf(f, on);
+    switch (kindOf(f)) {
+      case "switch": return rulesOf(f).every((k) => RULES[k](v, f[k]));
+      case "many": return chose.some((x) => plain(x) === plain(v));
+      case "range": {
+        const as = isNaN(moment(chose.from || chose.to)) ? quantity : moment, n = as(v);
+        // The last day of a range is all of it.
+        return n >= (chose.from ? as(chose.from) : -Infinity) && (as === moment && chose.to ? n < as(chose.to) + DAY : n <= (chose.to ? as(chose.to) : Infinity));
+      }
+      default: return plain(v) === plain(chose);
+    }
+  }
+
+  // Dates by when, numbers by how many, and the rest as text, where item 2 is before item 10. What's empty goes last.
+  function sorted(rows, { key, down } = {}) {
+    if (!key) return rows;
+    const all = rows.map((r) => shown(get(r, key)).trim());
+    const as = [moment, quantity].find((read) => all.some(Boolean) && all.every((v) => !v || !isNaN(read(v))));
+    const by = as ? (a, b) => as(a) - as(b) : (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    return rows
+      .map((r, i) => [r, all[i]])
+      .sort(([, a], [, b]) => (!a || !b ? (a ? -1 : b ? 1 : 0) : by(a, b) * (down ? -1 : 1)))
+      .map(([r]) => r);
   }
 
   // What's chosen in a widget is kept in this browser, by its name. A search isn't.
   const CHOSEN_KEY = "whittle-assistant-chosen";
-  // Which request a widget asks, beside its filters, which go by their labels.
-  const ASKS = "asks:";
+  // Kept beside its filters, which go by their labels: which request it asks, its order, its grouping and its hidden columns.
+  const ASKS = "asks:", SORTS = "sorts:", GROUPS = "groups:", HIDES = "hides:";
   const chosen = {
     all() { try { return JSON.parse(localStorage.getItem(CHOSEN_KEY)) || {}; } catch { return {}; } },
     get: (name) => (name && chosen.all()[name]) || {},
+    // `false` is kept, for a switch that starts on; null and "" are as it starts.
     set(name, what, value) {
       if (!name) return;
       const all = chosen.all();
       all[name] = { ...all[name], [what]: value };
-      if (!value) delete all[name][what];
+      if (value == null || value === "") delete all[name][what];
       if (!Object.keys(all[name]).length) delete all[name];
       try { localStorage.setItem(CHOSEN_KEY, JSON.stringify(all)); } catch {}
     },
@@ -270,93 +340,333 @@
     return i;
   }
 
-  // `rows` drawn by `show`, under a search field and filters if `p` has them.
-  function sift(p, rows, keys, ctx, node, show) {
+  function pill(label, act) {
+    const b = el("button", "k-toggle", label);
+    b.type = "button";
+    b.onclick = act;
+    return b;
+  }
+
+  // A box by a button, with controls or a row's details. Escape or a click outside closes it.
+  let closePop = null;
+  function pop(anchor, label, ...content) {
+    const again = closePop?.anchor === anchor;
+    closePop?.();
+    if (again) return;
+    const n = el("div", "k-pop");
+    n.setAttribute("role", "dialog");
+    n.setAttribute("aria-label", label);
+    n.tabIndex = -1;
+    n.append(...content);
+    const outside = (e) => { if (!n.contains(e.target) && !anchor.contains(e.target)) close(); };
+    const key = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      anchor.focus?.({ preventScroll: true });
+    };
+    function close() {
+      closePop = null;
+      n.remove();
+      anchor.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", key);
+    }
+    close.anchor = anchor;
+    document.body.append(n);
+    const at = anchor.getBoundingClientRect(), box = n.getBoundingClientRect();
+    n.style.left = `${Math.max(6, Math.min(at.left, html.clientWidth - box.width - 6))}px`;
+    n.style.top = `${Math.max(6, at.bottom + 4 + box.height > innerHeight - 6 ? at.top - 4 - box.height : at.bottom + 4)}px`;
+    anchor.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", key);
+    closePop = close;
+    (n.querySelector("input, select, button") || n).focus({ preventScroll: true });
+  }
+  function opener(label, open) {
+    const b = pill(label, open);
+    b.setAttribute("aria-haspopup", "dialog");
+    b.setAttribute("aria-expanded", "false");
+    return b;
+  }
+
+  function tick(label, on, act, count) {
+    const n = el("label", "k-tick"), i = el("input");
+    i.type = "checkbox";
+    i.checked = on;
+    i.onchange = () => act(i.checked);
+    n.append(i, el("span", null, label));
+    if (count != null) n.append(el("span", "k-meta", String(count)));
+    return n;
+  }
+
+  // The options of a menu, put there again only when they're others.
+  function offer(select, options, on) {
+    if (options.map(([v]) => v).join("\n") !== [...select.options].map((o) => o.value).join("\n")) {
+      select.replaceChildren(...options.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
+    }
+    select.value = on;
+  }
+
+  // A filter's control: `node` for the bar, `inside` for the Filters box if that's another, and `sync` to show what's chosen.
+  const CONTROLS = {
+    switch(f, s) {
+      const node = pill(shown(f.label), () => {
+        const on = !pickedOf(f, s.on[f.label]);
+        s.choose(f, on === (f.on === true) ? null : on);
+      });
+      return { node, sync: () => node.setAttribute("aria-pressed", String(pickedOf(f, s.on[f.label]))) };
+    },
+    menu(f, s) {
+      const node = el("select", "k-select");
+      node.setAttribute("aria-label", shown(f.label));
+      node.onchange = () => s.choose(f, node.value);
+      return {
+        node,
+        sync() {
+          const on = pickedOf(f, s.on[f.label]), values = s.valuesOf(f);
+          // What's chosen stays there when no row has it now, so it can be seen and changed.
+          if (on && !values.includes(on)) values.push(on);
+          offer(node, [["", `${shown(f.label)}: all`], ...values.map((v) => [v, v])], on);
+        },
+      };
+    },
+    find(f, s) {
+      const node = el("span", "k-find"), i = finder(shown(f.label), (typed) => s.choose(f, typed));
+      // What the rows have is offered too, so a value can still be picked.
+      const values = el("datalist");
+      values.id = `k-values-${++lists}`;
+      i.setAttribute("list", values.id);
+      node.append(i, values);
+      return {
+        node,
+        sync() {
+          const on = pickedOf(f, s.on[f.label]), all = s.valuesOf(f);
+          if (i.value !== on) i.value = on;
+          if (all.join("\n") !== [...values.children].map((o) => o.value).join("\n")) values.replaceChildren(...all.map((v) => { const o = el("option"); o.value = v; return o; }));
+        },
+      };
+    },
+    many(f, s) {
+      const inside = el("fieldset", "k-many"), boxes = el("div");
+      const node = opener("", () => { sync(); pop(node, shown(f.label), inside); });
+      let typed = "";
+      const find = finder(`Find in ${shown(f.label)}`, (v) => { typed = v; sync(); });
+      inside.append(el("legend", null, shown(f.label)), find, boxes);
+      function sync() {
+        const on = pickedOf(f, s.on[f.label]);
+        node.textContent = `${shown(f.label)}: ${on.length === 0 ? "all" : on.length === 1 ? on[0] : on.length}`;
+        node.classList.toggle("on", on.length > 0);
+        // How many there'd be of each, with the other filters as they are.
+        const counts = new Map(on.map((v) => [v, 0]));
+        for (const r of s.passing(f)) { const v = partOf(r, f); if (v) counts.set(v, (counts.get(v) || 0) + 1); }
+        const values = [...counts].sort(([a, n], [b, m]) => m - n || a.localeCompare(b));
+        find.hidden = values.length <= SEARCHED && !typed;
+        const found = search(values, typed, ([v]) => v), focused = document.activeElement?.closest?.(".k-tick")?.dataset.value;
+        boxes.replaceChildren(...found.slice(0, 200).map(([v, n]) => {
+          const t = tick(v, on.includes(v), (yes) => { const now = yes ? [...on, v] : on.filter((x) => x !== v); s.choose(f, now.length ? now : null); }, n);
+          t.dataset.value = v;
+          return t;
+        }));
+        if (found.length > 200) boxes.append(el("p", "k-meta", `And ${found.length - 200} more: type to find one`));
+        if (focused != null) [...boxes.children].find((t) => t.dataset.value === focused)?.querySelector("input").focus({ preventScroll: true });
+      }
+      return { node, inside, sync };
+    },
+    range(f, s) {
+      const node = el("span", "k-range"), from = el("input", "k-input"), to = el("input", "k-input");
+      node.setAttribute("role", "group");
+      node.setAttribute("aria-label", shown(f.label));
+      node.append(el("span", "k-meta", shown(f.label)), from, el("span", "k-meta", "to"), to);
+      for (const [i, end] of [[from, "from"], [to, "to"]]) {
+        i.type = "text";
+        i.setAttribute("aria-label", `${shown(f.label)} ${end}`);
+        i.oninput = () => {
+          const now = { from: from.value, to: to.value };
+          s.choose(f, now.from || now.to ? now : null);
+        };
+      }
+      return {
+        node,
+        sync() {
+          const on = pickedOf(f, s.on[f.label]), values = s.valuesOf(f);
+          // Days have the system's own picker. The kind stays while the rows are away.
+          if (values.length) for (const i of [from, to]) { const type = values.every((v) => !isNaN(moment(v))) ? "date" : "text"; if (i.type !== type) i.type = type; }
+          for (const [i, v] of [[from, on.from || ""], [to, on.to || ""]]) if (i !== document.activeElement && i.value !== v) i.value = v;
+        },
+      };
+    },
+  };
+
+  // `rows` drawn by `show(rows, s, more)`, under what narrows, orders and groups them if `p` has it.
+  function sift(p, rows, keys, ctx, node, show, columns = []) {
     const filters = list(p.filters).filter((f) => f && f.key);
+    const groups = list(p.group).filter((g) => g && g.key);
     const at = node || ctx?.app;
     let s = at && sifts.get(at);
-    if (!filters.length && !(p.search === true && (rows.length >= SEARCHED || s?.typed))) return show(rows);
     if (!s) {
-      s = { typed: "", on: { ...chosen.get(ctx?.remember) }, menus: new Map(), bar: el("div", "k-sift") };
+      const kept = chosen.get(ctx?.remember);
+      s = { typed: "", at: 0, on: { ...kept }, sort: kept[SORTS], group: kept[GROUPS], hides: kept[HIDES], controls: new Map(), bar: el("div", "k-sift") };
       if (at) sifts.set(at, s);
     }
+    const keep = (what, value) => chosen.set(ctx?.remember, what, value);
     const body = el("div", "k-sifted");
-    const count = s.count || (s.count = el("span", "k-meta"));
+    const count = s.count || (s.count = el("span", "k-meta k-count"));
     count.setAttribute("role", "status");
 
-    const said = (f) => (typeof s.on[f.label] === "string" ? s.on[f.label] : "");
-    s.draw = () => {
-      const passed = rows.filter((r) => filters.every((f) => passes(r, f, s.on[f.label])));
-      const close = filters.filter((f) => f.find).reduce((left, f) => search(left, said(f), (r) => partOf(r, f)), passed);
-      const found = search(close, s.typed, (r) => keys.map((k) => shown(typeof r === "object" ? get(r, k) : r)).join(" "));
-      const some = s.typed.trim() || filters.some((f) => (f.find ? said(f).trim() : s.on[f.label]));
-      count.textContent = some && rows.length ? `${found.length} of ${rows.length}` : "";
-      body.replaceChildren(found.length || !some || !rows.length ? show(found) : C.empty({ title: "Nothing matches" }));
+    s.valuesOf = (f) => [...new Set(rows.map((r) => partOf(r, f)).filter(Boolean))].slice(0, 200);
+    s.passing = (but) => {
+      const others = filters.filter((f) => f !== but && f.label !== but?.label);
+      return others.filter((f) => f.find).reduce((left, f) => search(left, pickedOf(f, s.on[f.label]), (r) => partOf(r, f)), rows.filter((r) => others.every((f) => passes(r, f, s.on[f.label]))));
     };
-    const choose = (f, value) => {
-      s.on[f.label] = value;
-      chosen.set(ctx?.remember, f.label, value);
+    s.choose = (f, value) => {
+      if (value == null || value === "") delete s.on[f.label];
+      else s.on[f.label] = value;
+      keep(f.label, value);
+      s.at = 0;
       s.draw();
+    };
+    s.order = () => s.sort || p.sort || {};
+    // Up, then down, then as it started.
+    s.sortBy = (key) => {
+      const now = s.order();
+      s.sort = now.key !== key ? { key, down: false } : !now.down ? { key, down: true } : p.sort?.key === key ? { key, down: false } : null;
+      keep(SORTS, s.sort);
+      s.at = 0;
+      s.draw();
+    };
+    s.shows = (c) => (Array.isArray(s.hides) ? !s.hides.includes(c.key) : c.hidden !== true);
+    const grouped = () => groups.find((g) => (s.group == null ? g.on === true : g.label === s.group));
+
+    s.draw = () => {
+      const found = search(s.passing(), s.typed, (r) => keys.map((k) => shown(typeof r === "object" ? get(r, k) : r)).join(" "));
+      const some = s.typed.trim() || filters.some((f) => picks(f, s.on[f.label]));
+      count.textContent = some && rows.length ? `${found.length} of ${rows.length}` : "";
+      s.controls.forEach((c) => c.sync());
+      const g = grouped();
+      let all = sorted(found, s.order());
+      if (g) {
+        const each = new Map();
+        for (const r of all) { const k = partOf(r, g) || `No ${shown(g.label).toLowerCase()}`; each.has(k) ? each.get(k).push(r) : each.set(k, [r]); }
+        all = [...each].flatMap(([k, of]) => of.map((r) => ({ r, k, n: of.length })));
+      } else all = all.map((r) => ({ r }));
+      const size = Number(p.page) || Infinity, last = Math.max(0, Math.ceil(all.length / size) - 1);
+      s.at = size === Infinity ? 0 : Math.min(s.at, last);
+      const now = size === Infinity ? all : all.slice(s.at * size, (s.at + 1) * size);
+      const typing = document.activeElement, sorting = body.contains(typing) ? typing.dataset?.sort : null;
+      body.replaceChildren(!found.length && some && rows.length ? C.empty({ title: "Nothing matches" }) : show(now.map((x) => x.r), s, g && now));
+      // A heading that was pressed is drawn again, and keeps the keyboard.
+      if (sorting) [...body.querySelectorAll("[data-sort]")].find((b) => b.dataset.sort === sorting)?.focus({ preventScroll: true });
+      if (all.length > size) body.append(pager(s, all.length, size, last));
+      s.settle?.();
     };
 
     if (p.search === true && !s.field) {
-      s.bar.append((s.field = finder("Search", (typed) => { s.typed = typed; s.draw(); })));
+      s.field = finder("Search", (typed) => { s.typed = typed; s.at = 0; s.draw(); });
+      s.bar.append(s.field);
     }
     if (s.field) s.field.hidden = rows.length < SEARCHED && !s.typed;
-    const valuesOf = (f) => [...new Set(rows.map((r) => partOf(r, f)).filter(Boolean))].slice(0, 50);
-    for (const f of filters) {
-      if (f.find) {
-        let i = s.menus.get(f.label);
-        if (!i) {
-          i = finder(shown(f.label), (typed) => choose(f, typed));
-          i.classList.add("k-find");
-          i.value = said(f);
-          // What the rows have is offered too, so a value can still be picked.
-          i.values = el("datalist");
-          i.values.id = `k-values-${++lists}`;
-          i.setAttribute("list", i.values.id);
-          s.menus.set(f.label, i);
-          s.bar.append(i, i.values);
-        }
-        const values = valuesOf(f);
-        if (values.join("\n") !== [...i.values.children].map((o) => o.value).join("\n")) {
-          i.values.replaceChildren(...values.map((v) => { const o = el("option"); o.value = v; return o; }));
-        }
-        continue;
-      }
-      if (ruleOf(f)) {
-        if (s.menus.has(f.label)) continue;
-        const b = el("button", "k-toggle", shown(f.label));
-        b.type = "button";
-        b.setAttribute("aria-pressed", String(!!s.on[f.label]));
-        b.onclick = () => { choose(f, !s.on[f.label]); b.setAttribute("aria-pressed", String(!!s.on[f.label])); };
-        s.menus.set(f.label, b);
-        s.bar.append(b);
-        continue;
-      }
-      let m = s.menus.get(f.label);
-      if (!m) {
-        m = el("select", "k-select");
-        m.setAttribute("aria-label", shown(f.label));
-        s.menus.set(f.label, m);
+
+    if (!s.made) {
+      s.made = true;
+      for (const f of filters) if (!s.controls.has(f.label)) s.controls.set(f.label, CONTROLS[kindOf(f)](f, s));
+      const all = [...s.controls.values()], few = all.length <= BAR + 1;
+      s.bar.append(...(few ? all : all.slice(0, BAR)).map((c) => c.node));
+      const rest = few ? [] : [...s.controls].slice(BAR);
+      const more = rest.length && opener("Filters", () => {
+        const box = el("div", "k-pop-stack");
+        box.append(...rest.map(([, c]) => c.inside || c.node));
+        pop(more, "Filters", box);
+      });
+      if (more) s.bar.append(more);
+      if (groups.length) {
+        const m = el("select", "k-select");
+        m.setAttribute("aria-label", "Group");
+        m.onchange = () => { s.group = m.value; keep(GROUPS, m.value === (groups.find((g) => g.on === true)?.label ?? NONE) ? null : m.value); s.at = 0; s.draw(); };
         s.bar.append(m);
+        s.controls.set(GROUPS, { node: m, sync: () => offer(m, [[NONE, "Not grouped"], ...groups.map((g) => [g.label, `By ${shown(g.label).toLowerCase()}`])], grouped()?.label ?? NONE) });
       }
-      m.onchange = () => choose(f, m.value);
-      const on = said(f);
-      const values = valuesOf(f);
-      // What's chosen stays there when no row has it now, so it can be seen and changed.
-      if (on && !values.includes(on)) values.push(on);
-      const options = ["", ...values];
-      if (options.join("\n") !== [...m.options].map((o) => o.value).join("\n")) {
-        m.replaceChildren(...options.map((v) => { const o = el("option", null, v || `${shown(f.label)}: all`); o.value = v; return o; }));
+      if (p.pick === true && columns.length > 1) {
+        const b = opener("Columns", () => {
+          const box = el("div", "k-pop-stack");
+          const draw = () => box.replaceChildren(...columns.map((c) => {
+            const left = columns.filter(s.shows);
+            const t = tick(shown(c.label ?? c.key), s.shows(c), (yes) => {
+              s.hides = columns.filter((x) => (x === c ? !yes : !s.shows(x))).map((x) => x.key);
+              keep(HIDES, s.hides);
+              s.draw();
+              box.querySelectorAll("input").forEach((i, n) => { i.checked = s.shows(columns[n]); i.disabled = i.checked && columns.filter(s.shows).length === 1; });
+            });
+            t.querySelector("input").disabled = left.length === 1 && left[0] === c;
+            return t;
+          }));
+          draw();
+          pop(b, "Columns", box);
+        });
+        s.bar.append(b);
       }
-      m.value = on;
+      const reset = pill("Reset", () => {
+        for (const f of filters) { delete s.on[f.label]; keep(f.label, null); }
+        s.typed = "";
+        if (s.field) s.field.value = "";
+        s.at = 0;
+        s.draw();
+        (s.field && !s.field.hidden ? s.field : s.bar.querySelector("button, select, input"))?.focus({ preventScroll: true });
+      });
+      reset.classList.add("k-reset");
+      s.settle = () => {
+        const changed = ([label]) => s.on[label] != null;
+        const labels = filters.map((f) => [f.label]);
+        reset.hidden = !labels.some(changed) && !(labels.length && s.typed.trim());
+        if (more) {
+          const n = filters.filter((f) => rest.some(([label]) => label === f.label) && picks(f, s.on[f.label])).length;
+          more.textContent = n ? `Filters: ${n}` : "Filters";
+          more.classList.toggle("on", n > 0);
+        }
+      };
+      s.bar.append(reset, count);
     }
-    s.bar.append(count);
+
+    const tools = [...s.bar.children].some((n) => !n.hidden && n !== count && !n.classList.contains("k-reset"));
     const n = el("div", "k-stack k-gap-sm");
-    n.append(s.bar, body);
+    if (tools) n.append(s.bar);
+    n.append(body);
     s.draw();
     return n;
+  }
+  // The most filters beside each other; one more fits as well as the button that would hold it.
+  const BAR = 3;
+  const NONE = "";
+
+  function pager(s, all, size, last) {
+    const n = el("div", "k-pager");
+    const go = (label, to, off) => {
+      const b = pill(label, () => {
+        s.at = to;
+        const pagers = n.closest(".k-sifted");
+        s.draw();
+        const again = [...pagers.querySelectorAll(".k-pager button")];
+        (again.find((x) => x.textContent === label && !x.disabled) || again.find((x) => !x.disabled))?.focus({ preventScroll: true });
+      });
+      b.disabled = off;
+      return b;
+    };
+    n.append(el("span", "k-meta", `${s.at * size + 1}–${Math.min(all, (s.at + 1) * size)} of ${all}`), go("Previous", s.at - 1, s.at === 0), go("Next", s.at + 1, s.at === last));
+    return n;
+  }
+
+  // A row's other facts, behind a button at its end.
+  function details(r) {
+    const b = el("button", "k-more", "⋯");
+    const facts = Array.isArray(r?.fields) && r.fields.length ? r.fields : Object.entries(r || {}).filter(([k, v]) => k !== "field" && v != null && typeof v !== "object");
+    b.type = "button";
+    b.title = "Details";
+    b.setAttribute("aria-label", `Details of ${shown(r?.title ?? facts[0]?.[1])}`);
+    b.setAttribute("aria-haspopup", "dialog");
+    b.setAttribute("aria-expanded", "false");
+    b.onclick = () => pop(b, "Details", C.fields({ items: facts.map(([k, v]) => [k, dated(shown(v))]) }));
+    return b;
   }
 
   // ---- Components: (props, kids, ctx) -> Node. kids() draws the children. ----
@@ -425,6 +735,30 @@
       return n;
     },
     code: (p) => el("pre", "k-code", shown(p.text)),
+    // Text to take somewhere else, and a button that does.
+    copy(p) {
+      const n = el("div", "k-copy"), text = shown(p.text);
+      const b = pill("Copy", async () => {
+        const done = await Promise.resolve(navigator.clipboard?.writeText(text).then(() => true)).catch(() => false);
+        b.textContent = done ? "Copied" : "Couldn't copy";
+        setTimeout(() => (b.textContent = "Copy"), 2000);
+      });
+      b.setAttribute("aria-label", `Copy ${shown(p.label) || text}`);
+      if (p.label) n.append(el("span", "k-label", shown(p.label)));
+      n.append(el("code", null, text), b);
+      return n;
+    },
+    // Initials, always the same colour for the same name. No picture is fetched.
+    avatar(p) {
+      const name = shown(p.name).trim(), n = el("span", "k-avatar-name");
+      const words = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
+      const letters = (words.length > 1 ? [words[0], words.at(-1)].map((w) => [...w][0]) : [...(words[0] || "?")].slice(0, 2)).join("").toUpperCase();
+      const a = el("span", "k-avatar", letters);
+      a.dataset.hue = String([...name].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 9973, 0) % 6);
+      a.setAttribute("aria-hidden", "true");
+      n.append(a, el("span", null, name));
+      return n;
+    },
     kbd: (p) => el("kbd", "k-kbd", shown(p.text)),
     stat(p) {
       const n = el("div", "k-stat");
@@ -471,45 +805,68 @@
       const without = columns.filter((c) => !same(c));
       if (without.some((c) => !c.badge)) columns = without;
       const names = columns.find(title) || columns.find((c) => !c.badge);
-      return sift(p, rows, columns.map((c) => c.key), ctx, node, (rows) => {
+      return sift(p, rows, columns.map((c) => c.key), ctx, node, (rows, s, grouped) => {
+        const shows = columns.filter(s.shows), order = s.order();
         const wrap = el("div", "k-table-wrap");
         const t = el("table", "k-table");
         const head = el("tr");
-        columns.forEach((c) => head.append(el("th", null, c.label ?? c.key)));
+        shows.forEach((c) => {
+          const th = el("th"), on = order.key === c.key;
+          const b = el("button", "k-sort", c.label ?? c.key);
+          b.type = "button";
+          b.dataset.sort = c.key;
+          b.onclick = () => s.sortBy(c.key);
+          if (on) th.setAttribute("aria-sort", order.down ? "descending" : "ascending");
+          th.append(b);
+          head.append(th);
+        });
+        if (p.details === true) head.append(el("th"));
         const thead = el("thead");
         thead.append(head);
         const body = el("tbody");
-        rows.forEach((r) => {
+        rows.forEach((r, i) => {
+          if (grouped && grouped[i].k !== grouped[i - 1]?.k) {
+            const tr = el("tr", "k-table-group"), th = el("th", null, grouped[i].k);
+            th.colSpan = shows.length + (p.details === true ? 1 : 0);
+            th.scope = "rowgroup";
+            th.append(el("span", "k-meta", String(grouped[i].n)));
+            tr.append(th);
+            body.append(tr);
+          }
           const to = leads(r);
           const tr = el("tr");
-          columns.forEach((c) => {
+          shows.forEach((c) => {
             const v = dated(shown(get(r, c.key)));
             const td = el("td");
             if (c.badge && v) td.append(C.badge({ text: v }));
+            else if (c.avatar && v) td.append(C.avatar({ name: v }));
             else linked(td, v, c === names && !web(v) ? to : null);
             tr.append(td);
           });
+          if (p.details === true) { const td = el("td", "k-table-more"); td.append(details(r)); tr.append(td); }
           body.append(tr);
       });
       t.append(thead, body);
       wrap.append(t);
       return wrap;
-      });
+      }, columns);
     },
     list(p, _k, ctx, node) {
       const rows = rowsOf(p.rows);
       if (!rows.length) return C.empty({ title: p.empty || "Nothing to show" });
-      return sift(p, rows, ["title", "subtitle", "tag", "group"], ctx, node, (rows) => {
+      return sift(p, rows, ["title", "subtitle", "tag", "group"], ctx, node, (rows, _s, grouped) => {
         const n = el("div");
-        const groups = [...new Set(rows.map((r) => r.group ?? ""))];
-        for (const g of groups) {
+        // As grouped here, or else as the rows came.
+        const names = new Map(rows.map((r, i) => [r, grouped ? grouped[i].k : r.group ?? ""]));
+        for (const g of new Set(names.values())) {
           if (g) n.append(el("p", "k-group", g));
           const ul = el("ul", "k-list");
-          rows.filter((r) => (r.group ?? "") === g).forEach((r) => {
+          rows.filter((r) => names.get(r) === g).forEach((r) => {
             const li = el("li");
             li.append(linked(el("span", "t"), r.title, leads(r)), linked(el("span", "s"), r.subtitle));
             if (r.tag) li.append(C.badge({ text: r.tag }));
             if (Array.isArray(r.fields) && r.fields.length) li.title = r.fields.map(([k, v]) => `${k}: ${v}`).join("\n");
+            if (p.details === true) li.append(details(r));
             ul.append(li);
           });
           n.append(ul);
@@ -680,12 +1037,14 @@
           const what = el("div");
           const top = linked(el("p", "t"), item?.title ?? item, leads(item));
           if (item?.tag) top.append(" ", C.badge({ text: item.tag }));
+          if (p.details === true) top.append(" ", details(item));
           what.append(top);
           const detail = item?.detail ?? item?.subtitle;
           if (detail) what.append(linked(el("p", "s"), detail));
           li.append(el("span", "when", dated(shown(item?.time ?? item?.date))), what);
           n.append(li);
         }
+        if (items.length > 200) { const all = el("div"); all.append(n, el("p", "k-meta", `And ${items.length - 200} more`)); return all; }
         return n;
       });
     },
@@ -711,7 +1070,9 @@
           const ul = el("ul");
           for (const r of cards.slice(0, 50)) {
             const li = el("li");
-            li.append(linked(el("p", "t"), r.title, leads(r)));
+            const top = linked(el("p", "t"), r.title, leads(r));
+            if (p.details === true) top.append(" ", details(r));
+            li.append(top);
             if (r.subtitle) li.append(linked(el("p", "s"), r.subtitle));
             ul.append(li);
           }

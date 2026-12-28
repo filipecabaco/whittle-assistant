@@ -55,6 +55,8 @@ defmodule WhittleAssistant.Large do
   the model to read first, and gives it the person's MCP servers.
   `named:` is what the words start with instead of `/large `, such as `/NAME ` for a skill
   they asked for by name.
+  `pictured:` is given each picture a tool gave back, such as a browser's screenshot:
+  the step's title and the picture's bytes.
   `opened:` is given the session's id once it's open, which `whittle stats
   session` knows it by.
   """
@@ -127,6 +129,8 @@ defmodule WhittleAssistant.Large do
         ran: opts[:ran],
         saw: opts[:saw],
         kept: opts[:kept],
+        pictured: opts[:pictured],
+        titles: %{},
         saving: %{},
         risky: %{},
         terminals: %{}
@@ -263,6 +267,8 @@ defmodule WhittleAssistant.Large do
   defp wait_skills(_, state, _), do: state
 
   defp handle(_port, %{"method" => "session/update", "params" => %{"update" => update}}, state) do
+    state = pictures(update, state)
+
     case update do
       %{"sessionUpdate" => "agent_message_chunk", "content" => %{"type" => "text", "text" => text}} ->
         %{state | text: state.text <> text}
@@ -342,6 +348,19 @@ defmodule WhittleAssistant.Large do
   end
 
   defp handle(_, _, state), do: state
+
+  # A step says its title as it starts, and what it gave once it's done.
+  defp pictures(%{"toolCallId" => id, "title" => title}, state) when is_binary(title), do: put_in(state.titles[id], title)
+
+  defp pictures(%{"toolCallId" => id, "content" => content}, %{pictured: pictured} = state) when is_function(pictured, 2) do
+    for %{"content" => %{"type" => "image", "data" => data}} <- List.wrap(content), {:ok, bytes} <- [Base.decode64(to_string(data))] do
+      pictured.(state.titles[id] || "A picture", bytes)
+    end
+
+    state
+  end
+
+  defp pictures(_, state), do: state
 
   defp reply(port, id, result), do: write(port, %{"id" => id, "result" => result})
 

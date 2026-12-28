@@ -326,6 +326,7 @@ defmodule WhittleAssistant.Server do
 
     ran = fn did -> if id, do: History.step(id, did, :auto) end
     kept = fn what -> if id, do: History.step(id, what, :kept) end
+    pictured = fn title, bytes -> if id, do: History.picture(id, title, bytes) end
     project = p["chat"] && History.get(p["chat"])["project"]
 
     said =
@@ -336,6 +337,7 @@ defmodule WhittleAssistant.Server do
         files: files,
         recent: recent,
         kept: kept,
+        pictured: pictured,
         project: project
       )
 
@@ -477,7 +479,7 @@ defmodule WhittleAssistant.Server do
 
   # What the large model is waiting for a yes or no on, and the answer. And, for a page, the widgets it's to see.
   get "/api/asks" do
-    keyed(conn, fn -> {:ok, %{"asks" => Asks.list(), "draw" => Look.list()}} end)
+    keyed(conn, fn -> {:ok, %{"asks" => Asks.list(), "draw" => Look.list(), "pictures" => History.pictures()}} end)
   end
 
   post "/api/asks/:id" do

@@ -171,7 +171,7 @@ defmodule WhittleAssistant.History do
     locked(fn ->
       case List.pop_at(turns(id), -1) do
         {%{"who" => "you"} = asked, before} ->
-          step = ask |> Map.take(~w(title command detail why every memory secrets)) |> Map.put("choice", to_string(choice))
+          step = ask |> Map.take(~w(title command detail why every memory secrets files)) |> Map.put("choice", to_string(choice))
           save(id, before ++ [Map.update(asked, "steps", [step], &(&1 ++ [step]))])
 
         _ ->
@@ -180,8 +180,23 @@ defmodule WhittleAssistant.History do
     end)
   end
 
-  @doc "Whether anything was done or kept without asking, for what's being answered in chat `id`."
-  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] in ~w(auto kept)))
+  @doc "Keeps a picture a tool gave while chat `id` is being answered, until the chat is deleted. `title` is the step's."
+  def picture(id, title, bytes) do
+    with {:ok, %{"kind" => "image"} = file} <- Files.add(title, bytes) do
+      Files.sent([file])
+      step(id, %{"title" => title, "files" => [file]}, :picture)
+    end
+  end
+
+  @doc "The pictures tools gave for what's being answered now: `[%{\"chat\", \"title\", \"files\"}]`."
+  def pictures do
+    for %{"id" => id, "working" => true} <- list(),
+        %{"choice" => "picture"} = step <- (List.last(turns(id)) || %{})["steps"] || [],
+        do: Map.put(step, "chat", id)
+  end
+
+  @doc "Whether there's anything to draw between the question and its answer that wasn't asked, for what's being answered in chat `id`."
+  def ran?(id), do: Enum.any?(List.last(turns(id))["steps"] || [], &(&1["choice"] in ~w(auto kept picture)))
 
   @doc "Notes in chat `id` that something it kept in the memory has been taken back."
   def undone(id, memory) do
@@ -278,7 +293,8 @@ defmodule WhittleAssistant.History do
     |> Enum.find_value([], &(&1["files"] not in [nil, []] && &1["files"]))
   end
 
-  defp files(turns), do: Enum.flat_map(turns, &(&1["files"] || []))
+  # What was attached, and the pictures tools gave.
+  defp files(turns), do: Enum.flat_map(turns, &((&1["files"] || []) ++ Enum.flat_map(&1["steps"] || [], fn s -> s["files"] || [] end)))
 
   # ---- Kept ----
 

@@ -140,6 +140,34 @@ defmodule WhittleAssistant.TogetherTest do
     assert said =~ "no command or skill called /our-note." and said =~ "/our-notes"
   end
 
+  test "a picture an MCP server's tool gives comes back with its step" do
+    model([{{:call, "browser__screenshot", %{}}, "tool_calls"}, {"It looks right.", "stop"}])
+    png = Base.encode64(<<0x89, "PNG\r\n", 0x1A, "\n", "a page">>)
+    server = Path.join(Path.dirname(WhittleAssistant.home()), "browser")
+
+    File.write!(server, """
+    #!/bin/sh
+    while IFS= read -r line; do
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
+      case "$line" in
+        *'"initialize"'*) echo "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":$id,\\"result\\":{\\"protocolVersion\\":\\"2025-06-18\\"}}" ;;
+        *'"tools/list"'*) echo "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":$id,\\"result\\":{\\"tools\\":[{\\"name\\":\\"screenshot\\"}]}}" ;;
+        *'"tools/call"'*) echo "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":$id,\\"result\\":{\\"content\\":[{\\"type\\":\\"image\\",\\"mimeType\\":\\"image/png\\",\\"data\\":\\"#{png}\\"}]}}" ;;
+      esac
+    done
+    """)
+
+    File.chmod!(server, 0o755)
+    {:ok, %{"agree" => agree}} = WhittleAssistant.Whittle.run(["servers", "add", "browser", "--json", "--", server])
+    {:ok, _} = WhittleAssistant.Whittle.text(["servers", "add", "browser", "--agree", agree, "--", server])
+
+    me = self()
+    opts = [words: "test the page", skills: true, approve: fn _ -> :once end, pictured: &send(me, {:pictured, &1, &2})]
+    assert {:ok, "It looks right."} = Large.ask("How to answer.", opts)
+    assert_received {:pictured, "browser: screenshot", bytes}
+    assert Base.encode64(bytes) == png
+  end
+
   test "a prompt of any length reaches the model whole, and its answer comes back" do
     model([{"ok", "stop"}])
 

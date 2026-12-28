@@ -682,6 +682,11 @@ a.a-project { text-decoration: none; max-width: 220px; overflow: hidden; text-ov
 .w-side .j-last { font-weight: 400; font-size: 13px; }
 .p-end { display: flex; }
 .p-end .k-button { color: var(--danger); }
+.a-shown { display: grid; justify-items: start; gap: 4px; }
+.a-shown .a-sent { justify-content: flex-start; max-width: 100%; }
+.a-shown .a-picture .a-thumb { height: 160px; max-width: 320px; }
+.a-shown .a-picture .a-thumb img { max-width: 320px; }
+.a-shown p { overflow-wrap: anywhere; }
 .a-ran summary { cursor: default; width: fit-content; }
 .a-ran .k-code { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .a-ran-title { margin: 10px 0 4px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }

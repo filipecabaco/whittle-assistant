@@ -6,11 +6,6 @@ defmodule WhittleAssistant.SlashTest do
 
   alias WhittleAssistant.{Chat, Server}
 
-  @listed [
-    %{name: "docker", about: "Docker containers", hint: "what's up", kind: "model"},
-    %{name: "large", about: "The large model", hint: nil, kind: "large"}
-  ]
-
   setup do
     me = self()
     was = for key <- [:large, :exec], do: {key, Application.get_env(:whittle_assistant, key)}
@@ -20,12 +15,9 @@ defmodule WhittleAssistant.SlashTest do
         send(me, {:large, opts})
         {:ok, "An answer."}
 
-      :models, nil ->
-        {:ok, @listed}
-
       :commands, opts ->
         send(me, {:commands, opts})
-        {:ok, @listed ++ [%{name: "notes", about: "Release notes", hint: nil, kind: "skill"}]}
+        {:ok, [%{name: "notes", about: "Release notes", kind: "skill"}]}
 
       :sees, nil ->
         {:ok, false}
@@ -45,12 +37,11 @@ defmodule WhittleAssistant.SlashTest do
     end)
   end
 
-  test "a model named after a / is asked, and nothing else decides" do
-    assert {:ok, %{"model" => "docker", "request" => "which are running"}} = Chat.say("/docker which are running", [], nil)
-    assert_received {:whittle, ["run", "--json", "--model", "docker", "--", "which are running"]}
+  test "a small model isn't asked by name: Whittle says there's no skill called that" do
+    assert {:ok, %{"model" => "large"}} = Chat.say("/docker which are running", [], nil)
+    assert_received {:large, opts}
+    assert opts[:named] == "/docker "
     refute_received {:whittle, _}
-    refute_received {:large, _}
-    assert {:error, "Say what you want after /docker."} = Chat.say("/docker", [], nil)
     assert {:error, "Say what you want after /large."} = Chat.say("/large", [], nil)
   end
 
@@ -76,12 +67,12 @@ defmodule WhittleAssistant.SlashTest do
     assert opts[:named] == nil and opts[:words] == "/etc/hosts what is it for"
   end
 
-  test "the page is given the models and skills, with its key only" do
+  test "the page is given the skills, with its key only" do
     key = Server.prepare(4749)
     ask = &(conn(:get, "/api/commands") |> Map.merge(%{host: "127.0.0.1", port: 4749}) |> &1.() |> Server.call(Server.init([])))
     assert ask.(& &1).status in 400..499
     assert %{"commands" => listed} = JSON.decode!(ask.(&put_req_header(&1, "x-assistant-key", key)).resp_body)
-    assert [%{"kind" => "model"}, %{"kind" => "large"}, %{"name" => "notes", "kind" => "skill"}] = listed
+    assert [%{"name" => "notes", "kind" => "skill"}] = listed
     assert_received {:commands, []}
   end
 

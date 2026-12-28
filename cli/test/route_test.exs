@@ -8,6 +8,12 @@ defmodule WhittleAssistant.RouteTest do
     %{name: "docker", about: "Docker containers", hint: "what containers are up"}
   ]
 
+  @listed [
+    %{name: "linear", kind: "cli", about: "Linear issues, projects and cycles", example: "my linear issues"},
+    %{name: "docker", kind: "cli", about: "Docker containers"},
+    %{name: "leak-guard", kind: "tool", about: "Finds secrets"}
+  ]
+
   @described "Linear counter with all the tasks assigned to me and their state if they are not done, cancelled, duplicated, etc"
 
   setup do
@@ -21,7 +27,7 @@ defmodule WhittleAssistant.RouteTest do
 
       case args do
         ["list", "--json"] ->
-          {~s([{"name":"linear","kind":"cli"},{"name":"docker","kind":"cli"}]), 0}
+          {JSON.encode!(@listed), 0}
 
         ["run", "--why", "--json" | _] ->
           {~s({"model":null,"why":"No small model does that.","needs":"large"}), 0}
@@ -51,9 +57,6 @@ defmodule WhittleAssistant.RouteTest do
     {:ok, agent} = Agent.start_link(fn -> replies end)
 
     Application.put_env(:whittle_assistant, :large, fn
-      :models, nil ->
-        {:ok, @models}
-
       :ask, {prompt, _} ->
         send(test, {:large, prompt})
         Agent.get_and_update(agent, fn [next | rest] -> {{:ok, next}, rest} end)
@@ -71,7 +74,11 @@ defmodule WhittleAssistant.RouteTest do
 
     assert_received {:large, prompt}
     assert prompt =~ @described
-    assert prompt =~ ~s(- linear: Linear issues, projects and cycles. Takes requests such as: "my linear issues")
+
+    assert prompt =~
+             ~s(- linear: Linear issues, projects and cycles. Takes requests such as: "my linear issues"\n- docker: Docker containers\n)
+
+    refute prompt =~ "leak-guard"
   end
 
   test "when the model turns the request down, what it said goes back to the large model once" do

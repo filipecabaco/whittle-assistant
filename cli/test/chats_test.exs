@@ -24,9 +24,6 @@ defmodule WhittleAssistant.ChatsTest do
 
       :sees, nil ->
         {:ok, false}
-
-      :models, nil ->
-        {:ok, []}
     end)
 
     # No small model takes anything here.
@@ -100,9 +97,6 @@ defmodule WhittleAssistant.ChatsTest do
 
         :sees, nil ->
           {:ok, false}
-
-        :models, nil ->
-          {:ok, []}
       end)
 
       task = Task.async(fn -> api(:post, "/api/chat", key, %{"text" => "push it", "chat" => id}) end)
@@ -143,9 +137,6 @@ defmodule WhittleAssistant.ChatsTest do
 
         :sees, nil ->
           {:ok, false}
-
-        :models, nil ->
-          {:ok, []}
       end)
 
       assert %{"ran" => true} = json(api(:post, "/api/chat", key, %{"text" => "tidy up", "chat" => id}))

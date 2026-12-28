@@ -304,7 +304,7 @@ defmodule WhittleAssistant.Server do
     end)
   end
 
-  # What a message can start with after a /, besides the page's own: ?project=ID for the skills in its folders.
+  # The skills a message can name after a /, besides the page's own commands: ?project=ID for those in its folders.
   get "/api/commands" do
     keyed(conn, fn ->
       with {:ok, place} <- Projects.place(conn.query_params["project"]),

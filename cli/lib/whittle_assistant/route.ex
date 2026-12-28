@@ -5,7 +5,7 @@ defmodule WhittleAssistant.Route do
   model takes, such as "my linear issues", so a long description of an app
   ("a Linear counter with the tasks assigned to me that aren't done") finds
   none. The large model reads the description and the small models, each with
-  a request it takes, and says which model and what short request to send it.
+  a request it takes (`whittle list --json`), and says which model and what short request to send it.
 
   Nothing is taken on its word: the request is run on that model once, as the
   app would, and only kept if the model takes it. When it doesn't, what the
@@ -23,39 +23,45 @@ defmodule WhittleAssistant.Route do
   when none does and the large model should answer; or `{:error, why}`.
   """
   def find(description) do
-    case Large.models() do
-      {:ok, models} ->
-        attempt(description, models, nil, @tries)
+    with {:ok, listed} <- Whittle.run(["list", "--json"]) do
+      # A tool of Whittle's own, or a draft, isn't asked for by an app. Nor is a chain: it's found by its words.
+      models =
+        for %{"kind" => kind} = m when kind in ["cli", "text", "command", "writer"] <- listed,
+            m["draft"] != true,
+            do: %{name: m["name"], about: m["about"], hint: m["example"]}
 
-      {:error, why} ->
-        {:error,
-         "No small model takes that as it's worded, and Whittle's large model couldn't be asked to find one (#{why}). " <>
-           "Add a large model with whittle large add, name one with --model, or teach one with whittle retro."}
+      attempt(description, models, nil, @tries)
     end
   end
 
   defp attempt(_, _, said, 0), do: {:error, "The large model couldn't find a small model that takes it. The last one said: #{said}"}
 
   defp attempt(description, models, said, tries) do
-    with {:ok, text} <- Large.ask(prompt(description, models, said)) do
-      case choice(text, models) do
-        {:ok, :large} ->
-          {:ok, "large", description, nil}
+    case Large.ask(prompt(description, models, said)) do
+      {:error, why} ->
+        {:error,
+         "No small model takes that as it's worded, and Whittle's large model couldn't be asked to find one (#{why}). " <>
+           "Add a large model with whittle large add, name one with --model, or teach one with whittle retro."}
 
-        {:ok, {model, request}} ->
-          case Whittle.run(["run", "--json", "--model", model, "--", request]) do
-            {:ok, _} ->
-              {:ok, model, request, nil}
+      {:ok, text} ->
+        case choice(text, models) do
+          {:ok, :large} ->
+            {:ok, "large", description, nil}
 
-            {:error, why} ->
-              if turned_down?(why),
-                do: attempt(description, models, "#{model}, asked \"#{request}\", said: #{why}", tries - 1),
-                else: {:ok, model, request, why}
-          end
+          {:ok, {model, request}} ->
+            case Whittle.run(["run", "--json", "--model", model, "--", request]) do
+              {:ok, _} ->
+                {:ok, model, request, nil}
 
-        {:error, why} ->
-          attempt(description, models, why, tries - 1)
-      end
+              {:error, why} ->
+                if turned_down?(why),
+                  do: attempt(description, models, "#{model}, asked \"#{request}\", said: #{why}", tries - 1),
+                  else: {:ok, model, request, why}
+            end
+
+          {:error, why} ->
+            attempt(description, models, why, tries - 1)
+        end
     end
   end
 

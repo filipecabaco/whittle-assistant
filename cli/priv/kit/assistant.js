@@ -1829,7 +1829,7 @@
     $("say").classList.toggle("a-with-files", files.length > 0);
   }
 
-  // ---- What a / lists: this page's own commands, then models and skills to ask by name ----
+  // ---- What a / lists: this page's own commands, then the person's skills ----
 
   const settingsAt = (tab) => () => { location.href = `/settings#${tab}`; };
   const OWN = [
@@ -1839,7 +1839,6 @@
     { name: "rename", about: "Rename this chat", act: () => renameChat(chats.find((c) => c.id === chat)), when: () => !!chat },
     { name: "delete", about: "Delete this chat, once you agree", act: () => deleteChat(chats.find((c) => c.id === chat)), when: () => !!chat && !isBusy(chat) },
     { name: "project", about: "Open this chat's project", act: () => { location.href = `/projects/${encodeURIComponent(projectOf().id)}`; }, when: () => !!projectOf() },
-    { name: "time", about: "See where this chat's time went", act: () => settingsAt(`chat=${encodeURIComponent(chat)}`)(), when: () => manages && !!chat },
     { name: "jobs", about: "See what's scheduled, or schedule something", act: () => { location.href = "/scheduled"; }, when: () => manages },
     { name: "model", about: "Pick the large model Whittle uses", act: settingsAt("large"), when: () => manages },
     { name: "models", about: "See and add small models", act: settingsAt("models"), when: () => manages },
@@ -1850,7 +1849,6 @@
     { name: "missed", about: "See the requests no model was right for", act: settingsAt("missed"), when: () => manages },
     { name: "settings", about: "Open Settings", act: settingsAt("settings"), when: () => manages },
   ];
-  const KIND = { large: "Model", model: "Model", skill: "Skill" };
   // By project, as its folders have skills of their own: { list, at }, or { finding }.
   const named = new Map();
   let slashAt = 0, slashShut = null;
@@ -1869,7 +1867,7 @@
   function slashList() {
     const t = $("text"), typed = /^\/(\S*)$/.exec(t.value)?.[1];
     if (typed == null || slashShut === t.value || making) return null;
-    // In a widget's thread what's said is about the widget, so no model is asked by name.
+    // In a widget's thread what's said is about the widget, so no skill is asked for by name.
     const others = thread ? [] : named.get(projectOf()?.id ?? null)?.list || [];
     return [...OWN.filter((c) => !c.when || c.when()), ...others]
       .map((c) => ({ c, r: rank(c.name, typed.toLowerCase()) }))
@@ -1902,7 +1900,7 @@
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(i === slashAt));
       row.append(el("b", null, `/${c.name}`), el("span", null, c.about || ""));
-      if (c.kind) row.append(el("i", null, KIND[c.kind] || "Model"));
+      if (c.kind) row.append(el("i", null, "Skill"));
       row.onpointermove = () => { if (slashAt !== i) markSlash(i, false); };
       // The box keeps the keyboard.
       row.onpointerdown = (e) => e.preventDefault();
@@ -1910,7 +1908,7 @@
       return row;
     });
     const { finding, why } = (!thread && named.get(projectOf()?.id ?? null)) || {};
-    const says = finding ? "Looking for models and skills…" : why ? `Couldn't list models and skills: ${why}` : rows.length ? null : "No command, model or skill is called that.";
+    const says = finding ? "Looking for your skills…" : why ? `Couldn't list your skills: ${why}` : rows.length ? null : "No command or skill is called that.";
     if (says) { const p = el("p", null, says); p.setAttribute("role", "status"); rows.push(p); }
     const top = n.scrollTop;
     n.replaceChildren(...rows);
@@ -1936,7 +1934,7 @@
     t.focus();
   }
 
-  // One of the page's own is done at once. A model or a skill is written out, to say what's wanted of it.
+  // One of the page's own is done at once. A skill is written out, to say what's wanted of it.
   function takeSlash(c) {
     if (!c.act) return writeSlash(`/${c.name} `);
     writeSlash("");

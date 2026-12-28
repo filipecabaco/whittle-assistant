@@ -98,7 +98,9 @@ defmodule WhittleAssistant.Whittle do
         {:error, "Whittle isn't installed. Install it: curl -fsSL https://filipecabaco.github.io/whittle/install.sh | sh"}
 
       bin ->
-        System.cmd(bin, args, cd: folder, stderr_to_stdout: true, env: [{"LANG", "en_US.UTF-8"}, {"PWD", folder}])
+        # An MCP server that's added is found on this PATH, and run with it.
+        env = [{"LANG", "en_US.UTF-8"}, {"PWD", folder}, {"PATH", WhittleAssistant.Terminal.path_var()}]
+        System.cmd(bin, args, cd: folder, stderr_to_stdout: true, env: env)
     end
   end
 

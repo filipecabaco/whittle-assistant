@@ -568,18 +568,48 @@
 
   // ---- Tokens: what commands may use, by name ----
 
-  const said = (t) => [t.programs.length && `Given to ${t.programs.join(", ")}`, t.sites.length && `sent to ${t.sites.join(", ")}`].filter(Boolean).join(", ").replace(/^s/, "S");
+  const said = (t) => [t.programs.length && `given to ${t.programs.join(", ")}`, t.sites.length && `sent to ${t.sites.join(", ")}`, t.servers?.length && `given to the MCP server ${t.servers.join(", ")}`]
+    .filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase());
 
   function tokens({ tokens }) {
     if (tokens.error) return [bad(tokens)];
     return [
-      text("p", "w-muted", "Save a token once and the large model's commands can use it by name. It stays in your Keychain: no model sees it, and it's hidden in what a command prints and in what's remembered. For anything but the programs and sites you name, Whittle asks first."),
+      text("p", "w-muted", "Save a token once and the large model's commands can use it by name. It stays in your Keychain: no model sees it, and it's hidden in what a command prints and in what's remembered. For anything but what you name, Whittle asks first."),
       card("Tokens", list(tokens.map((t) => row(
         node("div", "", text("strong", "", t.name), text("p", "w-muted", t.locked ? "The Keychain won't give it. Is it locked?" : said(t))),
         t.locked ? null : button("Change…", "outline", () => tokenForm(t), `Change ${t.name}`),
         button("Remove", "ghost", (e) => ask({ do: "remove_token", name: t.name }, e.target), `Remove ${t.name}`))), "Nothing yet. Never paste a token in the chat: a chat is kept."),
         button("Add a token…", "outline", () => tokenForm())),
     ];
+  }
+
+  // ---- MCP servers: tools of others for the large model ----
+
+  function servers({ servers, claude }) {
+    if (servers.error) return [bad(servers)];
+    const act = (what, s, label, tone) => button(label, tone || "outline", (e) => ask({ do: `${what}_server`, name: s.name }, e.target), `${label.replace("…", "")} ${s.name}`);
+    const name = el("input", "k-input"), what = el("input", "k-input");
+    Object.assign(name, { placeholder: "docs", spellcheck: false, autocomplete: "off" });
+    Object.assign(what, { placeholder: "https://example.com/mcp or npx -y some-server", spellcheck: false, autocomplete: "off" });
+    name.setAttribute("autocapitalize", "off");
+    what.setAttribute("autocapitalize", "off");
+    const field = (label, i) => node("label", "p-field", text("span", "w-muted", label), i);
+    const form = node("form", "p-form", field("Name", name), field("Its address, or the command that runs it", what), node("div", "w-buttons", node("button", "k-button outline", document.createTextNode("Add…"))));
+    form.onsubmit = (e) => { e.preventDefault(); ask({ do: "add_server", name: name.value.trim(), what: what.value.trim() }, form.querySelector("button")); };
+    const theirs = claude.error ? null : claude;
+    return [
+      text("p", "w-muted", "An MCP server gives the large model more tools, such as an issue tracker's or a browser's. New chats here, and every app that uses Whittle, have those you add. A server that's a program runs on this Mac, as you. A tool that doesn't say it only reads asks first, or only when it could lose something in auto mode."),
+      card("Yours", list(servers.map((s) => row(
+        node("div", "", text("strong", "", s.name), s.in ? text("p", "w-muted", s.in === "signed in" ? "Signed in" : `Gets in ${s.in}`) : null, node("p", "", command(s.shown))),
+        act("test", s, "Test", "ghost"),
+        !s.url || s.secrets?.length ? null : s.in ? act("logout", s, "Sign out", "ghost") : act("login", s, "Sign in…"),
+        act("remove", s, "Remove", "ghost"))), "None yet.")),
+      theirs?.length ? card("In Claude Code", text("p", "w-muted", "Those you have there for all your projects. Nothing that may be a key is copied."), list(theirs.map((s) => row(
+        node("div", "", text("strong", "", s.name), s.why ? text("p", "w-muted", s.why) : node("p", "", command(s.shown)), s.needs?.length ? text("p", "w-muted", `It has ${s.needs.join(", ")} there. If it needs that, save it in Tokens.`) : null),
+        s.why ? null : act("import", s, "Add…"))), "")) : null,
+      claude.error ? bad(claude) : null,
+      card("Add one", form),
+    ].filter(Boolean);
   }
 
   function tokenForm(had) {
@@ -601,6 +631,7 @@
     value.autocomplete = "new-password";
     const programs = input(had?.programs.join(" "), "gh");
     const sites = input(had?.sites.join(" "), "api.github.com");
+    const servers = input(had?.servers?.join(" "), "docs");
     const header = input("", "Authorization");
     const problem = text("p", "w-failed", "");
     problem.setAttribute("role", "alert");
@@ -613,6 +644,7 @@
       field(had ? "New token" : "Token", value),
       field("Programs it can be given to", programs, "As you'd type them, with spaces between."),
       field("Sites it can be sent to", sites),
+      field("MCP servers that have it", servers, "By name, from MCP servers. One that's a program can do what it likes with it."),
       had ? null : node("details", "", text("summary", "", "The site wants another header"), field("Header", header, "Without one, it's sent as Authorization: Bearer.")),
       problem, node("div", "w-buttons", cancel, save));
     form.onsubmit = async (e) => {
@@ -621,7 +653,7 @@
       if (!had && !value.value) { problem.textContent = "Paste the token."; problem.hidden = false; value.focus(); return; }
       save.disabled = cancel.disabled = true;
       try {
-        const done = await api("POST", "/api/tokens", { name: had?.name || name.value, value: value.value, programs: programs.value, sites: sites.value, header: header.value });
+        const done = await api("POST", "/api/tokens", { name: had?.name || name.value, value: value.value, programs: programs.value, sites: sites.value, servers: servers.value, header: header.value });
         shut();
         await show("tokens");
         note(done.said || "Saved.");
@@ -638,7 +670,7 @@
     (had ? programs : name).focus();
   }
 
-  const DRAW = { overview, models, large, settings, missed, memory, commands, tokens };
+  const DRAW = { overview, models, large, settings, missed, memory, commands, tokens, servers };
 
   async function show(to) {
     const mine = ++turn;

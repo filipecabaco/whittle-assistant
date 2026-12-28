@@ -434,7 +434,7 @@
       url.setAttribute("aria-label", "Your SearXNG's address");
       const form = node("form", "w-form", url, node("button", "k-button outline", document.createTextNode("Use it")));
       form.onsubmit = (e) => { e.preventDefault(); if (url.value) send(url.value); };
-      return node("div", "w-stack", s.current === "url" ? button("Use DuckDuckGo", "outline", () => send("duckduckgo")) : null, form);
+      return node("div", "w-stack", s.current === "url" ? button("Use Parallel", "outline", () => send("parallel")) : null, form);
     }
     const options = s.options.map((o) => [o.label, o.value]);
     // What's set may be a typed number that isn't one of the choices.

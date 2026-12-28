@@ -248,8 +248,13 @@ defmodule WhittleAssistant.Manage do
         &step("Set #{&1}'s effort to #{level}?", "How much it thinks before it answers. More is slower.", ["large", "effort", &1, level])
       )
 
-  defp planned("websearch", %{"value" => "duckduckgo"}),
-    do: step("Search the web with DuckDuckGo?", "What agents' web searches go to.", ["websearch", "duckduckgo"])
+  defp planned("websearch", %{"value" => "parallel"}),
+    do:
+      step(
+        "Search the web with Parallel?",
+        "It's free and needs no account. It gets what agents search for, and its terms let it train on that.",
+        ["websearch", "parallel"]
+      )
 
   defp planned("websearch", %{"value" => url}) when is_binary(url) do
     if url =~ ~r<\Ahttps?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./%~-]*)?\z>,

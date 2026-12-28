@@ -343,7 +343,10 @@
 .mac .a-say .k-textarea:focus { outline: 0; box-shadow: var(--glass-edge), 0 0 0 1.5px color-mix(in srgb, var(--primary) 60%, transparent); }
 .mac .a-box .k-button::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--up) center / contain no-repeat; mask: var(--up) center / contain no-repeat;
   --up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12V2M2.5 6.5 7 2l4.5 4.5'/%3E%3C/svg%3E"); }
-.mac .a-say:not(.a-with-files):has(.k-textarea:placeholder-shown) .a-box .k-button { opacity: .35; }
+.mac .a-say:not(.a-with-files):has(.k-textarea:placeholder-shown) .a-box .k-button:not(.a-stop) { opacity: .35; }
+.mac .a-box .k-button.a-stop::before { width: 10px; height: 10px; border-radius: 2px; -webkit-mask: none; mask: none; }
+.mac .a-queue { margin-bottom: 8px; padding: 5px 6px 6px 14px; border: 0; border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); }
+.mac .a-queued { font-size: 13px; }
 .mac .a-hint { margin-top: 7px; height: 22px; line-height: 22px; text-align: center; }
 
 /* ---- Looking after Whittle, and Settings: groups of rows. ---- */

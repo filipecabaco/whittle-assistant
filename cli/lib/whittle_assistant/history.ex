@@ -16,7 +16,7 @@ defmodule WhittleAssistant.History do
   chat of earlier versions, `chat.json`, becomes the first.
   """
 
-  alias WhittleAssistant.{Files, Projects}
+  alias WhittleAssistant.{Files, Projects, Stop}
 
   @keep 200
   @big 100_000
@@ -28,7 +28,7 @@ defmodule WhittleAssistant.History do
 
   # ---- The chats ----
 
-  @doc "Every chat, the last used first: `%{\"id\", \"title\", \"at\", \"working\"}`, and its `\"project\"` if it's in one."
+  @doc "Every chat, the last used first: `%{\"id\", \"title\", \"at\", \"working\"}`, its `\"project\"` if it's in one, and the `\"queue\"` of what's waiting to be sent there."
   def list do
     index()["chats"]
     |> Enum.sort_by(& &1["at"], :desc)
@@ -110,7 +110,8 @@ defmodule WhittleAssistant.History do
   def clear, do: Enum.each(list(), &remove(&1["id"]))
 
   defp forget(id) do
-    Files.remove(files(turns(id)))
+    waiting = Enum.find_value(index()["chats"], [], &(&1["id"] == id && &1["queue"])) || []
+    Files.remove(files(turns(id)) ++ Enum.flat_map(waiting, & &1["files"]))
     File.rm(file(id))
   end
 
@@ -130,6 +131,18 @@ defmodule WhittleAssistant.History do
     end)
   end
 
+  @doc "Changes what's waiting in chat `id` (`WhittleAssistant.Queue`): `fun` is given it, and gives `{said, what's left}`."
+  def queue(id, fun) do
+    locked(fn ->
+      with %{} = chat <- Enum.find(index()["chats"], &(&1["id"] == id)) || {:error, "That chat is gone."} do
+        waiting = chat["queue"] || []
+        {said, left} = fun.(waiting)
+        if left != waiting, do: change(id, &if(left == [], do: Map.delete(&1, "queue"), else: Map.put(&1, "queue", left)))
+        said
+      end
+    end)
+  end
+
   # ---- Who's being answered ----
 
   @doc """
@@ -137,6 +150,9 @@ defmodule WhittleAssistant.History do
   that does it, so one that stops half way isn't waited for.
   """
   def working(id, fun) do
+    # One process can answer many requests. A stop that came too late for the last one isn't for this.
+    Stop.forget()
+
     case :global.register_name({__MODULE__, id}, self()) do
       :yes ->
         try do
@@ -151,6 +167,18 @@ defmodule WhittleAssistant.History do
   end
 
   def working?(id), do: :global.whereis_name({__MODULE__, id}) != :undefined
+
+  @doc "Stops chat `id`'s answer. `how` is what comes next, as `WhittleAssistant.Stop.ask/2` takes it."
+  def stop(id, how) do
+    case :global.whereis_name({__MODULE__, id}) do
+      :undefined ->
+        {:error, "Nothing's being answered there."}
+
+      pid ->
+        Stop.ask(pid, how)
+        {:ok, %{}}
+    end
+  end
 
   # ---- What was said ----
 
@@ -283,6 +311,7 @@ defmodule WhittleAssistant.History do
   """
   def page(opts \\ []) do
     limit = opts |> Keyword.get(:limit, 10) |> max(1) |> min(@keep)
+    at = opts[:chat] && Enum.find_value(index()["chats"], &(&1["id"] == opts[:chat] && &1["at"]))
 
     from =
       if opts[:chat] && !opts[:widget],
@@ -295,6 +324,8 @@ defmodule WhittleAssistant.History do
       end)
 
     %{
+      # When it was last added to, read before the turns: an open page draws them again when this is another.
+      "at" => at,
       "turns" => Enum.take(turns, -limit),
       "more" => length(turns) > limit,
       "working" => opts[:chat] != nil and working?(opts[:chat])
@@ -308,6 +339,25 @@ defmodule WhittleAssistant.History do
         into: %{},
         do: {id, if(asked in [nil, ""], do: "About a file", else: asked)}
   end
+
+  @doc "What was said last in a chat, as `WhittleAssistant.Chat.say/4` takes it. The page says the same of what it shows."
+  def said(id) do
+    for turn <- Enum.take(turns(id), -6) do
+      reply = turn["reply"]
+
+      text =
+        cond do
+          turn["who"] == "you" -> Enum.join([reply | attached(turn["files"])] |> Enum.reject(&(&1 in [nil, ""])), "\n")
+          is_map(reply) -> Enum.find([reply["text"], reply["result"]["answer"], reply["result"]["output"]], "", &(&1 not in [nil, ""]))
+          true -> ""
+        end
+
+      %{"role" => turn["who"], "text" => to_string(text)}
+    end
+  end
+
+  defp attached(files) when files in [nil, []], do: []
+  defp attached(files), do: ["[Attached: #{Enum.map_join(files, ", ", & &1["name"])}]"]
 
   @doc "What was attached lately in a chat, the newest message's first, so a question after it can still be about it."
   def recent_files(id) do

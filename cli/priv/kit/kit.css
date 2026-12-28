@@ -388,6 +388,13 @@ button.a-nav { width: 100%; border: 0; background: none; font-family: inherit; c
 
 /* Files: what's attached to the message being typed, and above one that was sent. */
 .a-attached:not([hidden]) { display: grid; gap: 6px; }
+/* What's waiting to be sent, over the box. */
+.a-queue { display: grid; gap: 4px; padding: 8px 8px 8px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.a-queue[hidden] { display: none; }
+.a-queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.a-queue ul { list-style: none; margin: 0; padding: 0; max-height: 132px; overflow-y: auto; }
+.a-queue li { display: flex; align-items: center; gap: 4px; }
+.a-queued { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .a-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .a-files[hidden] { display: none; }
 .a-refused { margin: 0; font-size: 13px; color: var(--danger); }

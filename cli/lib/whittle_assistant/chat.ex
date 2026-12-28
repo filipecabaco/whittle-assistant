@@ -35,6 +35,9 @@ defmodule WhittleAssistant.Chat do
   alias WhittleAssistant.{Design, Drawn, Feed, Files, Kit, Large, Look, Ops, Panel, Projects, Whittle, Widgets, Wishes}
 
   @input 2_000
+  @doc "How many bytes a message can be."
+  def most, do: @input
+
   # A skill, or the large model, asked for by name. A path has more after it, and /widget makes one.
   @named ~r{\A/(?!widget(?:\s|\z))([a-z0-9][\w.-]*(?::[\w.-]+)?)(?=\s|\z)\s*}i
   @turns 6
